@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text;
 
 // UniMutation's own code, not derived from Stryker.NET.
@@ -42,17 +43,22 @@ namespace UniMutation.Worker.StrykerShims
     {
         public ILogger CreateLogger(string categoryName)
         {
-            return new StandardErrorLogger(categoryName);
+            return new WriterLogger(categoryName, Console.Error);
         }
     }
 
-    internal class StandardErrorLogger : ILogger
+    /// <summary>
+    /// Writes warnings and above to a text writer, one line per message, and drops everything else.
+    /// </summary>
+    internal sealed class WriterLogger : ILogger
     {
         private readonly string categoryName;
+        private readonly TextWriter writer;
 
-        public StandardErrorLogger(string categoryName)
+        public WriterLogger(string categoryName, TextWriter writer)
         {
             this.categoryName = categoryName;
+            this.writer = writer;
         }
 
         public void Write(LogLevel level, Exception? exception, string message, object?[] args)
@@ -68,26 +74,37 @@ namespace UniMutation.Worker.StrykerShims
                 text += Environment.NewLine + exception;
             }
 
-            Console.Error.WriteLine(text);
+            writer.WriteLine(text);
         }
     }
 
-    internal sealed class StandardErrorLogger<T> : StandardErrorLogger, ILogger<T>
+    /// <summary>
+    /// Gives a logger made by a factory the ILogger&lt;T&gt; type the ported code expects.
+    /// </summary>
+    internal sealed class TypedLogger<T> : ILogger<T>
     {
-        public StandardErrorLogger()
-            : base(typeof(T).FullName ?? typeof(T).Name)
+        private readonly ILogger inner;
+
+        public TypedLogger(ILogger inner)
         {
+            this.inner = inner;
+        }
+
+        public void Write(LogLevel level, Exception? exception, string message, object?[] args)
+        {
+            inner.Write(level, exception, message, args);
         }
     }
 
     public static class LoggerFactoryExtensions
     {
         /// <summary>
-        /// Creates a logger whose category is the full name of <typeparamref name="T"/>.
+        /// Asks the factory for a logger whose category is the full name of <typeparamref name="T"/>, like the real
+        /// logging package, so replacing the factory also redirects these loggers.
         /// </summary>
         public static ILogger<T> CreateLogger<T>(this ILoggerFactory factory)
         {
-            return new StandardErrorLogger<T>();
+            return new TypedLogger<T>(factory.CreateLogger(typeof(T).FullName ?? typeof(T).Name));
         }
     }
 
