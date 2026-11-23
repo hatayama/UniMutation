@@ -40,7 +40,7 @@ namespace UniMutation.Worker.Generation
             {
                 byte[] bytes = File.ReadAllBytes(path);
                 originalSha256[path] = ContentHash.Sha256Hex(bytes);
-                originalText[path] = Decode(bytes);
+                originalText[path] = SourceText.Decode(bytes);
                 trees.Add(CSharpSyntaxTree.ParseText(originalText[path], parseOptions, path, Encoding.UTF8));
             }
 
@@ -157,13 +157,6 @@ namespace UniMutation.Worker.Generation
             }
 
             return languageVersion;
-        }
-
-        // Decodes like StreamReader with byte order mark detection and UTF-8 as the default, which is how Unity reads.
-        private static string Decode(byte[] bytes)
-        {
-            using StreamReader reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, true);
-            return reader.ReadToEnd();
         }
 
         private static List<Diagnostic> Errors(IEnumerable<Diagnostic> diagnostics)
