@@ -12,8 +12,8 @@ Early development. Not ready for use.
 
 ## Requirements
 
-- Unity 2022.3 or later
+- Unity 6000.0 or later
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
