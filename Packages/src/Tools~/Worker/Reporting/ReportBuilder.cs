@@ -28,12 +28,16 @@ namespace UniMutation.Worker.Reporting
         {
             IReadOnlyList<ReportedMutant> mutants = Combine(input);
             IReadOnlyDictionary<string, string> sources = ReadSources(input.Mutants, SessionWorkspace.BackupPaths(manifestPath));
+            // Every report is built before the first is written, so a failure leaves no partial set behind.
             string json = StrykerJsonReport.Build(input, mutants, sources);
+            string html = HtmlReport.Build(json);
+            string summary = MarkdownSummary.Build(input, mutants);
+            string outcomes = OutcomesTsv.FormatOutcomes(mutants);
             Directory.CreateDirectory(outputDir);
             File.WriteAllText(Path.Combine(outputDir, JsonFileName), json);
-            File.WriteAllText(Path.Combine(outputDir, HtmlFileName), HtmlReport.Build(json));
-            File.WriteAllText(Path.Combine(outputDir, SummaryFileName), MarkdownSummary.Build(input, mutants));
-            OutcomesTsv.WriteOutcomes(Path.Combine(outputDir, OutcomesFileName), mutants);
+            File.WriteAllText(Path.Combine(outputDir, HtmlFileName), html);
+            File.WriteAllText(Path.Combine(outputDir, SummaryFileName), summary);
+            File.WriteAllText(Path.Combine(outputDir, OutcomesFileName), outcomes);
         }
 
         // Every result must belong to exactly one mutant, and every mutant to one id, before anything is written.

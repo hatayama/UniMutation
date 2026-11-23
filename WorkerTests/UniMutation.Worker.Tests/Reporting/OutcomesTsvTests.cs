@@ -70,18 +70,16 @@ namespace UniMutation.Worker.Tests.Reporting
         /// detected the mutant; a mutant that did not run has no outcome.
         /// </summary>
         [TestMethod]
-        public void WriteOutcomes_FillsRunColumns()
+        public void FormatOutcomes_FillsRunColumns()
         {
-            string path = Path.Combine(directory, "outcomes.tsv");
-
-            OutcomesTsv.WriteOutcomes(path, new[]
+            string text = OutcomesTsv.FormatOutcomes(new[]
             {
                 ReportFixtures.Ran(0, "Killed", "T.A", "T.B"),
                 ReportFixtures.NotRun(1, "CompileError", "rolled back: does not compile"),
                 ReportFixtures.NotRun(2, "Pending", ""),
             });
 
-            string[] lines = File.ReadAllLines(path);
+            string[] lines = text.TrimEnd('\n').Split('\n');
             lines.Length.ShouldBe(4);
             lines[1].Split('\t')[7..].ShouldBe(new[] { "Pending", "Killed", "Killed", "2 test(s) failed", "2" });
             lines[2].Split('\t')[7..].ShouldBe(new[] { "CompileError", "", "CompileError", "rolled back: does not compile", "0" });
@@ -92,14 +90,13 @@ namespace UniMutation.Worker.Tests.Reporting
         /// Run columns are escaped like the rest, so a reason with a tab or line break keeps the row on one line.
         /// </summary>
         [TestMethod]
-        public void WriteOutcomes_EscapesRunColumns()
+        public void FormatOutcomes_EscapesRunColumns()
         {
-            string path = Path.Combine(directory, "outcomes.tsv");
             ReportedMutant mutant = ReportFixtures.NotRun(0, "Ignored", "line one\nline\ttwo");
 
-            OutcomesTsv.WriteOutcomes(path, new[] { mutant });
+            string text = OutcomesTsv.FormatOutcomes(new[] { mutant });
 
-            string[] lines = File.ReadAllLines(path);
+            string[] lines = text.TrimEnd('\n').Split('\n');
             lines.Length.ShouldBe(2);
             lines[1].Split('\t')[10].ShouldBe("line one\\nline\\ttwo");
         }

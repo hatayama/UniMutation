@@ -24,16 +24,16 @@ namespace UniMutation.Worker.Reporting
         /// </summary>
         public static void WriteCatalog(string path, IReadOnlyCollection<MutantRecord> mutants)
         {
-            Write(path, mutants.OrderBy(mutant => mutant.Id).Select(mutant => Row(mutant, "", "", mutant.StatusReason, "")));
+            File.WriteAllText(path, Format(mutants.OrderBy(mutant => mutant.Id).Select(mutant => Row(mutant, "", "", mutant.StatusReason, ""))));
         }
 
         /// <summary>
-        /// Writes the mutants after a run: the runner's outcome (empty when the mutant did not run), the status the
+        /// Formats the mutants after a run: the runner's outcome (empty when the mutant did not run), the status the
         /// report shows, its reason, and how many tests detected the mutant.
         /// </summary>
-        public static void WriteOutcomes(string path, IReadOnlyCollection<ReportedMutant> mutants)
+        public static string FormatOutcomes(IReadOnlyCollection<ReportedMutant> mutants)
         {
-            Write(path, mutants.OrderBy(mutant => mutant.Mutant.Id).Select(mutant => Row(
+            return Format(mutants.OrderBy(mutant => mutant.Mutant.Id).Select(mutant => Row(
                 mutant.Mutant,
                 mutant.Result?.Outcome ?? "",
                 mutant.Reported.Status,
@@ -51,7 +51,7 @@ namespace UniMutation.Worker.Reporting
             };
         }
 
-        private static void Write(string path, IEnumerable<string[]> rows)
+        private static string Format(IEnumerable<string[]> rows)
         {
             StringBuilder builder = new StringBuilder();
             AppendLine(builder, Header);
@@ -60,7 +60,7 @@ namespace UniMutation.Worker.Reporting
                 AppendLine(builder, row);
             }
 
-            File.WriteAllText(path, builder.ToString());
+            return builder.ToString();
         }
 
         private static void AppendLine(StringBuilder builder, IEnumerable<string> values)

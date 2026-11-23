@@ -108,6 +108,22 @@ namespace UniMutation.Worker.Tests.Reporting
             Should.Throw<InvalidReportInputException>(() => ReportBuilder.Write(input, manifestPath, outputDirectory));
         }
 
+        /// <summary>
+        /// When a report fails to build, nothing is written: here the summary cannot format a survived mutant without
+        /// its original text, and the JSON report, which does not need it, must not be left behind alone.
+        /// </summary>
+        [TestMethod]
+        public void Write_FailsWhileBuilding_WritesNothing()
+        {
+            ReportInput input = Input();
+            input.Results = new[] { new MutantResultRecord { Id = 0, Outcome = "Survived" } };
+            input.Mutants[0].OriginalText = null!;
+
+            Should.Throw<NullReferenceException>(() => ReportBuilder.Write(input, manifestPath, outputDirectory));
+
+            Directory.Exists(outputDirectory).ShouldBeFalse();
+        }
+
         private ReportInput Input()
         {
             return new ReportInput
