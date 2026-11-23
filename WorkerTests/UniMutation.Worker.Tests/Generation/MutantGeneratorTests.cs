@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using Stryker.Abstractions;
@@ -154,6 +155,50 @@ class A
             string text = result.ModifiedFiles.Single().NewText;
             CountOf(text, "#region body").ShouldBe(1);
             CountOf(text, "// first comment").ShouldBe(1);
+        }
+
+        /// <summary>
+        /// A mutated operator right before a unary operator must not merge with it when written as text: "a+-b"
+        /// mutated to subtraction must read back as a - (-b), not as a decrement or a syntax error. Both the generated
+        /// source and the recorded replacement are checked.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a+-b", "a - -b")]
+        [DataRow("a-+b", "a + +b")]
+        [DataRow("a-++b", "a + ++b")]
+        [DataRow("a+--b", "a - --b")]
+        public void Generate_OperatorBeforeUnaryOperator_KeepsTokensApart(string original, string expected)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { int M(int a, int b) { return " + original + "; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord mutant = result.Mutants.Single(record => record.OriginalText == original);
+            ExpressionSyntax expectedExpression = SyntaxFactory.ParseExpression(expected);
+            SyntaxFactory.AreEquivalent(SyntaxFactory.ParseExpression(mutant.Replacement), expectedExpression, false)
+                .ShouldBeTrue(mutant.Replacement);
+            string text = result.ModifiedFiles.Single().NewText;
+            ConditionalExpressionSyntax placed = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes()
+                .OfType<ConditionalExpressionSyntax>()
+                .Single(conditional => conditional.Condition.ToString().EndsWith("Is(" + mutant.Id + ")"));
+            SyntaxFactory.AreEquivalent(placed.WhenTrue, expectedExpression, false).ShouldBeTrue(placed.WhenTrue.ToString());
+            TestCompilation.Errors(text, result.SwitchText).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// The parts of an interpolated string inside a mutation touch by design; separating tokens must not put a space
+        /// into the string.
+        /// </summary>
+        [TestMethod]
+        public void Generate_InterpolatedStringInsideMutation_KeepsItsText()
+        {
+            const string Interpolated = "$\"x{a}y{a:D2}\"";
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { bool M(string s, int a) { return s == " + Interpolated + "; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.Replacement == "s != " + Interpolated);
+            CountOf(result.ModifiedFiles.Single().NewText, Interpolated).ShouldBe(2);
         }
 
         /// <summary>
@@ -416,7 +461,7 @@ class A
         private Mutant SampleMutant()
         {
             SyntaxTree tree = CSharpSyntaxTree.ParseText("class A { int M(int a) { return a + 1; } }", path: Path.Combine(targetDirectory, "A.cs"));
-            SyntaxNode original = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BinaryExpressionSyntax>().Single();
+            SyntaxNode original = tree.GetRoot().DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
             return new Mutant
             {
                 Id = 4,

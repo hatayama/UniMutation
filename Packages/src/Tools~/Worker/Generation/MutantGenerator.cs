@@ -82,17 +82,27 @@ namespace UniMutation.Worker.Generation
                 .ToHashSet();
             foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => tree.FilePath != switchPath).ToList())
             {
-                content.ReplaceSyntaxTree(tree, GuardInjector.Inject(tree, pending));
+                content.ReplaceSyntaxTree(tree, TokenSeparator.SeparateMutations(GuardInjector.Inject(tree, pending)));
             }
 
-            // Unity compiles the text, not the in-memory trees, so the check parses the text again: a tree can compile
-            // while its text does not, for example when trivia lands where the parser reads it differently.
-            Dictionary<string, string> newText = content.SyntaxTrees
-                .Where(tree => tree.FilePath != switchPath)
-                .ToDictionary(tree => tree.FilePath, tree => tree.GetRoot().ToFullString(), StringComparer.Ordinal);
-            CSharpCompilation generated = original.RemoveAllSyntaxTrees().AddSyntaxTrees(
-                newText.Select(entry => CSharpSyntaxTree.ParseText(entry.Value, parseOptions, entry.Key, Encoding.UTF8))
-                    .Append(switchTree));
+            // Unity compiles the text, not the in-memory trees, so the check parses the text again. A tree whose text
+            // reads back differently (tokens that merge, trivia the parser reads another way) is a bug: it either does
+            // not compile or silently runs other code than the recorded mutants.
+            Dictionary<string, string> newText = new Dictionary<string, string>(StringComparer.Ordinal);
+            List<SyntaxTree> reparsed = new List<SyntaxTree>();
+            foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => tree.FilePath != switchPath))
+            {
+                newText[tree.FilePath] = tree.GetRoot().ToFullString();
+                SyntaxTree readBack = CSharpSyntaxTree.ParseText(newText[tree.FilePath], parseOptions, tree.FilePath, Encoding.UTF8);
+                if (!readBack.GetRoot().IsEquivalentTo(tree.GetRoot(), false))
+                {
+                    throw new InternalGenerationException("The generated text of '" + tree.FilePath + "' does not read back as the mutated code.");
+                }
+
+                reparsed.Add(readBack);
+            }
+
+            CSharpCompilation generated = original.RemoveAllSyntaxTrees().AddSyntaxTrees(reparsed.Append(switchTree));
             List<Diagnostic> generatedErrors = Errors(generated.Emit(Stream.Null).Diagnostics);
             if (generatedErrors.Count > 0)
             {

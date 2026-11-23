@@ -34,7 +34,7 @@ namespace UniMutation.Worker.Generation
                 MutatorName = mutant.Mutation.Type.ToString(),
                 Description = mutant.Mutation.DisplayName ?? "",
                 OriginalText = original.ToString(),
-                Replacement = mutant.Mutation.ReplacementNode.ToString(),
+                Replacement = TokenSeparator.SeparateAll(mutant.Mutation.ReplacementNode).ToString(),
                 StartLine = span.StartLinePosition.Line + 1,
                 StartColumn = span.StartLinePosition.Character + 1,
                 EndLine = span.EndLinePosition.Line + 1,
