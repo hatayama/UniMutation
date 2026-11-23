@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -40,7 +39,7 @@ namespace UniMutation.Worker.Generation
             foreach (string path in sourcePaths)
             {
                 byte[] bytes = File.ReadAllBytes(path);
-                originalSha256[path] = Sha256Hex(bytes);
+                originalSha256[path] = ContentHash.Sha256Hex(bytes);
                 originalText[path] = Decode(bytes);
                 trees.Add(CSharpSyntaxTree.ParseText(originalText[path], parseOptions, path, Encoding.UTF8));
             }
@@ -165,11 +164,6 @@ namespace UniMutation.Worker.Generation
         {
             using StreamReader reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, true);
             return reader.ReadToEnd();
-        }
-
-        private static string Sha256Hex(byte[] bytes)
-        {
-            return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         }
 
         private static List<Diagnostic> Errors(IEnumerable<Diagnostic> diagnostics)
