@@ -81,12 +81,14 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// Two mutants with the same id cannot both be reported.
+        /// Two mutants with the same id cannot both be reported. There are no results, so nothing else in the input is
+        /// wrong.
         /// </summary>
         [TestMethod]
         public void Write_DuplicateMutantId_Throws()
         {
             ReportInput input = Input();
+            input.Results = Array.Empty<MutantResultRecord>();
             input.Mutants[1].Id = input.Mutants[0].Id;
 
             Should.Throw<InvalidReportInputException>(() => ReportBuilder.Write(input, manifestPath, outputDirectory));
