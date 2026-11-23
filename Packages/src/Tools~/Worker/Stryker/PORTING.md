@@ -69,6 +69,47 @@ The meaning of each rewrite is unchanged.
   `StaticInstrumentationEngine.cs`, `BaseFunctionOrchestrator.cs` (which also checks `block != null`
   in place of the `?.`).
 
+## Tests
+
+Copied from `src/Stryker.Core/Stryker.Core.UnitTest/` into `WorkerTests/UniMutation.Worker.Tests/Stryker/`
+with their relative paths:
+
+- `Mutants/`: `CsharpMutantOrchestratorTests.cs`, `MutantOrchestratorTestsBase.cs`, `MutantPlacerTests.cs`,
+  `MutantTests.cs`, `StrykerCommentTests.cs`
+- `Mutators/`: every file except `RegexMutatorTest.cs` and `CollectionExpressionMutatorTests.cs`
+  (their mutators were not ported)
+- `Compiling/CSharpRollbackProcessTests.cs`
+- `TestBase.cs`, `AssertExtensions.cs`
+
+Each file starts with the same two-line notice as the code, and `using Microsoft.Extensions.Logging;` was
+replaced with `using UniMutation.Worker.StrykerShims;`.
+After the removals below, 447 test cases remain (446 run; 1 is ignored upstream).
+
+### Tests not ported
+
+14 test methods, all `[TestMethod]` without data rows, so 14 test cases.
+
+Depend on code that was not ported (2):
+
+- `CSharpRollbackProcessTests.ShouldRollbackIssueInExpression` and
+  `CSharpRollbackProcessTests.ShouldRollbackAllMutationsInsideAExpressionBodyMethod`: they drive the rollback
+  through `CsharpCompilingProcess`, `MutationTestInput` and `SourceProjectInfo`. The `using` directives for
+  `Stryker.Core.MutationTest` and `Stryker.Core.ProjectComponents.SourceProjects` were removed with them.
+- Not a test, but removed for the same reason: `AssertExtensions.ShouldContainFile`, which needs
+  `System.IO.Abstractions.TestingHelpers.MockFileSystem`.
+
+Their input C# cannot be parsed by Roslyn 4.3 (12):
+
+- Collection expressions (C# 12), in `CsharpMutantOrchestratorTests`:
+  `ShouldMutateImplicitCollectionExpressionInMethod`, `ShouldMutateUsedCollectionExpression`,
+  `ShouldMutateSpreadCollectionExpression`, `ShouldMutateNonConstatCollectionExpression`,
+  `ShouldMutateCollectionExpressionLocalsInMethod`, `ShouldMutateNestedImplicitCollectionExpression`,
+  `ShouldMutateNestedExplicitCollectionExpression`, `ShouldMutateImplicitCollectionExpressionParameter`,
+  `ShouldMutateCollectionExpressionSpanProperty`, `ShouldMutateCollectionExpressionInManyForms`;
+  and `NullCoalescingExpressionMutatorTests.ShouldMutateCollectionExpressions`.
+- A lambda parameter with a modifier but no type, `(out result) =>` (C# 14):
+  `CsharpMutantOrchestratorTests.ShouldInitializeOutVarsForLambdas`.
+
 ## Updating from upstream
 
 1. Clone stryker-net with full history into a temporary folder (`<tmp>/stryker-net`).
