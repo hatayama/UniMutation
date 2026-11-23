@@ -19,6 +19,7 @@ namespace UniMutation.Worker
             "usage:\n" +
             "  UniMutation.Worker prepare <requestPath> <responsePath>\n" +
             "  UniMutation.Worker restore <manifestPath>\n" +
+            "  UniMutation.Worker report <reportInputPath> <manifestPath> <outputDir>\n" +
             "  UniMutation.Worker --version";
 
         /// <summary>
@@ -41,6 +42,11 @@ namespace UniMutation.Worker
             if (args.Length == 2 && args[0] == "restore")
             {
                 return Guarded(() => Restore(args[1], output, error), error);
+            }
+
+            if (args.Length == 4 && args[0] == "report")
+            {
+                return Guarded(() => Report(args[1], args[2], args[3], error), error);
             }
 
             error.WriteLine(UsageText);
@@ -119,6 +125,24 @@ namespace UniMutation.Worker
         {
             ProtocolJson.Write(responsePath, response);
             OutcomesTsv.WriteCatalog(Path.ChangeExtension(responsePath, ".tsv"), response.Mutants);
+        }
+
+        // Runs before the restore, so the manifest tells where the rewritten sources' original text is.
+        private static int Report(string inputPath, string manifestPath, string outputDir, TextWriter error)
+        {
+            ReportInput input = ProtocolJson.Read<ReportInput>(inputPath);
+            try
+            {
+                ReportBuilder.Write(input, manifestPath, outputDir);
+                return WorkerExitCodes.Success;
+            }
+            catch (Exception exception) when (exception is InvalidReportInputException
+                                                || exception is InvalidManifestException
+                                                || exception is InvalidRequestException)
+            {
+                error.WriteLine(exception.Message);
+                return WorkerExitCodes.InvalidInput;
+            }
         }
 
         private static int Restore(string manifestPath, TextWriter output, TextWriter error)
