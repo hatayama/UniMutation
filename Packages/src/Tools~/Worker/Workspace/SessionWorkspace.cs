@@ -154,6 +154,29 @@ namespace UniMutation.Worker.Workspace
             return RestoreResult.Restored();
         }
 
+        /// <summary>
+        /// Where each rewritten source's original bytes are while the session is applied: its backup, by the source's
+        /// path. Empty when there is no manifest, since the sources then hold their original bytes.
+        /// </summary>
+        /// <exception cref="InvalidRequestException">The manifest path is not absolute.</exception>
+        /// <exception cref="InvalidManifestException">The manifest is unreadable, of another version, or incomplete.</exception>
+        public static IReadOnlyDictionary<string, string> BackupPaths(string manifestPath)
+        {
+            if (!Path.IsPathFullyQualified(manifestPath))
+            {
+                throw new InvalidRequestException("The manifest path is not an absolute path: '" + manifestPath + "'.");
+            }
+
+            if (!File.Exists(manifestPath))
+            {
+                return new Dictionary<string, string>();
+            }
+
+            return ReadManifest(manifestPath).Entries
+                .Where(entry => entry.Kind == ManifestEntry.Modified)
+                .ToDictionary(entry => entry.Path, entry => entry.BackupPath, StringComparer.Ordinal);
+        }
+
         private static byte[] ReadUnchanged(ModifiedFile file)
         {
             if (!File.Exists(file.Path))
