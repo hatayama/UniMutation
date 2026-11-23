@@ -81,7 +81,6 @@ rsp="$out_dir/build.rsp"
 {
     echo "-nologo"
     echo "-nostdlib+"
-    echo "-noconfig"
     echo "-target:exe"
     echo "-langversion:10"
     echo "-nullable:enable"
@@ -98,7 +97,9 @@ rsp="$out_dir/build.rsp"
 echo "compiler: $compiler_dir"
 echo "runtime: $shared_dir"
 set +e
-"$host" "$compiler_dir/csc.dll" "@$rsp"
+# -noconfig only takes effect on the command line; inside a response file csc ignores it (CS2023)
+# and would load its default csc.rsp references.
+"$host" "$compiler_dir/csc.dll" -noconfig "@$rsp"
 status=$?
 set -e
 exit "$status"
