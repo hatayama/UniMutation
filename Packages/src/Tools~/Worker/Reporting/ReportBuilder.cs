@@ -13,6 +13,9 @@ namespace UniMutation.Worker.Reporting
     internal static class ReportBuilder
     {
         public const string JsonFileName = "mutation-report.json";
+        public const string HtmlFileName = "mutation-report.html";
+        public const string SummaryFileName = "summary.md";
+        public const string OutcomesFileName = "outcomes.tsv";
 
         /// <summary>
         /// Writes the reports for <paramref name="input"/> into <paramref name="outputDir"/>, creating it if needed.
@@ -28,6 +31,9 @@ namespace UniMutation.Worker.Reporting
             string json = StrykerJsonReport.Build(input, mutants, sources);
             Directory.CreateDirectory(outputDir);
             File.WriteAllText(Path.Combine(outputDir, JsonFileName), json);
+            File.WriteAllText(Path.Combine(outputDir, HtmlFileName), HtmlReport.Build(json));
+            File.WriteAllText(Path.Combine(outputDir, SummaryFileName), MarkdownSummary.Build(input, mutants));
+            OutcomesTsv.WriteOutcomes(Path.Combine(outputDir, OutcomesFileName), mutants);
         }
 
         // Every result must belong to exactly one mutant, and every mutant to one id, before anything is written.

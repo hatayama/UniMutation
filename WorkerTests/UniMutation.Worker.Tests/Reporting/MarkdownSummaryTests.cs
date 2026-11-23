@@ -1,0 +1,157 @@
+using System.Collections.Generic;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shouldly;
+using UniMutation.Worker.Protocol;
+using UniMutation.Worker.Reporting;
+
+namespace UniMutation.Worker.Tests.Reporting
+{
+    [TestClass]
+    public class MarkdownSummaryTests
+    {
+        /// <summary>
+        /// The summary names the target and Unity, counts each status, and scores detected mutants against all that
+        /// ran: (Killed + Timeout) / (Killed + Timeout + Survived), with one decimal.
+        /// </summary>
+        [TestMethod]
+        public void Build_CountsStatusesAndScores()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A"),
+                ReportFixtures.Ran(1, "Killed", "T.A", "T.B"),
+                ReportFixtures.Ran(2, "TimeoutGuard", "T.B"),
+                ReportFixtures.Ran(3, "Survived"),
+                ReportFixtures.Ran(4, "Survived"),
+                ReportFixtures.Ran(5, "Crash"),
+                ReportFixtures.NotRun(6, "CompileError", "rolled back: does not compile"),
+                ReportFixtures.NotRun(7, "Ignored", "static context: evaluated once"),
+                ReportFixtures.NotRun(8, "Pending", ""),
+            });
+
+            summary.ShouldStartWith("# UniMutation report\n");
+            summary.ShouldContain("- Target assembly: `Target`\n");
+            summary.ShouldContain("- Unity: 6000.0.85f2\n");
+            summary.ShouldContain("| Killed | 2 |\n| Survived | 2 |\n| Timeout | 1 |\n| RuntimeError | 1 |\n| CompileError | 1 |\n| Ignored | 1 |\n| Pending | 1 |\n");
+            summary.ShouldContain("Mutation score: 60.0%");
+        }
+
+        /// <summary>
+        /// With no mutant killed, timed out or survived there is nothing to score, so the score is n/a rather than a
+        /// division by zero.
+        /// </summary>
+        [TestMethod]
+        public void Build_NothingRan_ScoreIsNotApplicable()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Crash"),
+                ReportFixtures.NotRun(1, "CompileError", "rolled back: does not compile"),
+            });
+
+            summary.ShouldContain("Mutation score: n/a");
+        }
+
+        /// <summary>
+        /// Tests credited with no killed or timed-out mutant are listed in ordinal order as candidates to remove.
+        /// </summary>
+        [TestMethod]
+        public void Build_ListsTestsThatDetectedNoMutant()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A"),
+                ReportFixtures.Ran(1, "TimeoutGuard", "T.B"),
+            });
+
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`\n- `T.D`");
+        }
+
+        /// <summary>
+        /// A test that is the single detector of some mutants is listed with those mutants' ids; mutants detected by
+        /// several tests do not count.
+        /// </summary>
+        [TestMethod]
+        public void Build_ListsOnlyDetectors()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.B"),
+                ReportFixtures.Ran(1, "Killed", "T.A", "T.B"),
+                ReportFixtures.Ran(2, "Killed", "T.A"),
+                ReportFixtures.Ran(3, "TimeoutGuard", "T.B"),
+            });
+
+            Section(summary, "## Tests that are the only detector of a mutant").ShouldBe("- `T.A`: 2\n- `T.B`: 0, 3");
+        }
+
+        /// <summary>
+        /// Survived mutants show where they are and what changed; timeouts and runtime errors show their reason.
+        /// </summary>
+        [TestMethod]
+        public void Build_ListsSurvivorsAndFailures()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Survived"),
+                ReportFixtures.Ran(1, "TimeoutGuard", "T.A"),
+                ReportFixtures.Ran(2, "LogFlood"),
+            });
+
+            Section(summary, "## Survived mutants").ShouldBe("- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1`");
+            Section(summary, "## Timeout and runtime errors").ShouldBe("- 1 Timeout: guard: Loop\n- 2 RuntimeError: log flood: detail");
+        }
+
+        /// <summary>
+        /// Empty sections say so instead of being left blank.
+        /// </summary>
+        [TestMethod]
+        public void Build_EmptySections_SayNone()
+        {
+            string summary = MarkdownSummary.Build(new ReportInput { TargetAssembly = "Target" }, new List<ReportedMutant>());
+
+            Section(summary, "## Survived mutants").ShouldBe("None.");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("None.");
+        }
+
+        /// <summary>
+        /// Code containing backticks or line breaks still renders as one inline code span.
+        /// </summary>
+        [TestMethod]
+        public void Build_CodeWithBackticksAndLineBreaks_StaysOneSpan()
+        {
+            ReportedMutant mutant = ReportFixtures.Ran(0, "Survived");
+            mutant.Mutant.OriginalText = "a +\n `b`";
+
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { mutant });
+
+            Section(summary, "## Survived mutants").ShouldBe("- `Assets/A.cs:3:27` Arithmetic: `` a +  `b` `` → `a - 1`");
+        }
+
+        private static ReportInput Input()
+        {
+            return new ReportInput
+            {
+                TargetAssembly = "Target",
+                UnityVersion = "6000.0.85f2",
+                Tests = new[]
+                {
+                    new TestRecord { FullName = "T.D", Fixture = "T" },
+                    new TestRecord { FullName = "T.B", Fixture = "T" },
+                    new TestRecord { FullName = "T.A", Fixture = "T" },
+                    new TestRecord { FullName = "T.C", Fixture = "T" },
+                },
+            };
+        }
+
+        // The lines between a heading and the next heading, without the surrounding blank lines.
+        private static string Section(string summary, string heading)
+        {
+            int start = summary.IndexOf(heading + "\n");
+            start.ShouldBeGreaterThanOrEqualTo(0, heading);
+            string rest = summary.Substring(start + heading.Length + 1);
+            int end = rest.IndexOf("\n## ");
+            return (end >= 0 ? rest.Substring(0, end) : rest).Trim('\n');
+        }
+    }
+}

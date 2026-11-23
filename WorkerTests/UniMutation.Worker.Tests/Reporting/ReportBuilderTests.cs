@@ -48,8 +48,8 @@ namespace UniMutation.Worker.Tests.Reporting
 
         /// <summary>
         /// The report is written before the project is restored, so a rewritten source is shown from its backup with
-        /// its original text, and a file the session did not rewrite is read where it is. The report is written into an
-        /// output folder that did not exist.
+        /// its original text, and a file the session did not rewrite is read where it is. All four reports are written
+        /// into an output folder that did not exist.
         /// </summary>
         [TestMethod]
         public void Write_WhileApplied_ShowsOriginalSources()
@@ -66,7 +66,7 @@ namespace UniMutation.Worker.Tests.Reporting
             files.GetProperty("Assets/Target/A.cs").GetProperty("source").GetString().ShouldBe(OriginalText);
             files.GetProperty("Assets/Target/B.cs").GetProperty("source").GetString().ShouldBe(OtherText);
             Directory.GetFiles(outputDirectory).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal)
-                .ShouldBe(new[] { "mutation-report.json" });
+                .ShouldBe(new[] { "mutation-report.html", "mutation-report.json", "outcomes.tsv", "summary.md" });
         }
 
         /// <summary>

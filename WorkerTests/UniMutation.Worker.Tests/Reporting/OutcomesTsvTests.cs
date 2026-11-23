@@ -65,6 +65,45 @@ namespace UniMutation.Worker.Tests.Reporting
             lines[1].Split('\t')[5].ShouldBe("\"a\\\\b\"\\t+\\r\\nc");
         }
 
+        /// <summary>
+        /// After a run, each row carries the runner's outcome, the mapped status and reason, and how many tests
+        /// detected the mutant; a mutant that did not run has no outcome.
+        /// </summary>
+        [TestMethod]
+        public void WriteOutcomes_FillsRunColumns()
+        {
+            string path = Path.Combine(directory, "outcomes.tsv");
+
+            OutcomesTsv.WriteOutcomes(path, new[]
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A", "T.B"),
+                ReportFixtures.NotRun(1, "CompileError", "rolled back: does not compile"),
+                ReportFixtures.NotRun(2, "Pending", ""),
+            });
+
+            string[] lines = File.ReadAllLines(path);
+            lines.Length.ShouldBe(4);
+            lines[1].Split('\t')[7..].ShouldBe(new[] { "Pending", "Killed", "Killed", "2 test(s) failed", "2" });
+            lines[2].Split('\t')[7..].ShouldBe(new[] { "CompileError", "", "CompileError", "rolled back: does not compile", "0" });
+            lines[3].Split('\t')[7..].ShouldBe(new[] { "Pending", "", "Pending", "not run", "0" });
+        }
+
+        /// <summary>
+        /// Run columns are escaped like the rest, so a reason with a tab or line break keeps the row on one line.
+        /// </summary>
+        [TestMethod]
+        public void WriteOutcomes_EscapesRunColumns()
+        {
+            string path = Path.Combine(directory, "outcomes.tsv");
+            ReportedMutant mutant = ReportFixtures.NotRun(0, "Ignored", "line one\nline\ttwo");
+
+            OutcomesTsv.WriteOutcomes(path, new[] { mutant });
+
+            string[] lines = File.ReadAllLines(path);
+            lines.Length.ShouldBe(2);
+            lines[1].Split('\t')[10].ShouldBe("line one\\nline\\ttwo");
+        }
+
         private static MutantRecord Record(int id, string original, string replacement, string status, string reason)
         {
             return new MutantRecord

@@ -24,15 +24,40 @@ namespace UniMutation.Worker.Reporting
         /// </summary>
         public static void WriteCatalog(string path, IReadOnlyCollection<MutantRecord> mutants)
         {
+            Write(path, mutants.OrderBy(mutant => mutant.Id).Select(mutant => Row(mutant, "", "", mutant.StatusReason, "")));
+        }
+
+        /// <summary>
+        /// Writes the mutants after a run: the runner's outcome (empty when the mutant did not run), the status the
+        /// report shows, its reason, and how many tests detected the mutant.
+        /// </summary>
+        public static void WriteOutcomes(string path, IReadOnlyCollection<ReportedMutant> mutants)
+        {
+            Write(path, mutants.OrderBy(mutant => mutant.Mutant.Id).Select(mutant => Row(
+                mutant.Mutant,
+                mutant.Result?.Outcome ?? "",
+                mutant.Reported.Status,
+                mutant.Reported.StatusReason,
+                mutant.Reported.KilledBy.Count.ToString())));
+        }
+
+        private static string[] Row(MutantRecord mutant, string outcome, string reportStatus, string statusReason, string killedByCount)
+        {
+            return new[]
+            {
+                mutant.Id.ToString(), mutant.RelativePath, mutant.StartLine.ToString(), mutant.StartColumn.ToString(),
+                mutant.MutatorName, mutant.OriginalText, mutant.Replacement, mutant.Status, outcome, reportStatus,
+                statusReason, killedByCount,
+            };
+        }
+
+        private static void Write(string path, IEnumerable<string[]> rows)
+        {
             StringBuilder builder = new StringBuilder();
             AppendLine(builder, Header);
-            foreach (MutantRecord mutant in mutants.OrderBy(mutant => mutant.Id))
+            foreach (string[] row in rows)
             {
-                AppendLine(builder, new[]
-                {
-                    mutant.Id.ToString(), mutant.RelativePath, mutant.StartLine.ToString(), mutant.StartColumn.ToString(),
-                    mutant.MutatorName, mutant.OriginalText, mutant.Replacement, mutant.Status, "", "", mutant.StatusReason, "",
-                });
+                AppendLine(builder, row);
             }
 
             File.WriteAllText(path, builder.ToString());
