@@ -1,0 +1,21 @@
+// Derived from Stryker.NET (https://github.com/stryker-mutator/stryker-net), commit 8072f0c, src/Stryker.Abstractions/IReadOnlyMutant.cs.
+// Licensed under the Apache License, Version 2.0. Modified for UniMutation; see Packages/src/Tools~/Worker/Stryker/PORTING.md.
+using Stryker.Abstractions.Testing;
+
+namespace Stryker.Abstractions;
+
+/// <summary>
+/// This interface should only contain readonly properties to ensure that others than the mutation test process cannot modify mutants.
+/// </summary>
+public interface IReadOnlyMutant
+{
+    int Id { get; }
+    Mutation Mutation { get; }
+    MutantStatus ResultStatus { get; }
+    string ResultStatusReason { get; }
+    ITestIdentifierSet CoveringTests { get; }
+    ITestIdentifierSet KillingTests { get; }
+    ITestIdentifierSet AssessingTests { get; }
+    bool CountForStats { get; }
+    bool IsStaticValue { get; }
+}

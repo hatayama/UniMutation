@@ -1,0 +1,65 @@
+// Derived from Stryker.NET (https://github.com/stryker-mutator/stryker-net), commit 8072f0c, src/Stryker.Core/Stryker.Core/Mutators/BlockMutator.cs.
+// Licensed under the Apache License, Version 2.0. Modified for UniMutation; see Packages/src/Tools~/Worker/Stryker/PORTING.md.
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Stryker.Abstractions;
+using Stryker.Core.Helpers;
+
+namespace Stryker.Core.Mutators;
+
+public class BlockMutator : MutatorBase<BlockSyntax>
+{
+    private const string MutationName = "Block removal mutation";
+
+    public override MutationLevel MutationLevel => MutationLevel.Basic;
+
+    public override IEnumerable<Mutation> ApplyMutations(BlockSyntax node, SemanticModel semanticModel)
+    {
+        if (node.IsEmpty() ||
+            IsInfiniteWhileLoop(node) ||
+            CantBeMutated(node))
+        {
+            yield break;
+        }
+
+        yield return new Mutation
+        {
+            OriginalNode = node,
+            ReplacementNode = SyntaxFactory.Block().WithCleanTriviaFrom(node),
+            DisplayName = MutationName,
+            Type = Mutator.Block
+        };
+    }
+
+    private static bool IsInfiniteWhileLoop(SyntaxNode node) =>
+        node.Parent is WhileStatementSyntax { Condition: LiteralExpressionSyntax cond } &&
+        cond.Kind() == SyntaxKind.TrueLiteralExpression;
+
+    private static bool ContainsAssignments(SyntaxNode node) => node
+        .ChildNodes()
+        .OfType<ExpressionStatementSyntax>()
+        .Any(expressionSyntax => expressionSyntax.Expression is AssignmentExpressionSyntax);
+
+    private static bool CantBeMutated(SyntaxNode node)
+    {
+        foreach (var ancestor in node.Ancestors())
+        {
+            switch (ancestor)
+            {
+                // Don't count local functions as being part of the constructor.
+                // They can't assign to members, so they can be mutated.
+                case LocalFunctionStatementSyntax:
+                    return false;
+                case ConstructorDeclarationSyntax { Parent: StructDeclarationSyntax }:
+                    return ContainsAssignments(node);
+                case SwitchSectionSyntax:
+                    return true;
+            }
+        }
+
+        return false;
+    }
+}

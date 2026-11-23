@@ -1,0 +1,38 @@
+// Derived from Stryker.NET (https://github.com/stryker-mutator/stryker-net), commit 8072f0c, src/Stryker.Core/Stryker.Core/Mutators/BooleanMutator.cs.
+// Licensed under the Apache License, Version 2.0. Modified for UniMutation; see Packages/src/Tools~/Worker/Stryker/PORTING.md.
+using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Stryker.Abstractions;
+using Stryker.Core.Helpers;
+
+namespace Stryker.Core.Mutators;
+
+public class BooleanMutator : MutatorBase<LiteralExpressionSyntax>
+{
+    public override MutationLevel MutationLevel => MutationLevel.Standard;
+    public override IEnumerable<Mutation> ApplyMutations(LiteralExpressionSyntax node, SemanticModel semanticModel)
+    {
+        if (node.Kind() == SyntaxKind.TrueLiteralExpression)
+        {
+            yield return new Mutation()
+            {
+                OriginalNode = node,
+                ReplacementNode = SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression).WithCleanTriviaFrom(node),
+                DisplayName = "Boolean mutation",
+                Type = Mutator.Boolean
+            };
+        }
+        else if (node.Kind() == SyntaxKind.FalseLiteralExpression)
+        {
+            yield return new Mutation()
+            {
+                OriginalNode = node,
+                ReplacementNode = SyntaxFactory.LiteralExpression(SyntaxKind.TrueLiteralExpression).WithCleanTriviaFrom(node),
+                DisplayName = "Boolean mutation",
+                Type = Mutator.Boolean
+            };
+        }
+    }
+}
