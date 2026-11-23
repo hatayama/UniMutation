@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using UniMutation.Worker.Generation;
 using UniMutation.Worker.Protocol;
 
 namespace UniMutation.Worker.Reporting
@@ -15,8 +16,6 @@ namespace UniMutation.Worker.Reporting
     /// </summary>
     internal static class StrykerJsonReport
     {
-        private const string StaticReason = "static context: evaluated once";
-
         /// <summary>
         /// Builds the report text. <paramref name="sources"/> maps each relative path to the file's original text.
         /// </summary>
@@ -98,7 +97,7 @@ namespace UniMutation.Worker.Reporting
                 writer.WriteNumber("duration", reported.Result.DurationMs);
             }
 
-            writer.WriteBoolean("static", mutant.StatusReason == StaticReason);
+            writer.WriteBoolean("static", mutant.StatusReason == MutantRecords.StaticReason);
             writer.WriteEndObject();
         }
 
