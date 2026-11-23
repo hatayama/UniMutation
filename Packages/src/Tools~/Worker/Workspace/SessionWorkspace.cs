@@ -24,13 +24,12 @@ namespace UniMutation.Worker.Workspace
         private static readonly Encoding Utf8WithoutBom = new UTF8Encoding(false);
 
         /// <summary>
-        /// Backs up the sources in <paramref name="result"/>, records them in the session's manifest, then writes the
-        /// mutated sources and the switch. Nothing is written when a check fails.
+        /// Checks that no earlier session in <paramref name="sessionDirectory"/> is waiting to be restored. A pending
+        /// session means the sources hold its mutants, so nothing new may be generated from them or written over them.
         /// </summary>
         /// <exception cref="ManifestExistsException">An earlier session has not been restored.</exception>
-        /// <exception cref="InvalidRequestException">The session folder is not absolute, a source changed after the
-        /// generation, or the switch file already exists.</exception>
-        public static void Apply(string sessionDirectory, GenerationResult result)
+        /// <exception cref="InvalidRequestException">The session folder is not an absolute path.</exception>
+        public static void EnsureRestored(string sessionDirectory)
         {
             if (!Path.IsPathFullyQualified(sessionDirectory))
             {
@@ -42,6 +41,19 @@ namespace UniMutation.Worker.Workspace
             {
                 throw new ManifestExistsException("The manifest of an earlier session must be restored first: " + manifestPath);
             }
+        }
+
+        /// <summary>
+        /// Backs up the sources in <paramref name="result"/>, records them in the session's manifest, then writes the
+        /// mutated sources and the switch. Nothing is written when a check fails.
+        /// </summary>
+        /// <exception cref="ManifestExistsException">An earlier session has not been restored.</exception>
+        /// <exception cref="InvalidRequestException">The session folder is not absolute, a source changed after the
+        /// generation, or the switch file already exists.</exception>
+        public static void Apply(string sessionDirectory, GenerationResult result)
+        {
+            EnsureRestored(sessionDirectory);
+            string manifestPath = Path.Combine(sessionDirectory, ManifestFileName);
 
             List<ModifiedFile> files = result.ModifiedFiles.OrderBy(file => file.Path, StringComparer.Ordinal).ToList();
             // The backups are written from the bytes that were checked, so a backup is exactly what the hash vouches for.

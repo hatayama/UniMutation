@@ -67,17 +67,96 @@ namespace UniMutation.Worker.Tests.Commands
         }
 
         /// <summary>
-        /// Writing the mutants into the project is not available yet, so a request that is not a dry run is refused
-        /// before anything is generated or written.
+        /// A prepare that is not a dry run writes the mutants and the switch into the project and returns 0, and restore
+        /// with the session's manifest puts the project back and returns 0.
         /// </summary>
         [TestMethod]
-        public void Prepare_NotDryRun_IsInvalidInput()
+        public void Prepare_ThenRestore_RoundTripsProject()
         {
             ProtocolJson.Write(requestPath, Request(false));
 
-            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.InvalidInput);
-            File.Exists(responsePath).ShouldBeFalse();
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.Success, error.ToString());
+            File.ReadAllText(sourcePath).ShouldContain("MutantSwitch.Is(");
+            File.Exists(SwitchPath()).ShouldBeTrue();
+            ProtocolJson.Read<PrepareResponse>(responsePath).Mutants.ShouldNotBeEmpty();
+
+            Execute("restore", ManifestPath()).ShouldBe(WorkerExitCodes.Success, error.ToString());
+            output.ToString().Trim().ShouldBe("restored");
             File.ReadAllText(sourcePath).ShouldBe(Source);
+            File.Exists(SwitchPath()).ShouldBeFalse();
+            File.Exists(ManifestPath()).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// A second prepare before the first session is restored stops with its own exit code before generating, so it
+        /// neither reads the mutated sources nor trips over the switch file the first session left.
+        /// </summary>
+        [TestMethod]
+        public void Prepare_EarlierSessionNotRestored_IsManifestExists()
+        {
+            ProtocolJson.Write(requestPath, Request(false));
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.Success, error.ToString());
+            string mutated = File.ReadAllText(sourcePath);
+
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.ManifestExists);
+            error.ToString().ShouldContain(ManifestPath());
+            File.ReadAllText(sourcePath).ShouldBe(mutated);
+        }
+
+        /// <summary>
+        /// When no mutant would run, the response is still written but nothing in the project is touched, and the exit
+        /// code says so.
+        /// </summary>
+        [TestMethod]
+        public void Prepare_NoPendingMutants_IsNoMutantsWithoutWriting()
+        {
+            File.WriteAllText(sourcePath, "class A { void M() { } }");
+            ProtocolJson.Write(requestPath, Request(false));
+
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.NoMutants);
+            ProtocolJson.Read<PrepareResponse>(responsePath).Mutants.ShouldBeEmpty();
+            File.Exists(SwitchPath()).ShouldBeFalse();
+            File.Exists(ManifestPath()).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// A source edited after the mutants were written is left alone by restore, which names it and its backup and
+        /// returns the conflict exit code.
+        /// </summary>
+        [TestMethod]
+        public void Restore_EditedSource_IsRestoreConflict()
+        {
+            ProtocolJson.Write(requestPath, Request(false));
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.Success, error.ToString());
+            File.WriteAllText(sourcePath, "class A { }");
+
+            Execute("restore", ManifestPath()).ShouldBe(WorkerExitCodes.RestoreConflict);
+            error.ToString().ShouldContain(sourcePath);
+            error.ToString().ShouldContain(Path.Combine(SessionDirectory(), "backup", "0000.bak"));
+            File.ReadAllText(sourcePath).ShouldBe("class A { }");
+        }
+
+        /// <summary>
+        /// Restore without a manifest has nothing to do and succeeds.
+        /// </summary>
+        [TestMethod]
+        public void Restore_NoManifest_IsSuccess()
+        {
+            Execute("restore", ManifestPath()).ShouldBe(WorkerExitCodes.Success);
+            output.ToString().Trim().ShouldBe("nothing to restore");
+        }
+
+        /// <summary>
+        /// A manifest that cannot be read is invalid input, named on the error output.
+        /// </summary>
+        [TestMethod]
+        public void Restore_UnreadableManifest_IsInvalidInput()
+        {
+            Directory.CreateDirectory(SessionDirectory());
+            File.WriteAllText(ManifestPath(), "not json");
+
+            Execute("restore", ManifestPath()).ShouldBe(WorkerExitCodes.InvalidInput);
+            error.ToString().ShouldContain(ManifestPath());
         }
 
         /// <summary>
@@ -154,6 +233,8 @@ namespace UniMutation.Worker.Tests.Commands
         [DataRow(new[] { "prepare", "only-one" })]
         [DataRow(new[] { "prepare", "a", "b", "c" })]
         [DataRow(new[] { "--version", "extra" })]
+        [DataRow(new[] { "restore" })]
+        [DataRow(new[] { "restore", "a", "b" })]
         public void Execute_WrongArguments_IsUsage(string[] args)
         {
             Execute(args).ShouldBe(WorkerExitCodes.Usage);
@@ -163,6 +244,21 @@ namespace UniMutation.Worker.Tests.Commands
         private int Execute(params string[] args)
         {
             return WorkerCommands.Execute(args, output, error);
+        }
+
+        private string SessionDirectory()
+        {
+            return Path.Combine(projectRoot, "Library", "UniMutation", "session");
+        }
+
+        private string ManifestPath()
+        {
+            return Path.Combine(SessionDirectory(), "manifest.json");
+        }
+
+        private string SwitchPath()
+        {
+            return Path.Combine(targetDirectory, SwitchSource.FileName);
         }
 
         private PrepareRequest Request(bool dryRun)
@@ -177,7 +273,7 @@ namespace UniMutation.Worker.Tests.Commands
                 LanguageVersion = "9.0",
                 MutatorTypes = new[] { "Arithmetic", "Equality", "Logical", "Boolean" },
                 DryRun = dryRun,
-                SessionDirectory = Path.Combine(projectRoot, "Library", "UniMutation", "session"),
+                SessionDirectory = SessionDirectory(),
             };
         }
     }
