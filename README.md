@@ -12,7 +12,7 @@ Early development. Not ready for use.
 
 ## Requirements
 
-- Unity 2022.3 or later
+- Unity 6000.0 or later
 
 ## License
 
