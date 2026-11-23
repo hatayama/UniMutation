@@ -43,6 +43,53 @@ class C
 
     int ExpressionBodied(int a, int b) => a * b;
 
+    int field;
+
+    C(int start)
+    {
+        field = start + 1;
+    }
+
+    ~C()
+    {
+        counter = counter - 1;
+    }
+
+    int Accessor
+    {
+        get { return field * 2; }
+    }
+
+    static int LoopingProperty
+    {
+        get
+        {
+            int s = 0;
+            while (s < 3) { s++; }
+            return s;
+        }
+    }
+
+    public static C operator +(C left, C right)
+    {
+        return new C(left.field - right.field);
+    }
+
+    public static explicit operator int(C value)
+    {
+        return value.field + 1;
+    }
+
+    int WithLocalFunction(int a)
+    {
+        return Local(a);
+
+        int Local(int x)
+        {
+            return x - 1;
+        }
+    }
+
     int Loops(List<int> items, (int, int)[] pairs)
     {
         int n = 0;
@@ -65,6 +112,26 @@ class C
 
             Body(root, "WithMutant").Statements.First().ToString().ShouldBe(Enter);
             CountEnter(Method(root, "WithMutant")).ShouldBe(1);
+        }
+
+        /// <summary>
+        /// Every other kind of member with a block body and a pending mutant also starts with exactly one Enter: instance
+        /// constructors, destructors, accessors, operators, conversion operators and local functions.
+        /// </summary>
+        [TestMethod]
+        [DataRow("constructor")]
+        [DataRow("destructor")]
+        [DataRow("accessor")]
+        [DataRow("operator")]
+        [DataRow("conversion")]
+        [DataRow("local function")]
+        public void Inject_OtherMembersWithPendingMutant_StartWithEnter(string member)
+        {
+            CompilationUnitSyntax root = InjectAllPending();
+
+            BlockSyntax body = MemberBody(root, member);
+            body.Statements.First().ToString().ShouldBe(Enter);
+            body.Statements.Count(statement => statement.ToString() == Enter).ShouldBe(1);
         }
 
         /// <summary>
@@ -137,7 +204,21 @@ class C
 
             CountLoopTick(StaticConstructor(root)).ShouldBe(0);
             CountLoopTick(root.DescendantNodes().OfType<FieldDeclarationSyntax>().Single(field => field.ToString().Contains("Field"))).ShouldBe(0);
-            CountLoopTick(root.DescendantNodes().OfType<PropertyDeclarationSyntax>().Single()).ShouldBe(0);
+            CountLoopTick(Property(root, "Property")).ShouldBe(0);
+        }
+
+        /// <summary>
+        /// A loop in a static property's accessor runs on every call, not during type initialization, so it gets
+        /// LoopTick like any other loop.
+        /// </summary>
+        [TestMethod]
+        public void Inject_LoopInStaticPropertyAccessor_HasLoopTick()
+        {
+            CompilationUnitSyntax root = InjectAllPending();
+
+            PropertyDeclarationSyntax property = Property(root, "LoopingProperty");
+            WhileStatementSyntax loop = property.DescendantNodes().OfType<WhileStatementSyntax>().Single();
+            loop.Statement.ShouldBeOfType<BlockSyntax>().Statements.First().ToString().ShouldBe(LoopTick);
         }
 
         /// <summary>
@@ -209,6 +290,34 @@ class C
         private static BlockSyntax Body(CompilationUnitSyntax root, string name)
         {
             return Method(root, name).Body!;
+        }
+
+        private static PropertyDeclarationSyntax Property(CompilationUnitSyntax root, string name)
+        {
+            return root.DescendantNodes().OfType<PropertyDeclarationSyntax>().Single(property => property.Identifier.Text == name);
+        }
+
+        private static BlockSyntax MemberBody(CompilationUnitSyntax root, string member)
+        {
+            IEnumerable<SyntaxNode> nodes = root.DescendantNodes();
+            switch (member)
+            {
+                case "constructor":
+                    return nodes.OfType<ConstructorDeclarationSyntax>()
+                        .Single(constructor => !constructor.Modifiers.Any(SyntaxKind.StaticKeyword)).Body!;
+                case "destructor":
+                    return nodes.OfType<DestructorDeclarationSyntax>().Single().Body!;
+                case "accessor":
+                    return Property(root, "Accessor").DescendantNodes().OfType<AccessorDeclarationSyntax>().Single().Body!;
+                case "operator":
+                    return nodes.OfType<OperatorDeclarationSyntax>().Single().Body!;
+                case "conversion":
+                    return nodes.OfType<ConversionOperatorDeclarationSyntax>().Single().Body!;
+                case "local function":
+                    return nodes.OfType<LocalFunctionStatementSyntax>().Single().Body!;
+                default:
+                    throw new System.ArgumentException("Unknown member: " + member);
+            }
         }
 
         private static ConstructorDeclarationSyntax StaticConstructor(CompilationUnitSyntax root)
