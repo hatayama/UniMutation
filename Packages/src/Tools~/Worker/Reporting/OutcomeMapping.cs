@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UniMutation.Worker.Generation;
 using UniMutation.Worker.Protocol;
 
 namespace UniMutation.Worker.Reporting
@@ -23,18 +24,26 @@ namespace UniMutation.Worker.Reporting
         /// <summary>
         /// Maps <paramref name="mutant"/> with its <paramref name="result"/>, or null when it did not run.
         /// </summary>
-        /// <exception cref="InvalidReportInputException">The outcome is unknown, or a mutant that was not scheduled to
-        /// run has a result.</exception>
+        /// <exception cref="InvalidReportInputException">The outcome or the generation's status is unknown, or a mutant
+        /// that was not scheduled to run has a result.</exception>
         public static ReportedStatus Map(MutantRecord mutant, MutantResultRecord? result)
         {
             if (result == null)
             {
-                return mutant.Status == Pending
-                    ? new ReportedStatus(Pending, "not run", NoTests)
-                    : new ReportedStatus(mutant.Status, mutant.StatusReason, NoTests);
+                switch (mutant.Status)
+                {
+                    case MutantRecords.Pending:
+                        return new ReportedStatus(Pending, "not run", NoTests);
+                    case MutantRecords.CompileError:
+                        return new ReportedStatus(CompileError, mutant.StatusReason, NoTests);
+                    case MutantRecords.Ignored:
+                        return new ReportedStatus(Ignored, mutant.StatusReason, NoTests);
+                    default:
+                        throw new InvalidReportInputException("Mutant " + mutant.Id + " has the unknown status '" + mutant.Status + "'.");
+                }
             }
 
-            if (mutant.Status != Pending)
+            if (mutant.Status != MutantRecords.Pending)
             {
                 throw new InvalidReportInputException(
                     "Mutant " + mutant.Id + " has a result but was " + mutant.Status + ", so it never ran.");

@@ -136,6 +136,22 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// Without a result, a status the generation never writes, including an empty one, means the input is broken;
+        /// it would otherwise reach the report as a status outside the schema.
+        /// </summary>
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("Killed")]
+        [DataRow("Bogus")]
+        public void Map_NoResultUnknownCatalogStatus_Throws(string catalogStatus)
+        {
+            MutantRecord mutant = Pending();
+            mutant.Status = catalogStatus;
+
+            Should.Throw<InvalidReportInputException>(() => OutcomeMapping.Map(mutant, null));
+        }
+
+        /// <summary>
         /// An outcome the runner never writes means the input is broken; it is not mapped to a guess.
         /// </summary>
         [TestMethod]
