@@ -34,7 +34,7 @@ namespace UniMutation.Worker.Reporting
                     " " + mutant.Mutant.MutatorName + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " + InlineCode(mutant.Mutant.Replacement)));
             AppendSection(builder, "## Timeout and runtime errors", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Timeout || mutant.Reported.Status == OutcomeMapping.RuntimeError)
-                .Select(mutant => "- " + mutant.Mutant.Id + " " + mutant.Reported.Status + ": " + mutant.Reported.StatusReason));
+                .Select(mutant => "- " + mutant.Mutant.Id + " " + mutant.Reported.Status + ": " + OneLine(mutant.Reported.StatusReason)));
             return builder.ToString();
         }
 
@@ -95,11 +95,17 @@ namespace UniMutation.Worker.Reporting
             builder.Append(items.Count == 0 ? "None." : string.Join("\n", items)).Append("\n\n");
         }
 
+        // A line break would end the list item it is written in, so each becomes a space.
+        private static string OneLine(string text)
+        {
+            return text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+        }
+
         // A code span ends at the first run of backticks as long as its fence, so the fence is one longer than the
-        // longest run inside; line breaks would end the list item, so they become spaces.
+        // longest run inside.
         private static string InlineCode(string text)
         {
-            string flat = text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+            string flat = OneLine(text);
             int longestRun = 0;
             int run = 0;
             foreach (char character in flat)

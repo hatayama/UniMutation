@@ -103,6 +103,23 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A reason carrying a multi-line detail, such as an exception message, stays on its list item's line.
+        /// </summary>
+        [TestMethod]
+        public void Build_MultiLineReason_StaysOneItem()
+        {
+            ReportedMutant mutant = ReportFixtures.Ran(0, "RuntimeError");
+            mutant.Result!.Detail = "first\r\nsecond\nthird";
+
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                new ReportedMutant(mutant.Mutant, mutant.Result, OutcomeMapping.Map(mutant.Mutant, mutant.Result)),
+            });
+
+            Section(summary, "## Timeout and runtime errors").ShouldBe("- 0 RuntimeError: first second third");
+        }
+
+        /// <summary>
         /// Empty sections say so instead of being left blank.
         /// </summary>
         [TestMethod]
