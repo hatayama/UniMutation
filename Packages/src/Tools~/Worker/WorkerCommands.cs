@@ -128,7 +128,7 @@ namespace UniMutation.Worker
             {
                 result = SessionWorkspace.Restore(manifestPath);
             }
-            catch (InvalidManifestException exception)
+            catch (Exception exception) when (exception is InvalidManifestException || exception is InvalidRequestException)
             {
                 error.WriteLine(exception.Message);
                 return WorkerExitCodes.InvalidInput;

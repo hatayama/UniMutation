@@ -105,10 +105,18 @@ namespace UniMutation.Worker.Workspace
         /// since is left alone and reported; the others are still restored. The manifest and backups are removed only
         /// when nothing was left alone, so a conflict can be resolved and restored again.
         /// </summary>
+        /// <exception cref="InvalidRequestException">The manifest path is not absolute; no file is touched.</exception>
         /// <exception cref="InvalidManifestException">The manifest is unreadable, of another version, or incomplete;
         /// no file is touched.</exception>
         public static RestoreResult Restore(string manifestPath)
         {
+            // A relative or empty path cannot be told apart from a missing manifest, and "nothing to restore" would
+            // then hide a session that is still applied.
+            if (!Path.IsPathFullyQualified(manifestPath))
+            {
+                throw new InvalidRequestException("The manifest path is not an absolute path: '" + manifestPath + "'.");
+            }
+
             if (!File.Exists(manifestPath))
             {
                 return RestoreResult.NothingToRestore();
@@ -133,15 +141,16 @@ namespace UniMutation.Worker.Workspace
                 return RestoreResult.Conflict(conflicts);
             }
 
-            // Backups go first: if the process dies in between, the manifest that remains points at files that are
-            // already original and need no backup.
+            // The manifest goes first: if the process dies in between, only unreferenced backups remain, which the
+            // next Apply overwrites. The other order would leave a manifest without backups, and any later edit of a
+            // restored file would then be reported as a conflict that no restore can resolve.
+            File.Delete(manifestPath);
             string backupDirectory = Path.Combine(Path.GetDirectoryName(manifestPath)!, BackupDirectoryName);
             if (Directory.Exists(backupDirectory))
             {
                 Directory.Delete(backupDirectory, true);
             }
 
-            File.Delete(manifestPath);
             return RestoreResult.Restored();
         }
 
@@ -196,9 +205,10 @@ namespace UniMutation.Worker.Workspace
                 throw new InvalidManifestException(manifestPath + " has the unknown status '" + manifest.Status + "'.");
             }
 
-            if (manifest.Entries == null)
+            // Apply always records at least the switch it creates, so an empty list means the manifest lost its entries.
+            if (manifest.Entries == null || manifest.Entries.Length == 0)
             {
-                throw new InvalidManifestException(manifestPath + " has no entry list.");
+                throw new InvalidManifestException(manifestPath + " has no entries.");
             }
 
             foreach (ManifestEntry entry in manifest.Entries)

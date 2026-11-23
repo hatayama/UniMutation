@@ -120,6 +120,35 @@ namespace UniMutation.Worker.Tests.Commands
         }
 
         /// <summary>
+        /// Mutants that exist but would not run (here one in a static readonly initializer, which is ignored) count as
+        /// no mutants: nothing is written and the exit code says so.
+        /// </summary>
+        [TestMethod]
+        public void Prepare_OnlyMutantsThatWouldNotRun_IsNoMutantsWithoutWriting()
+        {
+            File.WriteAllText(sourcePath, "class A { static readonly int Limit = 1 + 2; }");
+            ProtocolJson.Write(requestPath, Request(false));
+
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.NoMutants);
+            MutantRecord[] mutants = ProtocolJson.Read<PrepareResponse>(responsePath).Mutants;
+            mutants.ShouldNotBeEmpty();
+            mutants.ShouldAllBe(mutant => mutant.Status != "Pending");
+            File.ReadAllText(sourcePath).ShouldBe("class A { static readonly int Limit = 1 + 2; }");
+            File.Exists(SwitchPath()).ShouldBeFalse();
+            File.Exists(ManifestPath()).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// A manifest path that is not absolute is invalid input rather than "nothing to restore".
+        /// </summary>
+        [TestMethod]
+        public void Restore_RelativeManifestPath_IsInvalidInput()
+        {
+            Execute("restore", "Library/UniMutation/session/manifest.json").ShouldBe(WorkerExitCodes.InvalidInput);
+            error.ToString().ShouldContain("Library/UniMutation/session/manifest.json");
+        }
+
+        /// <summary>
         /// A source edited after the mutants were written is left alone by restore, which names it and its backup and
         /// returns the conflict exit code.
         /// </summary>

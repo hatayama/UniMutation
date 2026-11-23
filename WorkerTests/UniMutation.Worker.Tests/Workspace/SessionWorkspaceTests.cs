@@ -182,6 +182,22 @@ namespace UniMutation.Worker.Tests.Workspace
         }
 
         /// <summary>
+        /// A manifest path that is not absolute cannot be told apart from a missing manifest, so it is rejected instead
+        /// of reporting that there was nothing to restore.
+        /// </summary>
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("Library/UniMutation/session/manifest.json")]
+        public void Restore_PathNotAbsolute_Throws(string path)
+        {
+            ApplyThenSetStatus("Applied");
+
+            Should.Throw<InvalidRequestException>(() => SessionWorkspace.Restore(path));
+
+            AssertUntouchedAfterRejectedRestore();
+        }
+
+        /// <summary>
         /// While applying, a source that still has its original bytes was not written yet and is left alone; its backup
         /// is not even needed.
         /// </summary>
@@ -467,11 +483,13 @@ namespace UniMutation.Worker.Tests.Workspace
         }
 
         /// <summary>
-        /// A manifest whose entry list, an entry path, or a rewritten source's backup or original hash is missing is
-        /// rejected before any file is touched.
+        /// A manifest whose entry list is missing or empty (Apply always records at least the switch), or whose entry
+        /// lacks a path or a rewritten source's backup or original hash, is rejected before any file is touched.
         /// </summary>
         [TestMethod]
         [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":null}")]
+        [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[]}")]
+        [DataRow("{\"version\":1,\"status\":\"Applied\"}")]
         [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[{\"path\":\"\",\"kind\":\"Created\",\"backupPath\":\"\",\"originalSha256\":\"\",\"mutatedSha256\":\"00\"}]}")]
         [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[{\"path\":\"/p/A.cs\",\"kind\":\"Modified\",\"backupPath\":\"\",\"originalSha256\":\"00\",\"mutatedSha256\":\"00\"}]}")]
         [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[{\"path\":\"/p/A.cs\",\"kind\":\"Modified\",\"backupPath\":\"/p/0000.bak\",\"originalSha256\":null,\"mutatedSha256\":\"00\"}]}")]
