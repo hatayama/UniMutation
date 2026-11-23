@@ -22,3 +22,8 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Worker test projects (dev only)
+!/WorkerTests/**/*.csproj
+/WorkerTests/**/bin/
+/WorkerTests/**/obj/
