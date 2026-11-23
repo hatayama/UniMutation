@@ -44,7 +44,7 @@ public class CodeInjection
     public ObjectCreationExpressionSyntax GetContextClassConstructor() =>
         SyntaxFactory.ObjectCreationExpression(
             SyntaxFactory.QualifiedName(
-                SyntaxFactory.IdentifierName(HelperNamespace),
+                SyntaxFactory.ParseName(HelperNamespace),
                 SyntaxFactory.IdentifierName(MutantContextClassName))
                 .WithLeadingTrivia(SyntaxFactory.Space),
             SyntaxFactory.ArgumentList(),
@@ -61,7 +61,7 @@ public class CodeInjection
             SyntaxKind.SimpleMemberAccessExpression,
             SyntaxFactory.MemberAccessExpression(
                 SyntaxKind.SimpleMemberAccessExpression,
-                SyntaxFactory.IdentifierName(HelperNamespace),
+                SyntaxFactory.ParseName(HelperNamespace),
                 SyntaxFactory.IdentifierName(MutantContextClassName)),
             SyntaxFactory.IdentifierName(member));
 
