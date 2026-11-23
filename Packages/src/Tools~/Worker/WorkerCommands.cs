@@ -143,10 +143,12 @@ namespace UniMutation.Worker
                     output.WriteLine("nothing to restore");
                     return WorkerExitCodes.Success;
                 default:
+                    // A file is left alone when it was edited after the mutants were written, or when its backup is
+                    // missing or no longer holds the original bytes; restoring it by hand needs a person either way.
                     foreach (RestoreConflict conflict in result.Conflicts)
                     {
                         string backup = conflict.BackupPath.Length == 0 ? "none" : conflict.BackupPath;
-                        error.WriteLine("Left alone, it changed after the mutants were written: " + conflict.Path + " (backup: " + backup + ")");
+                        error.WriteLine("Not restored: " + conflict.Path + " (backup: " + backup + ")");
                     }
 
                     return WorkerExitCodes.RestoreConflict;

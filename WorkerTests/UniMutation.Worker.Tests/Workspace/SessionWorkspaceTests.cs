@@ -98,6 +98,33 @@ namespace UniMutation.Worker.Tests.Workspace
         }
 
         /// <summary>
+        /// When Apply dies after writing some sources, the manifest is already there as Applying, so a restore brings
+        /// every file back: the written one, the one that failed and the switch that was never written.
+        /// </summary>
+        [TestMethod]
+        public void Apply_FailsMidWrite_RestoreBringsBackEverything()
+        {
+            GenerationResult result = Result(sourcePath, otherSourcePath);
+            File.SetAttributes(otherSourcePath, FileAttributes.ReadOnly);
+            try
+            {
+                Should.Throw<UnauthorizedAccessException>(() => SessionWorkspace.Apply(sessionDirectory, result));
+            }
+            finally
+            {
+                File.SetAttributes(otherSourcePath, FileAttributes.Normal);
+            }
+
+            ReadManifest().Status.ShouldBe("Applying");
+            File.ReadAllText(sourcePath).ShouldBe(MutatedText);
+
+            SessionWorkspace.Restore(manifestPath).Outcome.ShouldBe(RestoreOutcome.Restored);
+            File.ReadAllBytes(sourcePath).ShouldBe(OriginalBytes);
+            File.ReadAllBytes(otherSourcePath).ShouldBe(OriginalBytes);
+            File.Exists(switchPath).ShouldBeFalse();
+        }
+
+        /// <summary>
         /// A manifest left by an earlier session means its files are not restored yet, so nothing is written.
         /// </summary>
         [TestMethod]
@@ -440,11 +467,14 @@ namespace UniMutation.Worker.Tests.Workspace
         }
 
         /// <summary>
-        /// A manifest whose entry list or an entry path is missing is rejected before any file is touched.
+        /// A manifest whose entry list, an entry path, or a rewritten source's backup or original hash is missing is
+        /// rejected before any file is touched.
         /// </summary>
         [TestMethod]
         [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":null}")]
         [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[{\"path\":\"\",\"kind\":\"Created\",\"backupPath\":\"\",\"originalSha256\":\"\",\"mutatedSha256\":\"00\"}]}")]
+        [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[{\"path\":\"/p/A.cs\",\"kind\":\"Modified\",\"backupPath\":\"\",\"originalSha256\":\"00\",\"mutatedSha256\":\"00\"}]}")]
+        [DataRow("{\"version\":1,\"status\":\"Applied\",\"entries\":[{\"path\":\"/p/A.cs\",\"kind\":\"Modified\",\"backupPath\":\"/p/0000.bak\",\"originalSha256\":null,\"mutatedSha256\":\"00\"}]}")]
         public void Restore_IncompleteManifest_ThrowsWithoutTouching(string json)
         {
             ApplyThenSetStatus("Applied");

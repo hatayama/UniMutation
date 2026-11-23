@@ -212,6 +212,13 @@ namespace UniMutation.Worker.Workspace
                 {
                     throw new InvalidManifestException(manifestPath + " has the unknown kind '" + entry.Kind + "' for " + entry.Path + ".");
                 }
+
+                // Without these a missing file would compare equal to an empty original and be taken as restored.
+                if (entry.Kind == ManifestEntry.Modified &&
+                    (string.IsNullOrEmpty(entry.BackupPath) || string.IsNullOrEmpty(entry.OriginalSha256)))
+                {
+                    throw new InvalidManifestException(manifestPath + " has no backup or original hash for " + entry.Path + ".");
+                }
             }
 
             return manifest;
