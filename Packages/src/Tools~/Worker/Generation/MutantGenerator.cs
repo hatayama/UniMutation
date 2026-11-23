@@ -24,7 +24,7 @@ namespace UniMutation.Worker.Generation
         /// <exception cref="ArgumentException">A mutator type is not supported.</exception>
         /// <exception cref="OriginalDoesNotCompileException">The sources do not compile before mutation.</exception>
         /// <exception cref="UnattributableCompileErrorsException">The mutated code has errors no mutant explains.</exception>
-        /// <exception cref="InternalGenerationException">The guarded code does not compile, which is a bug.</exception>
+        /// <exception cref="InternalGenerationException">The generated text does not compile, which is a bug.</exception>
         public static GenerationResult Generate(PrepareRequest request)
         {
             LanguageVersion languageVersion = Validate(request);
@@ -85,22 +85,24 @@ namespace UniMutation.Worker.Generation
                 content.ReplaceSyntaxTree(tree, GuardInjector.Inject(tree, pending));
             }
 
-            List<Diagnostic> finalErrors = Errors(content.Compilation.Emit(Stream.Null).Diagnostics);
-            if (finalErrors.Count > 0)
+            // Unity compiles the text, not the in-memory trees, so the check parses the text again: a tree can compile
+            // while its text does not, for example when trivia lands where the parser reads it differently.
+            Dictionary<string, string> newText = content.SyntaxTrees
+                .Where(tree => tree.FilePath != switchPath)
+                .ToDictionary(tree => tree.FilePath, tree => tree.GetRoot().ToFullString(), StringComparer.Ordinal);
+            CSharpCompilation generated = original.RemoveAllSyntaxTrees().AddSyntaxTrees(
+                newText.Select(entry => CSharpSyntaxTree.ParseText(entry.Value, parseOptions, entry.Key, Encoding.UTF8))
+                    .Append(switchTree));
+            List<Diagnostic> generatedErrors = Errors(generated.Emit(Stream.Null).Diagnostics);
+            if (generatedErrors.Count > 0)
             {
-                throw new InternalGenerationException(Describe("The guarded code does not compile:", finalErrors));
+                throw new InternalGenerationException(Describe("The generated text does not compile:", generatedErrors));
             }
 
-            List<ModifiedFile> modifiedFiles = new List<ModifiedFile>();
-            foreach (string path in sourcePaths)
-            {
-                string newText = content.SyntaxTrees.Single(tree => tree.FilePath == path).GetRoot().ToFullString();
-                if (newText != originalText[path])
-                {
-                    modifiedFiles.Add(new ModifiedFile(path, originalSha256[path], newText));
-                }
-            }
-
+            List<ModifiedFile> modifiedFiles = sourcePaths
+                .Where(path => newText[path] != originalText[path])
+                .Select(path => new ModifiedFile(path, originalSha256[path], newText[path]))
+                .ToList();
             return new GenerationResult(records, modifiedFiles, switchPath, SwitchSource.Text);
         }
 

@@ -165,22 +165,49 @@ namespace UniMutation.Worker.Generation
                     return Prepend(block, SwitchSource.LoopTickStatement);
                 }
 
+                // A directive must start its own line, so a body that begins with one goes below the guard.
+                SyntaxTrivia separator = body.GetLeadingTrivia().Any(trivia => trivia.IsDirective)
+                    ? SyntaxFactory.EndOfLine(newLine)
+                    : SyntaxFactory.Space;
                 StatementSyntax guard = SyntaxFactory.ParseStatement(SwitchSource.LoopTickStatement)
                     .WithLeadingTrivia(SyntaxFactory.Space)
-                    .WithTrailingTrivia(SyntaxFactory.Space);
-                return SyntaxFactory.Block(guard, body);
+                    .WithTrailingTrivia(separator);
+                // The body's trailing trivia (its line break, a comment) moves behind the closing brace, so the brace
+                // stays on the body's line instead of sharing the next line with a directive.
+                SyntaxToken closeBrace = SyntaxFactory.Token(SyntaxKind.CloseBraceToken)
+                    .WithLeadingTrivia(SyntaxFactory.Space)
+                    .WithTrailingTrivia(body.GetTrailingTrivia());
+                return SyntaxFactory.Block(guard, body.WithoutTrailingTrivia()).WithCloseBraceToken(closeBrace);
             }
 
-            // The guard takes the first statement's indentation and its own line, so the original layout is kept.
+            // The guard goes right after the opening brace with only the first statement's indentation. The rest of
+            // that statement's leading trivia (comments, #region, #if) stays with it; copying it would duplicate
+            // directives and break the text when it is parsed again.
             private BlockSyntax Prepend(BlockSyntax block, string statementText)
             {
+                StatementSyntax guard = SyntaxFactory.ParseStatement(statementText);
+                if (!block.OpenBraceToken.TrailingTrivia.Any(SyntaxKind.EndOfLineTrivia))
+                {
+                    guard = guard.WithLeadingTrivia(SyntaxFactory.Space).WithTrailingTrivia(SyntaxFactory.Space);
+                    return block.WithStatements(block.Statements.Insert(0, guard));
+                }
+
                 SyntaxTriviaList indentation = block.Statements.Count > 0
-                    ? block.Statements[0].GetLeadingTrivia()
+                    ? Indentation(block.Statements[0].GetLeadingTrivia())
                     : SyntaxFactory.TriviaList(SyntaxFactory.Space);
-                StatementSyntax guard = SyntaxFactory.ParseStatement(statementText)
-                    .WithLeadingTrivia(indentation)
-                    .WithTrailingTrivia(SyntaxFactory.EndOfLine(newLine));
+                guard = guard.WithLeadingTrivia(indentation).WithTrailingTrivia(SyntaxFactory.EndOfLine(newLine));
                 return block.WithStatements(block.Statements.Insert(0, guard));
+            }
+
+            // The whitespace that directly precedes the statement on its own line.
+            private static SyntaxTriviaList Indentation(SyntaxTriviaList leadingTrivia)
+            {
+                List<SyntaxTrivia> whitespace = leadingTrivia
+                    .Reverse()
+                    .TakeWhile(trivia => trivia.IsKind(SyntaxKind.WhitespaceTrivia))
+                    .Reverse()
+                    .ToList();
+                return SyntaxFactory.TriviaList(whitespace);
             }
         }
     }

@@ -114,6 +114,49 @@ class A
         }
 
         /// <summary>
+        /// Directives and comments in front of the first statement of a guarded body or loop stay where they are, so
+        /// the generated text, parsed again the way Unity reads it, still compiles.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeFirstStatement_GeneratedTextCompiles()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        #region body
+        // first comment
+        int n = a + 1;
+        #endregion
+        while (n > 10)
+        {
+#if FEATURE
+            n = n - 2;
+#endif
+            n--;
+        }
+
+        for (int i = 0; i < 3; i++)
+#if FEATURE
+            n++;
+#else
+            n--;
+#endif
+        return n;
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+            string text = result.ModifiedFiles.Single().NewText;
+            CountOf(text, "#region body").ShouldBe(1);
+            CountOf(text, "// first comment").ShouldBe(1);
+        }
+
+        /// <summary>
         /// Each record's position cuts exactly its original text out of the original file, across several files and
         /// lines, with tabs and a byte order mark.
         /// </summary>
@@ -386,6 +429,18 @@ class A
                 },
                 ResultStatus = MutantStatus.Pending,
             };
+        }
+
+        private static int CountOf(string text, string value)
+        {
+            int count = 0;
+            for (int index = text.IndexOf(value, StringComparison.Ordinal); index >= 0;
+                 index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
         }
 
         private static string Sha256Hex(byte[] bytes)
