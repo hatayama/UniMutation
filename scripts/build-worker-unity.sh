@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the worker with the C# compiler bundled in one Unity Editor, the same way the editor will build it,
-# to catch code that the dotnet SDK accepts but the bundled Roslyn or runtime does not.
+# to catch code that the dotnet SDK accepts but the bundled Roslyn or runtime does not. On success <outDir> also
+# gets the runtime config and roslyn-dir.txt, so the printed host runs the worker as the editor will.
 # usage: build-worker-unity.sh <unityVersion> <outDir>
 # Exits with the compiler's exit code. <outDir> should be outside the repository.
 set -eu
@@ -102,4 +103,11 @@ set +e
 "$host" "$compiler_dir/csc.dll" -noconfig "@$rsp"
 status=$?
 set -e
-exit "$status"
+if [ "$status" -ne 0 ]; then
+    exit "$status"
+fi
+
+# The worker targets the same runtime as csc, and finds Roslyn through roslyn-dir.txt at run time.
+cp "$compiler_dir/csc.runtimeconfig.json" "$out_dir/UniMutation.Worker.runtimeconfig.json"
+printf '%s\n' "$compiler_dir" > "$out_dir/roslyn-dir.txt"
+echo "host: $host"
