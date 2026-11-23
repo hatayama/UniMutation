@@ -35,7 +35,8 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
    because `Stryker.Configuration/IdProvider.cs` (copied) provides `BasicIdProvider`.
 4. `Shims/Logging.cs`: a minimal logging API in the namespace `UniMutation.Worker.StrykerShims` with the
    members the copied code calls. It writes warnings and above to standard error with a `[Stryker] ` prefix
-   and drops the rest. Every `using Microsoft.Extensions.Logging;` was replaced with
+   and drops the rest. `CreateLogger<T>()` asks the factory it is called on, as the real package does.
+   Every `using Microsoft.Extensions.Logging;` was replaced with
    `using UniMutation.Worker.StrykerShims;`. `Stryker.Utilities/Logging/ApplicationLogging.cs` now defaults
    `LoggerFactory` to the shim's `LoggerFactory`.
 5. `Shims/StrykerOptions.cs`: a plain `StrykerOptions : IStrykerOptions` in `Stryker.Configuration.Options`
@@ -49,6 +50,12 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
 7. Deleted `Stryker.Core/Stryker.Core/InjectedHelpers/MutantControl.cs` and
    `Stryker.Core/Stryker.Core/InjectedHelpers/Coverage/MutantContext.cs`. They are the helper sources
    Stryker.NET injects into the mutated assembly; UniMutation generates its own switch instead.
+   The mutated code still refers to `<HelperNamespace>.MutantContext`: every property initializer is wrapped in
+   `MutantContext.TrackValue(() => ...)` whatever the options say, and with coverage-based optimization static
+   constructors and static field initializers use `new MutantContext()` in a `using` and `TrackValue` too.
+   So the generated switch source must also define a `MutantContext` class in `HelperNamespace` with the same
+   members as the deleted file: a parameterless constructor, `Dispose()`, `static bool InStatic()` and
+   `static T TrackValue<T>(Func<T> builder)`.
 
 ### Syntax rewritten to C# 10
 
@@ -83,11 +90,17 @@ with their relative paths:
 
 Each file starts with the same two-line notice as the code, and `using Microsoft.Extensions.Logging;` was
 replaced with `using UniMutation.Worker.StrykerShims;`.
-After the removals below, 447 test cases remain (446 run; 1 is ignored upstream).
+After the changes below, 448 test cases remain (447 run; 1 is ignored upstream).
+
+### Tests changed
+
+- `CsharpMutantOrchestratorTests.ShouldInitializeOutVarsForLambdas`: the input lambda `(out result) =>` uses a
+  C# 14 form that Roslyn 4.3 cannot parse, so it became `(out bool result) =>`, and the expected output initializes
+  with `default(bool)`. It is the only test that covers the out-parameter initialization of lambdas.
 
 ### Tests not ported
 
-14 test methods, all `[TestMethod]` without data rows, so 14 test cases.
+13 test methods, all `[TestMethod]` without data rows, so 13 test cases.
 
 Depend on code that was not ported (2):
 
@@ -98,7 +111,7 @@ Depend on code that was not ported (2):
 - Not a test, but removed for the same reason: `AssertExtensions.ShouldContainFile`, which needs
   `System.IO.Abstractions.TestingHelpers.MockFileSystem`.
 
-Their input C# cannot be parsed by Roslyn 4.3 (12):
+Their input C# cannot be parsed by Roslyn 4.3 (11):
 
 - Collection expressions (C# 12), in `CsharpMutantOrchestratorTests`:
   `ShouldMutateImplicitCollectionExpressionInMethod`, `ShouldMutateUsedCollectionExpression`,
@@ -107,8 +120,6 @@ Their input C# cannot be parsed by Roslyn 4.3 (12):
   `ShouldMutateNestedExplicitCollectionExpression`, `ShouldMutateImplicitCollectionExpressionParameter`,
   `ShouldMutateCollectionExpressionSpanProperty`, `ShouldMutateCollectionExpressionInManyForms`;
   and `NullCoalescingExpressionMutatorTests.ShouldMutateCollectionExpressions`.
-- A lambda parameter with a modifier but no type, `(out result) =>` (C# 14):
-  `CsharpMutantOrchestratorTests.ShouldInitializeOutVarsForLambdas`.
 
 ## Updating from upstream
 

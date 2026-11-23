@@ -1060,6 +1060,41 @@ static Mutator_Flag_MutatedStatics()
     }
 
     [TestMethod]
+    public void ShouldInitializeOutVarsForLambdas()
+    {
+        // UniMutation: the upstream input uses an untyped out parameter, '(out result) =>', which needs C# 14.
+        // The typed form below parses with Roslyn 4.3 and goes through the same lambda out-parameter initialization.
+        const string Source = """
+                              public static void Thing()
+                              {
+                                  var results = new List<ExceptionResultDelegate>();
+
+                                  results.Add((out bool result) =>
+                                  {
+                                      result = false;
+                                      return false;
+                                  });
+                              }
+                              """;
+        const string Expected = """
+                                public static void Thing()
+                                {if(StrykerNamespace.MutantControl.IsActive(0)){}
+                                else{
+                                    var results = new List<ExceptionResultDelegate>();
+
+                                    if(StrykerNamespace.MutantControl.IsActive(1)){;}else{results.Add((out bool result) =>
+                                {{result= default(bool);}    if(StrykerNamespace.MutantControl.IsActive(2))    {}else{
+                                        result = (StrykerNamespace.MutantControl.IsActive(3)?true:false);
+                                        return (StrykerNamespace.MutantControl.IsActive(4)?true:false);
+                                    }return default;});}
+                                }
+                                }
+                                """;
+
+        ShouldMutateSourceInClassToExpected(Source, Expected);
+    }
+
+    [TestMethod]
     public void ShouldMutateInsideLambda()
     {
         var source = @"private async Task GoodLuck()
