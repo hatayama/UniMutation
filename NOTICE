@@ -11,5 +11,8 @@ it was modified.
 This product includes mutation-testing-elements 3.9.0
 (https://github.com/stryker-mutator/mutation-testing-elements), licensed
 under the Apache License, Version 2.0. Its unmodified browser bundle is
-under Packages/src/Tools~/Worker/Reporting/Viewer/ and is embedded in the
-HTML reports.
+under Packages/src/Tools~/Worker/Reporting/Viewer/ and is embedded in
+the HTML reports. The bundle contains third-party software under the
+BSD-3-Clause, MIT, 0BSD and Apache-2.0 licenses; their notices are in
+Packages/src/Tools~/Worker/Reporting/Viewer/THIRD-PARTY-NOTICES.txt and
+at the top of every HTML report.

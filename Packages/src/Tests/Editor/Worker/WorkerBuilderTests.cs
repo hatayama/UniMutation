@@ -16,6 +16,7 @@ namespace UniMutation.Editor.Tests.Worker
             Directory.CreateDirectory(Path.Combine(sources, "Reporting", "Viewer"));
             File.WriteAllText(Path.Combine(sources, "Program.cs"), "class Program { }");
             File.WriteAllText(Path.Combine(sources, "Reporting", "Viewer", WorkerBuilder.ViewerFileName), "viewer");
+            File.WriteAllText(Path.Combine(sources, "Reporting", "Viewer", WorkerBuilder.NoticesFileName), "notices");
         }
 
         [TearDown]
@@ -35,8 +36,8 @@ namespace UniMutation.Editor.Tests.Worker
         }
 
         /// <summary>
-        /// Changing a source, the report viewer, the Unity version or the compiler gives a new key, so the worker is
-        /// built again instead of an outdated one being reused.
+        /// Changing a source, the report viewer, its third-party notices, the Unity version or the compiler gives a new
+        /// key, so the worker is built again instead of an outdated one being reused.
         /// </summary>
         [Test]
         public void CacheKey_AnyInputChanged_Changes()
@@ -47,20 +48,25 @@ namespace UniMutation.Editor.Tests.Worker
             string sourceChanged = Key();
             File.WriteAllText(Path.Combine(sources, "Reporting", "Viewer", WorkerBuilder.ViewerFileName), "viewer 2");
             string viewerChanged = Key();
+            File.WriteAllText(Path.Combine(sources, "Reporting", "Viewer", WorkerBuilder.NoticesFileName), "notices 2");
+            string noticesChanged = Key();
 
             Assert.That(sourceChanged, Is.Not.EqualTo(original));
             Assert.That(viewerChanged, Is.Not.EqualTo(sourceChanged));
-            Assert.That(WorkerBuilder.CacheKey(sources, "6000.3.29f1", "/csc"), Is.Not.EqualTo(viewerChanged));
-            Assert.That(WorkerBuilder.CacheKey(sources, "6000.0.85f2", "/other-csc"), Is.Not.EqualTo(viewerChanged));
+            Assert.That(noticesChanged, Is.Not.EqualTo(viewerChanged));
+            Assert.That(WorkerBuilder.CacheKey(sources, "6000.3.29f1", "/csc"), Is.Not.EqualTo(noticesChanged));
+            Assert.That(WorkerBuilder.CacheKey(sources, "6000.0.85f2", "/other-csc"), Is.Not.EqualTo(noticesChanged));
         }
 
         /// <summary>
-        /// A source folder without the report viewer cannot build a worker that writes HTML reports.
+        /// A source folder without the report viewer or its third-party notices cannot build a worker that writes
+        /// complete HTML reports.
         /// </summary>
-        [Test]
-        public void CacheKey_NoViewer_Throws()
+        [TestCase(WorkerBuilder.ViewerFileName)]
+        [TestCase(WorkerBuilder.NoticesFileName)]
+        public void CacheKey_RequiredFileMissing_Throws(string fileName)
         {
-            File.Delete(Path.Combine(sources, "Reporting", "Viewer", WorkerBuilder.ViewerFileName));
+            File.Delete(Path.Combine(sources, "Reporting", "Viewer", fileName));
 
             Assert.Throws<WorkerBuildException>(() => Key());
         }

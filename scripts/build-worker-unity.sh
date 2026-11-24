@@ -94,6 +94,8 @@ rsp="$out_dir/build.rsp"
     echo "-r:\"$compiler_dir/Microsoft.CodeAnalysis.CSharp.dll\""
     # The HTML report inlines the viewer from this resource, so a report loads no code from the network.
     echo "-resource:\"$source_dir/Reporting/Viewer/mutation-test-elements.js\",UniMutation.Worker.Viewer.js"
+    # Every HTML report carries the viewer's third-party notices, so they travel with each copy of the viewer.
+    echo "-resource:\"$source_dir/Reporting/Viewer/THIRD-PARTY-NOTICES.txt\",UniMutation.Worker.ThirdPartyNotices.txt"
     find "$source_dir" -name '*.cs' | sort | sed 's/.*/"&"/'
 } > "$rsp"
 
