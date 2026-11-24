@@ -1,14 +1,26 @@
+using System;
+using System.IO;
+using System.Text;
+
 namespace UniMutation.Worker.Reporting
 {
     /// <summary>
-    /// Wraps the JSON report in a page that shows it with the Stryker report viewer, loaded from a CDN.
+    /// Wraps the JSON report in a self-contained page that shows it with the Stryker report viewer.
     /// </summary>
     internal static class HtmlReport
     {
+        /// <summary>
+        /// Name of the resource holding the viewer's browser bundle, embedded in the worker when it is built.
+        /// </summary>
+        public const string ViewerResourceName = "UniMutation.Worker.Viewer.js";
+
         private const string Head =
             "<!DOCTYPE html>\n" +
             "<html><head><meta charset=\"utf-8\"><title>UniMutation report</title>\n" +
-            "<script src=\"https://www.unpkg.com/mutation-testing-elements@3.9.0/dist/mutation-test-elements.js\"></script>\n" +
+            "<script>";
+
+        private const string Body =
+            "</script>\n" +
             "</head><body style=\"background:#1e1e1e\">\n" +
             "<mutation-test-report-app title-postfix=\"UniMutation\" theme=\"dark\"></mutation-test-report-app>\n" +
             "<script>document.querySelector('mutation-test-report-app').report = ";
@@ -18,11 +30,26 @@ namespace UniMutation.Worker.Reporting
         /// <summary>
         /// Builds the page around <paramref name="json"/>, which is embedded as a script value.
         /// </summary>
+        /// <exception cref="InvalidOperationException">The worker was built without the viewer resource.</exception>
         public static string Build(string json)
         {
-            // In JSON a '<' can only appear inside a string, where < means the same character. Escaping every one
+            // In JSON a '<' can only appear inside a string, where \u003c means the same character. Escaping every one
             // keeps source text such as "</script>" or "<!--" from ending or confusing the script element.
-            return Head + json.Replace("<", "\\u003c") + Tail;
+            return Head + ReadViewer() + Body + json.Replace("<", "\\u003c") + Tail;
+        }
+
+        // The viewer is inlined rather than loaded from a CDN, so opening a report runs no code fetched from the
+        // network and works offline.
+        private static string ReadViewer()
+        {
+            using Stream? stream = typeof(HtmlReport).Assembly.GetManifestResourceStream(ViewerResourceName);
+            if (stream == null)
+            {
+                throw new InvalidOperationException("The worker was built without the report viewer resource '" + ViewerResourceName + "'.");
+            }
+
+            using StreamReader reader = new StreamReader(stream, Encoding.UTF8);
+            return reader.ReadToEnd();
         }
     }
 }
