@@ -30,6 +30,12 @@ finish_done() {
     exit 0
 }
 
+# A process the Editor started, like the worker, which has to stop when the watchdog kills the Editor.
+start_child() {
+    sleep 600 &
+    echo "$!" > "$session/child-pid"
+}
+
 lock_message() {
     echo "Aborting batchmode due to fatal error: It looks like another Unity instance is running with this project open." > "$log_file"
 }
@@ -47,7 +53,7 @@ case ${FAKE_UNITY_CASE:-} in
         exit 4
         ;;
     stale)
-        if [ "$count" -eq 1 ]; then heartbeat; exec sleep 600; fi
+        if [ "$count" -eq 1 ]; then heartbeat; start_child; exec sleep 600; fi
         finish_done
         ;;
     memory)
@@ -70,6 +76,7 @@ case ${FAKE_UNITY_CASE:-} in
         exit 1
         ;;
     startup-hang)
+        start_child
         exec sleep 600
         ;;
     always-crash)

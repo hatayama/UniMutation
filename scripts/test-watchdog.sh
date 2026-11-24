@@ -47,6 +47,11 @@ run_case() {
         check "the manifest after a failed restore" "$(ls "$session/manifest.json" 2>/dev/null)" "$session/manifest.json"
     fi
 
+    if [ -f "$session/child-pid" ] && kill -0 "$(cat "$session/child-pid")" 2>/dev/null; then
+        check "the process the Editor started" "running" "stopped with the Editor"
+        kill "$(cat "$session/child-pid")" 2>/dev/null
+    fi
+
     echo "ran $name"
 }
 

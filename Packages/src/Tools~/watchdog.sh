@@ -7,6 +7,8 @@
 # usage: watchdog.sh <unity> <project> <outputDir> <staleSeconds> <graceSeconds> <memoryLimitMb> <stopAfterPrepare 0|1>
 #                    -- <Unity arguments>
 #
+# A kill stops the Editor together with every process it started, such as the worker.
+#
 # Exit codes:
 #   0  the runner wrote its done marker, or the target was prepared and stopAfterPrepare is 1
 #   2  three launches in a row made no progress; the project's files were restored
@@ -85,6 +87,42 @@ rss_mb() {
     else
         echo $((rss / 1024))
     fi
+}
+
+# Prints the ids of every process descended from the given one, read from the POSIX ps listing.
+descendants() {
+    ps -A -o pid= -o ppid= | awk -v root="$1" '
+        { parent[$1] = $2 }
+        END {
+            found[root] = 1
+            changed = 1
+            while (changed) {
+                changed = 0
+                for (child in parent) {
+                    if (!(child in found) && (parent[child] in found)) {
+                        found[child] = 1
+                        changed = 1
+                    }
+                }
+            }
+            for (id in found) {
+                if (id != root) {
+                    print id
+                }
+            }
+        }'
+}
+
+# Kills the Editor and every process it started. The worker runs as the Editor's child, and one left running would go
+# on writing mutated sources into the project after the watchdog has restored it and moved on.
+kill_editor() {
+    # Stopped first, so it starts no new process while its children are listed.
+    kill -s STOP "$1" 2>/dev/null
+    for child in $(descendants "$1"); do
+        kill -s KILL "$child" 2>/dev/null
+    done
+
+    kill -s KILL "$1" 2>/dev/null
 }
 
 # Unity refuses to open a project that another Editor still holds; a killed Editor may take a moment to release it.
@@ -166,7 +204,7 @@ while true; do
                 waited=$((waited + 1))
             done
 
-            kill -9 "$pid" 2>/dev/null
+            kill_editor "$pid"
             break
         fi
 
@@ -179,14 +217,14 @@ while true; do
         if [ "$seen_heartbeat" = false ] && [ $((now - started_at)) -gt "$grace" ]; then
             reason=startup-timeout
             log "no heartbeat after $((now - started_at))s -> kill $pid"
-            kill -9 "$pid" 2>/dev/null
+            kill_editor "$pid"
             break
         fi
 
         if [ "$seen_heartbeat" = true ] && [ $((now - hb)) -gt "$stale" ]; then
             reason=stale
             log "heartbeat is $((now - hb))s old -> kill $pid"
-            kill -9 "$pid" 2>/dev/null
+            kill_editor "$pid"
             break
         fi
 
@@ -195,7 +233,7 @@ while true; do
             if [ "$rss" -gt "$memory_limit_mb" ]; then
                 reason=memory
                 log "the Editor uses $rss MB -> kill $pid"
-                kill -9 "$pid" 2>/dev/null
+                kill_editor "$pid"
                 break
             fi
         fi
