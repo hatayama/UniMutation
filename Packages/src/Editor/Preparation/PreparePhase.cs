@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UniMutation.Editor.Cli;
@@ -7,6 +8,7 @@ using UniMutation.Editor.Worker;
 using UnityEditor;
 using UnityEngine;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
+using SessionState = UniMutation.Editor.Session.SessionState;
 
 namespace UniMutation.Editor.Preparation
 {
@@ -17,6 +19,10 @@ namespace UniMutation.Editor.Preparation
     {
         private const string DryRunRequestFileName = "dry-run-request.json";
         private const string DryRunResponseFileName = "dry-run.json";
+        private const string PendingStatus = "Pending";
+
+        // The worker's exit code when the target has no mutant that can run.
+        private const int NoMutantsExitCode = 6;
 
         private static readonly string[] MutatorTypes = { "Arithmetic", "Equality", "Logical", "Boolean" };
 
@@ -38,6 +44,55 @@ namespace UniMutation.Editor.Preparation
             {
                 throw new PrepareFailedException("worker prepare exited " + exitCode);
             }
+        }
+
+        /// <summary>
+        /// Mutates the target for a run: the worker rewrites the sources and adds the switch, and the session state is
+        /// saved with the mutants to run. The mutated code is compiled only when the Editor is launched again.
+        /// </summary>
+        /// <exception cref="PrepareFailedException">The target or tests are wrong, the worker failed, or nothing can run.</exception>
+        public static void RunApply(CommandLineOptions options, SessionPaths paths)
+        {
+            string output = options.RequireOutput();
+            WorkerClient worker = EnsureWorker(paths);
+            PrepareRequestData request = BuildRequest(options, paths, false);
+            Directory.CreateDirectory(paths.SessionDirectory);
+            // Written before the worker changes any file: the shell needs it to restore them if this Editor dies.
+            worker.WriteCommandFile(paths.WorkerCommandPath);
+            File.WriteAllText(paths.PrepareRequestPath, JsonUtility.ToJson(request, true));
+            int exitCode = worker.Prepare(paths.PrepareRequestPath, paths.PrepareResponsePath);
+            if (exitCode == NoMutantsExitCode)
+            {
+                throw new PrepareFailedException("no mutants to run in " + request.assemblyName);
+            }
+
+            if (exitCode != 0)
+            {
+                throw new PrepareFailedException("worker prepare exited " + exitCode);
+            }
+
+            PrepareResponseData response = JsonUtility.FromJson<PrepareResponseData>(File.ReadAllText(paths.PrepareResponsePath));
+            List<int> plan = response.mutants.Where(mutant => mutant.status == PendingStatus).Select(mutant => mutant.id).OrderBy(id => id).ToList();
+            // The worker reports no mutants with its own exit code, so an empty plan or switch here means the response
+            // was not read as the worker wrote it.
+            if (response.switchTypeName == "" || plan.Count == 0)
+            {
+                throw new PrepareFailedException("the worker's response at " + paths.PrepareResponsePath + " has no switch type or no mutant to run");
+            }
+
+            SessionStore.Save(paths.StatePath, new SessionState
+            {
+                phase = SessionState.Prepared,
+                targetAssembly = request.assemblyName,
+                testAssemblies = options.RequireTests().ToArray(),
+                outputDirectory = output,
+                guardSeconds = options.GuardSeconds,
+                runSeconds = options.RunSeconds,
+                logLimit = options.LogLimit,
+                switchTypeName = response.switchTypeName,
+                plan = plan,
+                catalog = response.mutants.ToList(),
+            });
         }
 
         private static PrepareRequestData BuildRequest(CommandLineOptions options, SessionPaths paths, bool dryRun)
