@@ -38,11 +38,48 @@ namespace UniMutation.Worker.Tests.Reporting
             string html = HtmlReport.Build(Json);
 
             html.ShouldContain("<script>" + viewer + "</script>");
-            html.Replace(viewer, "").ShouldNotContain("http");
+            // The notices name the upstream projects by URL; nothing else on the page may.
+            html.Replace(viewer, "").Replace(Notices(), "").ShouldNotContain("http");
             CountOf(html, "<script").ShouldBe(2);
             CountOf(html, "<script>").ShouldBe(2);
             CountOf(html, "</script>").ShouldBe(2);
             html.ShouldContain("<mutation-test-report-app title-postfix=\"UniMutation\" theme=\"dark\"></mutation-test-report-app>");
+        }
+
+        /// <summary>
+        /// The third-party notices go into an HTML comment, so they must not contain anything that ends or nests the
+        /// comment, or that opens a script.
+        /// </summary>
+        [TestMethod]
+        public void Notices_CannotEndTheComment()
+        {
+            string notices = Notices();
+
+            notices.ShouldNotContain("<!--");
+            notices.ShouldNotContain("-->");
+            notices.ShouldNotContain("--!>");
+            notices.ToLowerInvariant().ShouldNotContain("<script");
+        }
+
+        /// <summary>
+        /// The notices describe the viewer version that is embedded, so updating the viewer without them fails here.
+        /// </summary>
+        [TestMethod]
+        public void Notices_NameThePinnedViewer()
+        {
+            Notices().ShouldContain("mutation-testing-elements 3.9.0");
+        }
+
+        /// <summary>
+        /// Every report carries the viewer's third-party notices in a comment ahead of the page, because handing a
+        /// report to someone hands them a copy of the viewer as well.
+        /// </summary>
+        [TestMethod]
+        public void Build_PutsTheNoticesInACommentBeforeThePage()
+        {
+            string html = HtmlReport.Build(Json);
+
+            html.ShouldStartWith("<!DOCTYPE html>\n<!--\n" + Notices() + "\n-->\n<html>");
         }
 
         /// <summary>
@@ -63,7 +100,17 @@ namespace UniMutation.Worker.Tests.Reporting
 
         private static byte[] ViewerBytes()
         {
-            using Stream? stream = typeof(HtmlReport).Assembly.GetManifestResourceStream(HtmlReport.ViewerResourceName);
+            return ResourceBytes(HtmlReport.ViewerResourceName);
+        }
+
+        private static string Notices()
+        {
+            return Encoding.UTF8.GetString(ResourceBytes(HtmlReport.NoticesResourceName));
+        }
+
+        private static byte[] ResourceBytes(string name)
+        {
+            using Stream? stream = typeof(HtmlReport).Assembly.GetManifestResourceStream(name);
             stream.ShouldNotBeNull();
             using MemoryStream copy = new MemoryStream();
             stream.CopyTo(copy);
