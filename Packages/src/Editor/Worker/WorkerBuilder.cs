@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace UniMutation.Editor.Worker
+{
+    /// <summary>
+    /// Builds the worker from its sources with the Editor's own csc, once per set of sources, Unity version and
+    /// compiler, and keeps the result in a cache folder.
+    /// </summary>
+    internal static class WorkerBuilder
+    {
+        /// <summary>The report viewer, relative to the worker's source folder; it is embedded in the worker.</summary>
+        public const string ViewerFileName = "mutation-test-elements.js";
+
+        private const string ViewerResourceName = "UniMutation.Worker.Viewer.js";
+        private const string DllName = "UniMutation.Worker.dll";
+        private const int CompileTimeoutSeconds = 300;
+
+        /// <summary>
+        /// Returns the absolute path of the worker built from <paramref name="sourceDirectory"/>, building it into
+        /// <paramref name="cacheRoot"/> first unless that build is already there.
+        /// </summary>
+        /// <exception cref="WorkerBuildException">The viewer is missing or csc failed; csc's output is in the message.</exception>
+        /// <exception cref="WorkerTimeoutException">csc did not finish in time.</exception>
+        public static string EnsureBuilt(WorkerLayout layout, string sourceDirectory, string cacheRoot, string unityVersion)
+        {
+            string outDirectory = Path.Combine(cacheRoot, CacheKey(sourceDirectory, unityVersion, layout.CompilerDirectory));
+            string dll = Path.Combine(outDirectory, DllName);
+            if (File.Exists(dll))
+            {
+                return dll;
+            }
+
+            // A build goes to its own folder and is moved into place only when complete, so a build that dies half
+            // way is never taken for a cached one.
+            string buildDirectory = outDirectory + ".tmp-" + Process.GetCurrentProcess().Id;
+            if (Directory.Exists(buildDirectory))
+            {
+                Directory.Delete(buildDirectory, true);
+            }
+
+            Directory.CreateDirectory(buildDirectory);
+            try
+            {
+                Compile(layout, sourceDirectory, buildDirectory);
+                File.Copy(layout.RuntimeConfigPath, Path.Combine(buildDirectory, "UniMutation.Worker.runtimeconfig.json"));
+                File.WriteAllText(Path.Combine(buildDirectory, "roslyn-dir.txt"), layout.CompilerDirectory);
+                if (Directory.Exists(outDirectory))
+                {
+                    // Another Editor finished the same build first; its result is the same.
+                    Directory.Delete(buildDirectory, true);
+                    return dll;
+                }
+
+                Directory.Move(buildDirectory, outDirectory);
+                return dll;
+            }
+            catch
+            {
+                if (Directory.Exists(buildDirectory))
+                {
+                    Directory.Delete(buildDirectory, true);
+                }
+
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// The cache folder name for a build: the first 16 hex digits of a SHA-256 over the Unity version, the
+        /// compiler folder and every source file and the viewer, each with its relative path.
+        /// </summary>
+        /// <exception cref="WorkerBuildException">The source folder has no report viewer.</exception>
+        public static string CacheKey(string sourceDirectory, string unityVersion, string compilerDirectory)
+        {
+            ViewerPath(sourceDirectory);
+            using SHA256 sha = SHA256.Create();
+            using MemoryStream input = new MemoryStream();
+            Append(input, Encoding.UTF8.GetBytes(unityVersion + "\n" + compilerDirectory + "\n"));
+            foreach (string relativePath in KeyFiles(sourceDirectory))
+            {
+                Append(input, Encoding.UTF8.GetBytes(relativePath + "\n"));
+                Append(input, File.ReadAllBytes(Path.Combine(sourceDirectory, relativePath)));
+            }
+
+            byte[] hash = sha.ComputeHash(input.ToArray());
+            return string.Concat(hash.Take(8).Select(value => value.ToString("x2")));
+        }
+
+        private static void Compile(WorkerLayout layout, string sourceDirectory, string buildDirectory)
+        {
+            List<string> lines = new List<string>
+            {
+                "-nologo", "-nostdlib+", "-target:exe", "-langversion:10", "-nullable:enable", "-optimize+",
+                "-out:\"" + Path.Combine(buildDirectory, DllName) + "\"",
+            };
+            lines.AddRange(Directory.GetFiles(layout.SharedFrameworkDirectory, "*.dll")
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .Select(path => "-r:\"" + path + "\""));
+            lines.Add("-r:\"" + Path.Combine(layout.CompilerDirectory, "Microsoft.CodeAnalysis.dll") + "\"");
+            lines.Add("-r:\"" + Path.Combine(layout.CompilerDirectory, "Microsoft.CodeAnalysis.CSharp.dll") + "\"");
+            lines.Add("-resource:\"" + ViewerPath(sourceDirectory) + "\"," + ViewerResourceName);
+            lines.AddRange(SourceFiles(sourceDirectory).Select(path => "\"" + Path.Combine(sourceDirectory, path) + "\""));
+            string responseFile = Path.Combine(buildDirectory, "build.rsp");
+            File.WriteAllLines(responseFile, lines);
+
+            // -noconfig only takes effect on the command line; inside a response file csc ignores it (CS2023) and
+            // would load its default references.
+            WorkerProcessResult result = WorkerProcess.Run(
+                layout.Host, new[] { layout.CscDll, "-noconfig", "@" + responseFile }, CompileTimeoutSeconds);
+            if (result.ExitCode != 0)
+            {
+                throw new WorkerBuildException(
+                    "csc exited with " + result.ExitCode + ":\n" + result.StandardOutput + result.StandardError);
+            }
+        }
+
+        private static IEnumerable<string> KeyFiles(string sourceDirectory)
+        {
+            return SourceFiles(sourceDirectory)
+                .Append(Relative(sourceDirectory, ViewerPath(sourceDirectory)))
+                .OrderBy(path => path, StringComparer.Ordinal);
+        }
+
+        // Relative paths with '/' in ordinal order, so the key is the same on every machine and file system.
+        private static IEnumerable<string> SourceFiles(string sourceDirectory)
+        {
+            return Directory.GetFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories)
+                .Select(path => Relative(sourceDirectory, path))
+                .OrderBy(path => path, StringComparer.Ordinal);
+        }
+
+        private static string ViewerPath(string sourceDirectory)
+        {
+            string path = Path.Combine(sourceDirectory, "Reporting", "Viewer", ViewerFileName);
+            if (!File.Exists(path))
+            {
+                throw new WorkerBuildException("The worker sources have no report viewer at " + path);
+            }
+
+            return path;
+        }
+
+        private static string Relative(string root, string path)
+        {
+            return path.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Replace(Path.DirectorySeparatorChar, '/');
+        }
+
+        private static void Append(MemoryStream stream, byte[] bytes)
+        {
+            stream.Write(bytes, 0, bytes.Length);
+        }
+    }
+}
