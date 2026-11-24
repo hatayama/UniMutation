@@ -15,6 +15,12 @@ namespace UniMutation.Worker.Generation
         public const string CompileError = "CompileError";
         public const string Ignored = "Ignored";
 
+        /// <summary>The status reason of a mutant rolled back because it does not compile.</summary>
+        public const string RolledBackReason = "rolled back: does not compile";
+
+        /// <summary>The status reason of a mutant ignored because its code runs once, during type initialization.</summary>
+        public const string StaticReason = "static context: evaluated once";
+
         /// <summary>
         /// Builds the record for <paramref name="mutant"/>. Its position is taken from the original source, 1-based,
         /// with the end exclusive.
@@ -50,7 +56,7 @@ namespace UniMutation.Worker.Generation
         {
             if (rolledBackIds.Contains(mutant.Id))
             {
-                return (CompileError, "rolled back: does not compile");
+                return (CompileError, RolledBackReason);
             }
 
             // Stryker marks mutants it could not place in the code this way; they are not in the source at all.
@@ -62,7 +68,7 @@ namespace UniMutation.Worker.Generation
             // A static initializer runs once per domain, so switching the mutant on later would change nothing.
             if (mutant.IsStaticValue)
             {
-                return (Ignored, "static context: evaluated once");
+                return (Ignored, StaticReason);
             }
 
             if (mutant.ResultStatus == MutantStatus.Ignored)

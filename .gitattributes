@@ -1,0 +1,2 @@
+# The report viewer is pinned by its SHA-256, so its bytes must not change with line ending conversion.
+Packages/src/Tools~/Worker/Reporting/Viewer/mutation-test-elements.js -text

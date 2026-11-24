@@ -244,6 +244,56 @@ namespace UniMutation.Worker.Tests.Commands
         }
 
         /// <summary>
+        /// A report written right after a prepare, before the restore, returns 0 and writes the four reports into an
+        /// output folder that did not exist, showing the rewritten source with its original text.
+        /// </summary>
+        [TestMethod]
+        public void Report_AfterPrepare_WritesFourReports()
+        {
+            ProtocolJson.Write(requestPath, Request(false));
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.Success, error.ToString());
+            MutantRecord[] mutants = ProtocolJson.Read<PrepareResponse>(responsePath).Mutants;
+            MutantRecord ran = mutants.First(mutant => mutant.Status == MutantRecords.Pending);
+            string inputPath = Path.Combine(projectRoot, "report-input.json");
+            ProtocolJson.Write(inputPath, new ReportInput
+            {
+                ProjectRoot = projectRoot,
+                TargetAssembly = "Target",
+                Mutants = mutants,
+                Results = new[] { new MutantResultRecord { Id = ran.Id, Outcome = "Survived" } },
+            });
+            string outputDirectory = Path.Combine(projectRoot, "Library", "UniMutation", "reports", "run");
+
+            int exitCode = Execute("report", inputPath, ManifestPath(), outputDirectory);
+
+            exitCode.ShouldBe(WorkerExitCodes.Success, error.ToString());
+            Directory.GetFiles(outputDirectory).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal)
+                .ShouldBe(new[] { "mutation-report.html", "mutation-report.json", "outcomes.tsv", "summary.md" });
+            File.ReadAllText(Path.Combine(outputDirectory, "mutation-report.json")).ShouldContain("\"source\": \"" + Source + "\"");
+        }
+
+        /// <summary>
+        /// A report input that is not JSON, results that contradict the mutants, or a relative manifest path are invalid
+        /// input, and no report is written.
+        /// </summary>
+        [TestMethod]
+        [DataRow("not json", true)]
+        [DataRow("{\"mutants\":[],\"results\":[{\"id\":7,\"outcome\":\"Survived\"}]}", true)]
+        [DataRow("{}", false)]
+        public void Report_InvalidInput_IsInvalidInput(string inputJson, bool absoluteManifestPath)
+        {
+            string inputPath = Path.Combine(projectRoot, "report-input.json");
+            File.WriteAllText(inputPath, inputJson);
+            string manifestPath = absoluteManifestPath ? ManifestPath() : "manifest.json";
+            string outputDirectory = Path.Combine(projectRoot, "reports");
+
+            Execute("report", inputPath, manifestPath, outputDirectory).ShouldBe(WorkerExitCodes.InvalidInput);
+
+            error.ToString().ShouldNotBeEmpty();
+            Directory.Exists(outputDirectory).ShouldBeFalse();
+        }
+
+        /// <summary>
         /// --version prints the worker version and succeeds.
         /// </summary>
         [TestMethod]
@@ -264,6 +314,8 @@ namespace UniMutation.Worker.Tests.Commands
         [DataRow(new[] { "--version", "extra" })]
         [DataRow(new[] { "restore" })]
         [DataRow(new[] { "restore", "a", "b" })]
+        [DataRow(new[] { "report", "a", "b" })]
+        [DataRow(new[] { "report", "a", "b", "c", "d" })]
         public void Execute_WrongArguments_IsUsage(string[] args)
         {
             Execute(args).ShouldBe(WorkerExitCodes.Usage);

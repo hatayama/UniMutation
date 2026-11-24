@@ -7,3 +7,9 @@ Apache License, Version 2.0. The derived files are under
 Packages/src/Tools~/Worker/Stryker/ and
 WorkerTests/UniMutation.Worker.Tests/Stryker/, and each one states that
 it was modified.
+
+This product includes mutation-testing-elements 3.9.0
+(https://github.com/stryker-mutator/mutation-testing-elements), licensed
+under the Apache License, Version 2.0. Its unmodified browser bundle is
+under Packages/src/Tools~/Worker/Reporting/Viewer/ and is embedded in the
+HTML reports.
