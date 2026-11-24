@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using NUnit.Framework;
 using UniMutation.Editor.Worker;
 using UnityEngine;
@@ -61,16 +62,22 @@ namespace UniMutation.Editor.Tests.Worker
         }
 
         /// <summary>
-        /// A process still running at the timeout is stopped and reported as timed out.
+        /// A process still running at the timeout is reported as timed out, and is no longer running afterwards.
         /// </summary>
         [Test]
-        public void Run_PastTimeout_Throws()
+        public void Run_PastTimeout_ThrowsAndStopsTheProcess()
         {
+            string pidFile = Path.Combine(Path.GetTempPath(), "unimutation-pid-" + Guid.NewGuid().ToString("N"));
             Stopwatch stopwatch = Stopwatch.StartNew();
 
-            Assert.Throws<WorkerTimeoutException>(() => WorkerProcess.Run("/bin/sh", new[] { "-c", "sleep 30" }, 1));
+            Assert.Throws<WorkerTimeoutException>(
+                () => WorkerProcess.Run("/bin/sh", new[] { "-c", "echo $$ > " + pidFile + "; exec sleep 30" }, 1));
 
             Assert.That(stopwatch.Elapsed.TotalSeconds, Is.LessThan(15));
+            string pid = File.ReadAllText(pidFile).Trim();
+            File.Delete(pidFile);
+            // kill -0 only checks that the process exists; it fails once the process is gone.
+            Assert.That(WorkerProcess.Run("/bin/sh", new[] { "-c", "kill -0 " + pid }, 10).ExitCode, Is.Not.EqualTo(0));
         }
     }
 }
