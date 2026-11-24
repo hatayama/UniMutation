@@ -40,6 +40,30 @@ checksums() {
     (cd "$project" && find Assets/UniMutationSample -type f \( -name '*.cs' -o -name '*.asmdef' \) -exec shasum {} + | LC_ALL=C sort -k 2)
 }
 
+# Prints the ids of every process descended from the given one, the same way the watchdog finds the Editor's children.
+descendants() {
+    ps -A -o pid= -o ppid= | awk -v root="$1" '
+        { parent[$1] = $2 }
+        END {
+            found[root] = 1
+            changed = 1
+            while (changed) {
+                changed = 0
+                for (child in parent) {
+                    if (!(child in found) && (parent[child] in found)) {
+                        found[child] = 1
+                        changed = 1
+                    }
+                }
+            }
+            for (id in found) {
+                if (id != root) {
+                    print id
+                }
+            }
+        }'
+}
+
 next_index() {
     value=$(sed -n 's/.*"nextIndex":\([0-9]*\).*/\1/p' "$session/state.json" 2>/dev/null)
     echo "${value:--1}"
@@ -63,12 +87,40 @@ if [ "$(next_index)" -lt 3 ]; then
     cat "$work/run.log"
 fi
 
-watchdog_pids=$(ps -A -o pid= -o ppid= | awk -v parent="$run_pid" '$2 == parent { print $1 }')
-kill -9 "$run_pid" $watchdog_pids 2>/dev/null
-# Only the Editor this run started has the project on its command line. The pattern ends at a space or the end, so a
-# project whose path merely starts with this one is left alone.
-pkill -9 -f -- "-projectPath $project( |\$)"
-sleep 3
+# The entry point, the watchdog and the Editor it launched are all descendants of the run, so the process tree picks out
+# exactly this run's Editor; matching command lines could also hit an Editor of another project. They are stopped first
+# so none of them starts a new process between the listing and the kill.
+tree="$run_pid $(descendants "$run_pid")"
+for pid in $tree; do
+    kill -s STOP "$pid" 2>/dev/null
+done
+tree="$run_pid $(descendants "$run_pid")"
+for pid in $tree; do
+    kill -s KILL "$pid" 2>/dev/null
+done
+wait "$run_pid" 2>/dev/null
+
+alive=""
+waited=0
+while [ "$waited" -lt 30 ]; do
+    alive=""
+    for pid in $tree; do
+        if kill -0 "$pid" 2>/dev/null; then
+            alive="$alive $pid"
+        fi
+    done
+    if [ -z "$alive" ]; then
+        break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+done
+
+if [ -n "$alive" ]; then
+    # Restoring while the Editor still runs would race with it.
+    fail "processes of the run are still alive after SIGKILL:$alive"
+    exit 1
+fi
 
 checksums > "$work/killed"
 if diff -q "$work/before" "$work/killed" > /dev/null; then
