@@ -14,6 +14,10 @@ namespace UniMutation.Worker.Tests.Reporting
         // together with the file, following Packages/src/Tools~/Worker/Reporting/Viewer/README.md.
         private const string ViewerSha256 = "751fb010242b0b44e32d84fe7fe0b9ff1da182823b94f59f5c52b001fcfc163b";
 
+        // The release the hash above belongs to. Updated with the hash, so a new viewer whose notices were not rebuilt
+        // fails Notices_NameThePinnedViewer.
+        private const string ViewerVersion = "3.9.0";
+
         private const string Json = "{\"source\":\"var s = \\\"</script><!-- <b>\\\";\"}";
 
         /// <summary>
@@ -62,12 +66,13 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// The notices describe the viewer version that is embedded, so updating the viewer without them fails here.
+        /// The notices describe the viewer version that is embedded, so updating the viewer and its pinned version
+        /// without rebuilding the notices fails here.
         /// </summary>
         [TestMethod]
         public void Notices_NameThePinnedViewer()
         {
-            Notices().ShouldContain("mutation-testing-elements 3.9.0");
+            Notices().ShouldContain("mutation-testing-elements " + ViewerVersion);
         }
 
         /// <summary>

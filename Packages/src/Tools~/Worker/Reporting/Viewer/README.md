@@ -30,6 +30,7 @@ the network and opens offline.
    - prism-svelte's `Prism.languages.svelte` is joined into the prism part of the bundle; its version is in the
      devDependencies of the upstream `package.json`.
    - The rolldown runtime helpers come from the rolldown version that the upstream build's vite resolved.
-4. Update the version, integrity and SHA-256 above, the pinned hash in `HtmlReportTests`, and the version in `NOTICE`.
+4. Update the version, integrity and SHA-256 above, the pinned hash and version in `HtmlReportTests`, and the version
+   in `NOTICE`.
 5. Run the worker tests. Besides the hash, they check that the bundle contains no `<script` or `</script`, which would
    break the page it is inlined into.
