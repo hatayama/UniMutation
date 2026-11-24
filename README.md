@@ -87,11 +87,11 @@ error with the restore command the next time you open the project.
 |---|---|
 | 0 | Finished. Also after `--prepare-only`, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
-| 4 | A fatal error stopped the run, for example a failing test before any mutant ran, or a failed dry run. The files were restored. |
+| 4 | A fatal error stopped the run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a failing test before any mutant ran, or a failed dry run. The files were restored. |
 | 6 | The Editor did not start the run, for example because the project does not compile. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. |
 | 8 | `run` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | Wrong arguments, or the output folder is not empty. |
+| 64 | The shell rejected the arguments: an unknown option, an option without a value, a missing required option, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
 ### Output
 
