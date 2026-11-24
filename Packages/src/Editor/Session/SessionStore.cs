@@ -15,13 +15,17 @@ namespace UniMutation.Editor.Session
         public static void Save(string path, SessionState state)
         {
             string temporaryPath = path + ".tmp";
-            File.WriteAllText(temporaryPath, JsonUtility.ToJson(state, true));
-            if (File.Exists(path))
+            // Not pretty printed: the shell entry point and the watchdog read "nextIndex":N and "outputDirectory":"..."
+            // with sed, which expects no space after the colon.
+            File.WriteAllText(temporaryPath, JsonUtility.ToJson(state));
+            if (!File.Exists(path))
             {
-                File.Delete(path);
+                File.Move(temporaryPath, path);
+                return;
             }
 
-            File.Move(temporaryPath, path);
+            // Replace swaps the files in one rename; deleting first would leave no state if the Editor died in between.
+            File.Replace(temporaryPath, path, null);
         }
 
         /// <summary>

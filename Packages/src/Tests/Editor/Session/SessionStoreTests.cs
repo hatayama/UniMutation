@@ -105,6 +105,22 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(Directory.GetFiles(directory), Is.EqualTo(new[] { path }));
         }
 
+        /// <summary>
+        /// The state is written on one line without spaces after the colons, because the shell entry point and the
+        /// watchdog read nextIndex and outputDirectory out of it with sed.
+        /// </summary>
+        [Test]
+        public void Save_WritesTheFieldsTheShellReadsInItsPattern()
+        {
+            SessionStore.Save(path, FullState());
+
+            string[] lines = File.ReadAllLines(path);
+
+            Assert.That(lines.Length, Is.EqualTo(1));
+            Assert.That(lines[0], Does.Contain("\"nextIndex\":1,"));
+            Assert.That(lines[0], Does.Contain("\"outputDirectory\":\"/reports/run\""));
+        }
+
         private static SessionState FullState()
         {
             return new SessionState
