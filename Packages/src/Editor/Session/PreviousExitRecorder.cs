@@ -1,0 +1,85 @@
+using System;
+using UniMutation.Editor.Running;
+
+namespace UniMutation.Editor.Session
+{
+    /// <summary>
+    /// Decides how to record the mutant an earlier Editor was running when it ended, from the saved state and the exit
+    /// record the watchdog wrote.
+    /// </summary>
+    internal static class PreviousExitRecorder
+    {
+        private const string MissingExitRecord = "missing exit record";
+
+        /// <param name="currentId">The saved <see cref="SessionState.currentId"/>.</param>
+        /// <param name="cancelReason">The saved <see cref="SessionState.currentCancelReason"/>.</param>
+        /// <param name="lastExitText">The watchdog's exit record, such as "code=137 reason=stale", or "" when there is none.</param>
+        /// <exception cref="ArgumentException"><paramref name="cancelReason"/> is not one the runner writes.</exception>
+        public static PreviousExitDecision Decide(int currentId, string cancelReason, string lastExitText)
+        {
+            if (currentId < SessionState.NothingRunning)
+            {
+                throw new ArgumentOutOfRangeException(nameof(currentId), currentId, "The saved current id is below " + SessionState.NothingRunning + ".");
+            }
+
+            if (cancelReason != "" && cancelReason != SessionState.CancelRunDeadline && cancelReason != SessionState.CancelLogFlood)
+            {
+                throw new ArgumentException("Unknown cancel reason: " + cancelReason, nameof(cancelReason));
+            }
+
+            string exitText = lastExitText.Trim();
+            if (currentId == SessionState.NothingRunning)
+            {
+                return PreviousExitDecision.None;
+            }
+
+            if (currentId == SessionState.Baseline)
+            {
+                return PreviousExitDecision.Fatal("baseline did not finish: " + (exitText == "" ? MissingExitRecord : exitText));
+            }
+
+            // The cancel reason is the cause: the Editor was already stopping the run when it froze or ran out of memory.
+            if (cancelReason == SessionState.CancelRunDeadline)
+            {
+                return PreviousExitDecision.Record(RunnerOutcome.TimeoutRunDeadline, exitText);
+            }
+
+            if (cancelReason == SessionState.CancelLogFlood)
+            {
+                return PreviousExitDecision.Record(RunnerOutcome.LogFlood, exitText);
+            }
+
+            if (exitText == "")
+            {
+                return PreviousExitDecision.Record(RunnerOutcome.Crash, MissingExitRecord);
+            }
+
+            string reason = ValueOf(exitText, "reason=");
+            if (reason == "stale")
+            {
+                return PreviousExitDecision.Record(RunnerOutcome.TimeoutWatchdog, exitText);
+            }
+
+            if (reason == "memory")
+            {
+                return PreviousExitDecision.Record(RunnerOutcome.MemoryLimit, exitText);
+            }
+
+            // "exited" with a code such as 139, "startup-timeout", or a record without a reason.
+            return PreviousExitDecision.Record(RunnerOutcome.Crash, exitText);
+        }
+
+        private static string ValueOf(string exitText, string key)
+        {
+            foreach (string field in exitText.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (field.StartsWith(key, StringComparison.Ordinal))
+                {
+                    return field.Substring(key.Length);
+                }
+            }
+
+            return "";
+        }
+    }
+}

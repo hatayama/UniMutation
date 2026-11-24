@@ -22,3 +22,12 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Worker test projects (dev only)
+!/WorkerTests/**/*.csproj
+/WorkerTests/**/bin/
+/WorkerTests/**/obj/
+
+# uloop CLI cache and outputs (uloop is a dev-only tool of the host project)
+/.uloop/*
+!/.uloop/project-runner-pin.json

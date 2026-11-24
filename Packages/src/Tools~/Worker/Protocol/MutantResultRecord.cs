@@ -1,0 +1,37 @@
+using System;
+
+namespace UniMutation.Worker.Protocol
+{
+    /// <summary>
+    /// How the tests went against one mutant.
+    /// </summary>
+    internal sealed class MutantResultRecord
+    {
+        public int Id { get; set; }
+
+        /// <summary>
+        /// One of Killed, Survived, TimeoutGuard, TimeoutRunDeadline, TimeoutWatchdog, LogFlood, MemoryLimit, Crash,
+        /// RuntimeError.
+        /// </summary>
+        public string Outcome { get; set; } = "";
+
+        /// <summary>Full names of the tests that failed.</summary>
+        public string[] FailedTests { get; set; } = Array.Empty<string>();
+
+        /// <summary>Full name of the last test that started; empty when unknown.</summary>
+        public string LastStartedTest { get; set; } = "";
+
+        /// <summary>Number of tests that ran; -1 when unknown.</summary>
+        public int Total { get; set; } = -1;
+
+        /// <summary>Number of tests that passed; -1 when unknown.</summary>
+        public int Passed { get; set; } = -1;
+
+        public long DurationMs { get; set; }
+
+        /// <summary>"Loop", "Entry", "Stack", or empty when no guard fired.</summary>
+        public string GuardKind { get; set; } = "";
+
+        public string Detail { get; set; } = "";
+    }
+}

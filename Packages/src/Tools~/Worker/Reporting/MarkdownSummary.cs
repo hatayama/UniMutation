@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using UniMutation.Worker.Protocol;
+
+namespace UniMutation.Worker.Reporting
+{
+    /// <summary>
+    /// Writes a short Markdown summary of a run: the counts and score, the tests worth a second look, and the
+    /// mutants that need attention.
+    /// </summary>
+    internal static class MarkdownSummary
+    {
+        private static readonly string[] CountedStatuses =
+        {
+            OutcomeMapping.Killed, OutcomeMapping.Survived, OutcomeMapping.Timeout, OutcomeMapping.RuntimeError,
+            OutcomeMapping.CompileError, OutcomeMapping.Ignored, OutcomeMapping.Pending,
+        };
+
+        public static string Build(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        {
+            StringBuilder builder = new StringBuilder();
+            builder.Append("# UniMutation report\n\n");
+            builder.Append("- Target assembly: ").Append(InlineCode(input.TargetAssembly)).Append('\n');
+            builder.Append("- Unity: ").Append(input.UnityVersion).Append("\n\n");
+            AppendCounts(builder, mutants);
+            AppendSection(builder, "## Tests that detected no mutant", UndetectingTests(input, mutants));
+            AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
+            AppendSection(builder, "## Survived mutants", mutants
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
+                .Select(mutant => "- " + InlineCode(mutant.Mutant.RelativePath + ":" + mutant.Mutant.StartLine + ":" + mutant.Mutant.StartColumn) +
+                    " " + mutant.Mutant.MutatorName + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " + InlineCode(mutant.Mutant.Replacement)));
+            AppendSection(builder, "## Timeout and runtime errors", mutants
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.Timeout || mutant.Reported.Status == OutcomeMapping.RuntimeError)
+                .Select(mutant => "- " + mutant.Mutant.Id + " " + mutant.Reported.Status + ": " + OneLine(mutant.Reported.StatusReason)));
+            return builder.ToString();
+        }
+
+        private static void AppendCounts(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
+        {
+            builder.Append("| Status | Count |\n|---|---:|\n");
+            foreach (string status in CountedStatuses)
+            {
+                builder.Append("| ").Append(status).Append(" | ").Append(Count(mutants, status)).Append(" |\n");
+            }
+
+            int detected = Count(mutants, OutcomeMapping.Killed) + Count(mutants, OutcomeMapping.Timeout);
+            int scored = detected + Count(mutants, OutcomeMapping.Survived);
+            string score = scored == 0
+                ? "n/a"
+                : (100.0 * detected / scored).ToString("F1", CultureInfo.InvariantCulture) + "%";
+            builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived))\n\n");
+        }
+
+        // Candidates to remove: tests that never detected a mutant in this run.
+        private static IEnumerable<string> UndetectingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        {
+            HashSet<string> detectors = Detected(mutants).SelectMany(mutant => mutant.Reported.KilledBy).ToHashSet(StringComparer.Ordinal);
+            return input.Tests
+                .Select(test => test.FullName)
+                .Where(name => !detectors.Contains(name))
+                .Distinct()
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .Select(name => "- " + InlineCode(name));
+        }
+
+        // Reasons to keep a test: the mutants nothing else detected.
+        private static IEnumerable<string> OnlyDetectors(IReadOnlyList<ReportedMutant> mutants)
+        {
+            return Detected(mutants)
+                .Where(mutant => mutant.Reported.KilledBy.Count == 1)
+                .GroupBy(mutant => mutant.Reported.KilledBy[0], StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => "- " + InlineCode(group.Key) + ": " +
+                    string.Join(", ", group.Select(mutant => mutant.Mutant.Id).OrderBy(id => id)));
+        }
+
+        private static IEnumerable<ReportedMutant> Detected(IReadOnlyList<ReportedMutant> mutants)
+        {
+            return mutants.Where(mutant =>
+                mutant.Reported.Status == OutcomeMapping.Killed || mutant.Reported.Status == OutcomeMapping.Timeout);
+        }
+
+        private static int Count(IReadOnlyList<ReportedMutant> mutants, string status)
+        {
+            return mutants.Count(mutant => mutant.Reported.Status == status);
+        }
+
+        private static void AppendSection(StringBuilder builder, string heading, IEnumerable<string> lines)
+        {
+            List<string> items = lines.ToList();
+            builder.Append(heading).Append("\n\n");
+            builder.Append(items.Count == 0 ? "None." : string.Join("\n", items)).Append("\n\n");
+        }
+
+        // A line break would end the list item it is written in, so each becomes a space.
+        private static string OneLine(string text)
+        {
+            return text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+        }
+
+        // A code span ends at the first run of backticks as long as its fence, so the fence is one longer than the
+        // longest run inside.
+        private static string InlineCode(string text)
+        {
+            string flat = OneLine(text);
+            int longestRun = 0;
+            int run = 0;
+            foreach (char character in flat)
+            {
+                run = character == '`' ? run + 1 : 0;
+                longestRun = Math.Max(longestRun, run);
+            }
+
+            string fence = new string('`', longestRun + 1);
+            string padding = longestRun > 0 ? " " : "";
+            return fence + padding + flat + padding + fence;
+        }
+    }
+}

@@ -1,0 +1,33 @@
+relativePath	startLine	startColumn	mutatorName	replacement	catalogStatus	outcome
+Assets/UniMutationSample/Target/SampleLoops.cs	13	30	Equality	i > n	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	13	30	Equality	i <= n	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	13	41	Arithmetic	i - 1	Pending	TimeoutGuard
+Assets/UniMutationSample/Target/SampleLoops.cs	15	25	Arithmetic	count - 1	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	23	17	Equality	n > 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	23	17	Equality	n < 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	28	20	Arithmetic	Depth(n - 1) - 1	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	28	26	Arithmetic	n + 1	Pending	TimeoutGuard
+Assets/UniMutationSample/Target/SampleLoops.cs	33	20	Arithmetic	value - 1	Pending	TimeoutGuard
+Assets/UniMutationSample/Target/SampleLoops.cs	38	20	Arithmetic	3 - 5	Pending	TimeoutWatchdog
+Assets/UniMutationSample/Target/SampleLoops.cs	43	20	Arithmetic	1 - 2	Pending	TimeoutRunDeadline
+Assets/UniMutationSample/Target/SampleLoops.cs	49	30	Equality	i > count	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	49	30	Equality	i <= count	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	49	45	Arithmetic	i - 1	Pending	LogFlood
+Assets/UniMutationSample/Target/SampleLoops.cs	52	26	Arithmetic	warned - 1	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	11	54	Arithmetic	3 / 2	Ignored	
+Assets/UniMutationSample/Target/SampleMath.cs	15	20	Arithmetic	a - b	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	18	48	Equality	age < 18	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	18	48	Equality	age > 18	Pending	Survived
+Assets/UniMutationSample/Target/SampleMath.cs	22	17	Equality	a < b	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	22	17	Equality	a >= b	Pending	Survived
+Assets/UniMutationSample/Target/SampleMath.cs	32	20	Logical	a > 0 || b > 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	32	20	Equality	a < 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	32	20	Equality	a >= 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	32	29	Equality	b < 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	32	29	Equality	b >= 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	37	17	Boolean	flag	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	39	24	Boolean	true	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	42	20	Boolean	false	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	50	22	Arithmetic	ConstLimit - 1	CompileError	
+Assets/UniMutationSample/Target/SampleMath.cs	72	30	Arithmetic	left.Cents - right.Cents	Pending	Killed
+Assets/UniMutationSample/Target/SampleMath.cs	75	61	Arithmetic	left - right	CompileError	

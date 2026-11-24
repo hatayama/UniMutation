@@ -1,0 +1,554 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shouldly;
+using Stryker.Abstractions;
+using Stryker.Core.Mutants;
+using UniMutation.Worker.Generation;
+using UniMutation.Worker.Protocol;
+
+namespace UniMutation.Worker.Tests.Generation
+{
+    [TestClass]
+    public class MutantGeneratorTests
+    {
+        private string projectRoot = "";
+        private string targetDirectory = "";
+
+        [TestInitialize]
+        public void SetUp()
+        {
+            projectRoot = Path.Combine(Path.GetTempPath(), "unimutation-tests-" + Guid.NewGuid().ToString("N"));
+            targetDirectory = Path.Combine(projectRoot, "Assets", "Target");
+            Directory.CreateDirectory(targetDirectory);
+        }
+
+        [TestCleanup]
+        public void TearDown()
+        {
+            Directory.Delete(projectRoot, true);
+        }
+
+        /// <summary>
+        /// A source that does not compile before mutation is rejected, since mutants of broken code mean nothing.
+        /// </summary>
+        [TestMethod]
+        public void Generate_OriginalDoesNotCompile_Throws()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { int M() { return missing + 1; } }"));
+
+            Should.Throw<OriginalDoesNotCompileException>(() => MutantGenerator.Generate(request));
+        }
+
+        /// <summary>
+        /// Constants and attribute arguments must stay compile-time constants, so they get no mutants.
+        /// </summary>
+        [TestMethod]
+        public void Generate_ConstAndAttributeArgument_HaveNoMutants()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+[System.Obsolete(""a"" + ""b"", 1 > 0)]
+class A
+{
+    const int Limit = 1 + 2;
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// A mutant in a static readonly field initializer is evaluated only once per domain, so switching it on later
+        /// has no effect; it is Ignored instead of reported as a false survivor.
+        /// </summary>
+        [TestMethod]
+        public void Generate_StaticReadonlyInitializer_IsIgnored()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    static readonly int Limit = 1 + 2;
+    int M(int a) { return a + Limit; }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord limit = result.Mutants.Single(mutant => mutant.OriginalText == "1 + 2");
+            limit.Status.ShouldBe("Ignored");
+            limit.StatusReason.ShouldBe("static context: evaluated once");
+            result.Mutants.Single(mutant => mutant.OriginalText == "a + Limit").Status.ShouldBe("Pending");
+        }
+
+        /// <summary>
+        /// A mutant that does not compile is rolled back and reported as CompileError, and the generated sources
+        /// compile with the switch.
+        /// </summary>
+        [TestMethod]
+        public void Generate_MutantThatDoesNotCompile_IsCompileErrorAndOutputCompiles()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+struct V
+{
+    public int X;
+    public static V operator +(V a, V b) { return new V { X = a.X + b.X }; }
+}
+class A
+{
+    V Add(V a, V b) { return a + b; }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord broken = result.Mutants.Single(mutant => mutant.OriginalText == "a + b");
+            broken.Status.ShouldBe("CompileError");
+            broken.StatusReason.ShouldBe("rolled back: does not compile");
+            result.Mutants.Single(mutant => mutant.OriginalText == "a.X + b.X").Status.ShouldBe("Pending");
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// Directives and comments in front of the first statement of a guarded body or loop stay where they are, so
+        /// the generated text, parsed again the way Unity reads it, still compiles.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeFirstStatement_GeneratedTextCompiles()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        #region body
+        // first comment
+        int n = a + 1;
+        #endregion
+        while (n > 10)
+        {
+#if FEATURE
+            n = n - 2;
+#endif
+            n--;
+        }
+
+        for (int i = 0; i < 3; i++)
+#if FEATURE
+            n++;
+#else
+            n--;
+#endif
+        return n;
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+            string text = result.ModifiedFiles.Single().NewText;
+            CountOf(text, "#region body").ShouldBe(1);
+            CountOf(text, "// first comment").ShouldBe(1);
+        }
+
+        /// <summary>
+        /// A mutated operator right before a unary operator must not merge with it when written as text: "a+-b"
+        /// mutated to subtraction must read back as a - (-b), not as a decrement or a syntax error. Both the generated
+        /// source and the recorded replacement are checked.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a+-b", "a - -b")]
+        [DataRow("a-+b", "a + +b")]
+        [DataRow("a-++b", "a + ++b")]
+        [DataRow("a+--b", "a - --b")]
+        public void Generate_OperatorBeforeUnaryOperator_KeepsTokensApart(string original, string expected)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { int M(int a, int b) { return " + original + "; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord mutant = result.Mutants.Single(record => record.OriginalText == original);
+            ExpressionSyntax expectedExpression = SyntaxFactory.ParseExpression(expected);
+            SyntaxFactory.AreEquivalent(SyntaxFactory.ParseExpression(mutant.Replacement), expectedExpression, false)
+                .ShouldBeTrue(mutant.Replacement);
+            string text = result.ModifiedFiles.Single().NewText;
+            ConditionalExpressionSyntax placed = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes()
+                .OfType<ConditionalExpressionSyntax>()
+                .Single(conditional => conditional.Condition.ToString().EndsWith("Is(" + mutant.Id + ")"));
+            SyntaxFactory.AreEquivalent(placed.WhenTrue, expectedExpression, false).ShouldBeTrue(placed.WhenTrue.ToString());
+            TestCompilation.Errors(text, result.SwitchText).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// A mutated operator that binds differently from the original keeps the operands it had: the operand that
+        /// would otherwise be read with the new operator's precedence is put in parentheses, both in the recorded
+        /// replacement and in the generated source, so the text means the recorded mutant. Operands that bind tighter
+        /// than the new operator get no parentheses.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a || b || c", "a || b || c", "(a || b) && c")]
+        [DataRow("a || b && c", "a || b && c", "a && (b && c)")]
+        [DataRow("a ^ b ^ c", "a ^ b ^ c", "(a ^ b) == c")]
+        [DataRow("a ^ b & c", "a ^ b & c", "a == (b & c)")]
+        [DataRow("a && b || c", "a && b || c", "a && b && c")]
+        [DataRow("a && b && c", "a && b && c", "a && b || c")]
+        [DataRow("a && b && c", "a && b", "a || b")]
+        [DataRow("a || b && c", "b && c", "b || c")]
+        public void Generate_OperandBindingLooserThanNewOperator_IsParenthesized(string source, string original, string replacement)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { bool M(bool a, bool b, bool c) { return " + source + "; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord mutant = result.Mutants.Single(record => record.OriginalText == original && record.Replacement == replacement);
+            string text = result.ModifiedFiles.Single().NewText;
+            ConditionalExpressionSyntax placed = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes()
+                .OfType<ConditionalExpressionSyntax>()
+                .Single(conditional => conditional.Condition.ToString().EndsWith("Is(" + mutant.Id + ")"));
+            SyntaxFactory.AreEquivalent(placed.WhenTrue, SyntaxFactory.ParseExpression(replacement), false)
+                .ShouldBeTrue(placed.WhenTrue.ToString());
+            TestCompilation.Errors(text, result.SwitchText).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// The parser keeps the statements of a method body made of one long statement as a list, while a rewritten
+        /// body keeps the statement itself. Both are the same code, so the generated text still counts as reading back
+        /// as the mutated code.
+        /// </summary>
+        [TestMethod]
+        public void Generate_MethodBodyOfOneLongStatement_ReadsBack()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a) { return a + 1; }
+
+    void N(bool given, string name)
+    {
+        if (given)
+        {
+            throw new System.ArgumentException(name + "" is given more than once."");
+        }
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.Replacement == "a - 1");
+        }
+
+        /// <summary>
+        /// The parts of an interpolated string inside a mutation touch by design; separating tokens must not put a space
+        /// into the string.
+        /// </summary>
+        [TestMethod]
+        public void Generate_InterpolatedStringInsideMutation_KeepsItsText()
+        {
+            const string Interpolated = "$\"x{a}y{a:D2}\"";
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { bool M(string s, int a) { return s == " + Interpolated + "; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.Replacement == "s != " + Interpolated);
+            CountOf(result.ModifiedFiles.Single().NewText, Interpolated).ShouldBe(2);
+        }
+
+        /// <summary>
+        /// Each record's position cuts exactly its original text out of the original file, across several files and
+        /// lines, with tabs and a byte order mark.
+        /// </summary>
+        [TestMethod]
+        public void Generate_RecordPositions_MatchTheOriginalText()
+        {
+            string first = WriteSource("A.cs", "class A\n{\n\tbool M(int a, int b)\n\t{\n\t\treturn a < b && b >= 0 || true;\n\t}\n}\n", true);
+            string second = WriteSource("B.cs", "class B\n{\n    int N(int a) { return a * 2 - 1; }\n}\n");
+
+            GenerationResult result = MutantGenerator.Generate(Request(first, second));
+
+            result.Mutants.Count.ShouldBeGreaterThan(5);
+            foreach (MutantRecord mutant in result.Mutants)
+            {
+                Slice(mutant).ShouldBe(mutant.OriginalText, "mutant " + mutant.Id);
+                mutant.RelativePath.ShouldBe("Assets/Target/" + Path.GetFileName(mutant.FilePath));
+            }
+        }
+
+        /// <summary>
+        /// Generating twice from the same input gives the same ids, positions and generated text.
+        /// </summary>
+        [TestMethod]
+        public void Generate_SameInputTwice_IsDeterministic()
+        {
+            PrepareRequest request = Request(
+                WriteSource("B.cs", "class B { int N(int a) { return a * 2 - 1; } }"),
+                WriteSource("A.cs", "class A { bool M(int a, int b) { return a < b && true; } }"));
+
+            GenerationResult first = MutantGenerator.Generate(request);
+            GenerationResult second = MutantGenerator.Generate(request);
+
+            second.Mutants.ShouldBeEquivalentTo(first.Mutants);
+            second.ModifiedFiles.Select(file => file.NewText).ShouldBe(first.ModifiedFiles.Select(file => file.NewText));
+        }
+
+        /// <summary>
+        /// Ids are given in ordinal order of the file paths, whatever order the request lists them in.
+        /// </summary>
+        [TestMethod]
+        public void Generate_IdsFollowOrdinalFileOrder()
+        {
+            PrepareRequest request = Request(
+                WriteSource("B.cs", "class B { int N(int a) { return a * 2; } }"),
+                WriteSource("A.cs", "class A { int M(int a) { return a + 1; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.Id).ShouldBe(Enumerable.Range(0, result.Mutants.Count));
+            result.Mutants.First().RelativePath.ShouldBe("Assets/Target/A.cs");
+            result.Mutants.Last().RelativePath.ShouldBe("Assets/Target/B.cs");
+        }
+
+        /// <summary>
+        /// Only files that gained mutants are reported as modified, each with the hash of its original bytes, and the
+        /// switch goes next to the asmdef.
+        /// </summary>
+        [TestMethod]
+        public void Generate_ReportsModifiedFilesAndSwitchPath()
+        {
+            string mutated = WriteSource("A.cs", "class A { int M(int a) { return a + 1; } }");
+            string untouched = WriteSource("B.cs", "class B { void N() { } }");
+
+            GenerationResult result = MutantGenerator.Generate(Request(mutated, untouched));
+
+            result.ModifiedFiles.Select(file => file.Path).ShouldBe(new[] { mutated });
+            result.ModifiedFiles.Single().OriginalSha256.ShouldBe(Sha256Hex(File.ReadAllBytes(mutated)));
+            result.ModifiedFiles.Single().NewText.ShouldContain("global::UniMutation.Generated.MutantSwitch.Enter();");
+            result.SwitchPath.ShouldBe(Path.Combine(targetDirectory, SwitchSource.FileName));
+            result.SwitchText.ShouldBe(SwitchSource.Text);
+        }
+
+        /// <summary>
+        /// Defines from the request decide which conditional code is mutated.
+        /// </summary>
+        [TestMethod]
+        public void Generate_UsesRequestDefines()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+#if FEATURE
+    int M(int a) { return a + 1; }
+#endif
+}"));
+            request.Defines = new[] { "FEATURE" };
+
+            MutantGenerator.Generate(request).Mutants.ShouldNotBeEmpty();
+        }
+
+        /// <summary>
+        /// Stryker marks mutants it cannot place in the code as CompileError itself. They are not in the source, so
+        /// they must not become Pending, where they would run the original code and look like survivors.
+        /// </summary>
+        [TestMethod]
+        public void ToRecord_StrykerCompileError_IsCompileError()
+        {
+            Mutant mutant = SampleMutant();
+            mutant.ResultStatus = MutantStatus.CompileError;
+            mutant.ResultStatusReason = "Could not be injected in code.";
+
+            MutantRecord record = MutantRecords.ToRecord(mutant, new HashSet<int>(), projectRoot);
+
+            record.Status.ShouldBe("CompileError");
+            record.StatusReason.ShouldBe("Could not be injected in code.");
+        }
+
+        /// <summary>
+        /// A rolled back mutant is CompileError even while Stryker still has it as Pending.
+        /// </summary>
+        [TestMethod]
+        public void ToRecord_RolledBack_IsCompileError()
+        {
+            Mutant mutant = SampleMutant();
+
+            MutantRecord record = MutantRecords.ToRecord(mutant, new HashSet<int> { mutant.Id }, projectRoot);
+
+            record.Status.ShouldBe("CompileError");
+            record.StatusReason.ShouldBe("rolled back: does not compile");
+        }
+
+        /// <summary>
+        /// A mutant Stryker ignored keeps Stryker's reason, and a missing reason becomes an empty string.
+        /// </summary>
+        [TestMethod]
+        public void ToRecord_StrykerIgnored_IsIgnoredWithReason()
+        {
+            Mutant mutant = SampleMutant();
+            mutant.ResultStatus = MutantStatus.Ignored;
+            mutant.ResultStatusReason = null!;
+
+            MutantRecord record = MutantRecords.ToRecord(mutant, new HashSet<int>(), projectRoot);
+
+            record.Status.ShouldBe("Ignored");
+            record.StatusReason.ShouldBe("");
+        }
+
+        /// <summary>
+        /// A status the generation never produces (a test result) means a bug, so it is not silently mapped.
+        /// </summary>
+        [TestMethod]
+        public void ToRecord_UnexpectedStatus_Throws()
+        {
+            Mutant mutant = SampleMutant();
+            mutant.ResultStatus = MutantStatus.Killed;
+
+            Should.Throw<InternalGenerationException>(() => MutantRecords.ToRecord(mutant, new HashSet<int>(), projectRoot));
+        }
+
+        /// <summary>
+        /// A request without sources is rejected before anything is read.
+        /// </summary>
+        [TestMethod]
+        public void Generate_NoSourceFiles_Throws()
+        {
+            Should.Throw<InvalidRequestException>(() => MutantGenerator.Generate(Request()));
+        }
+
+        /// <summary>
+        /// A source file that does not exist is rejected.
+        /// </summary>
+        [TestMethod]
+        public void Generate_MissingSourceFile_Throws()
+        {
+            Should.Throw<InvalidRequestException>(() => MutantGenerator.Generate(Request(Path.Combine(targetDirectory, "Missing.cs"))));
+        }
+
+        /// <summary>
+        /// The same source listed twice is rejected; it would be mutated twice.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DuplicateSourceFile_Throws()
+        {
+            string source = WriteSource("A.cs", "class A { }");
+
+            Should.Throw<InvalidRequestException>(() => MutantGenerator.Generate(Request(source, source)));
+        }
+
+        /// <summary>
+        /// A language version Roslyn cannot read is rejected.
+        /// </summary>
+        [TestMethod]
+        public void Generate_UnreadableLanguageVersion_Throws()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { }"));
+            request.LanguageVersion = "nine";
+
+            Should.Throw<InvalidRequestException>(() => MutantGenerator.Generate(request));
+        }
+
+        /// <summary>
+        /// A switch file left by an earlier run is rejected instead of being overwritten.
+        /// </summary>
+        [TestMethod]
+        public void Generate_SwitchFileAlreadyExists_Throws()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { int M(int a) { return a + 1; } }"));
+            File.WriteAllText(Path.Combine(targetDirectory, SwitchSource.FileName), "// left over");
+
+            Should.Throw<InvalidRequestException>(() => MutantGenerator.Generate(request));
+        }
+
+        /// <summary>
+        /// An unsupported mutator type is rejected as an argument error.
+        /// </summary>
+        [TestMethod]
+        public void Generate_UnsupportedMutatorType_Throws()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { }"));
+            request.MutatorTypes = new[] { "Bitwise" };
+
+            Should.Throw<ArgumentException>(() => MutantGenerator.Generate(request));
+        }
+
+        private string WriteSource(string name, string text, bool withByteOrderMark = false)
+        {
+            string path = Path.Combine(targetDirectory, name);
+            File.WriteAllText(path, text, new UTF8Encoding(withByteOrderMark));
+            return path;
+        }
+
+        private PrepareRequest Request(params string[] sourceFiles)
+        {
+            return new PrepareRequest
+            {
+                ProjectRoot = projectRoot,
+                AssemblyName = "Target",
+                AsmdefDirectory = targetDirectory,
+                SourceFiles = sourceFiles,
+                References = TestCompilation.ReferencePaths().ToArray(),
+                LanguageVersion = "9.0",
+                MutatorTypes = new[] { "Arithmetic", "Equality", "Logical", "Boolean" },
+                DryRun = true,
+                SessionDirectory = Path.Combine(projectRoot, "Library", "UniMutation", "session"),
+            };
+        }
+
+        // Cuts the record's span out of the file with its 1-based, end-exclusive line and column.
+        private static string Slice(MutantRecord mutant)
+        {
+            string[] lines = File.ReadAllText(mutant.FilePath).TrimStart('﻿').Split('\n');
+            if (mutant.StartLine == mutant.EndLine)
+            {
+                return lines[mutant.StartLine - 1].Substring(mutant.StartColumn - 1, mutant.EndColumn - mutant.StartColumn);
+            }
+
+            StringBuilder builder = new StringBuilder(lines[mutant.StartLine - 1].Substring(mutant.StartColumn - 1));
+            for (int line = mutant.StartLine; line < mutant.EndLine - 1; line++)
+            {
+                builder.Append('\n').Append(lines[line]);
+            }
+
+            builder.Append('\n').Append(lines[mutant.EndLine - 1].Substring(0, mutant.EndColumn - 1));
+            return builder.ToString();
+        }
+
+        private Mutant SampleMutant()
+        {
+            SyntaxTree tree = CSharpSyntaxTree.ParseText("class A { int M(int a) { return a + 1; } }", path: Path.Combine(targetDirectory, "A.cs"));
+            SyntaxNode original = tree.GetRoot().DescendantNodes().OfType<BinaryExpressionSyntax>().Single();
+            return new Mutant
+            {
+                Id = 4,
+                Mutation = new Mutation
+                {
+                    OriginalNode = original,
+                    ReplacementNode = SyntaxFactory.ParseExpression("a - 1"),
+                    DisplayName = "Arithmetic mutation",
+                    Type = Mutator.Arithmetic,
+                },
+                ResultStatus = MutantStatus.Pending,
+            };
+        }
+
+        private static int CountOf(string text, string value)
+        {
+            int count = 0;
+            for (int index = text.IndexOf(value, StringComparison.Ordinal); index >= 0;
+                 index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
+        }
+
+        private static string Sha256Hex(byte[] bytes)
+        {
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        }
+    }
+}
