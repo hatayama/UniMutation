@@ -1,0 +1,450 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using UniMutation.Editor.Finishing;
+using UniMutation.Editor.Protocol;
+using UniMutation.Editor.Session;
+using UniMutation.Editor.Worker;
+using UnityEditor;
+using UnityEditor.TestTools.TestRunner.Api;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+using SessionState = UniMutation.Editor.Session.SessionState;
+
+namespace UniMutation.Editor.Running
+{
+    /// <summary>
+    /// Runs the planned mutants one after another in this Editor: first the tests against the original code, then the
+    /// tests against each mutant. The state is saved after every step so that a relaunched Editor continues where this
+    /// one stopped, and the Editor exits when every mutant has run or the session cannot go on.
+    /// </summary>
+    internal sealed class MutationSession
+    {
+        private const string LogPrefix = "[UniMutation] ";
+        private const int FailedTestsInMessage = 10;
+
+        private readonly SessionState state;
+        private readonly SessionPaths paths;
+        private readonly SwitchAccess switchAccess;
+        private readonly TestJobs testJobs;
+        private readonly LogGuard logGuard;
+        private readonly Heartbeat heartbeat;
+        private readonly TestRunnerApi api;
+        private bool baselineDone;
+        private bool running;
+        private bool exiting;
+        private string runGuid = "";
+        private Stopwatch runClock = new Stopwatch();
+
+        private MutationSession(
+            SessionState state, SessionPaths paths, SwitchAccess switchAccess, TestJobs testJobs, LogGuard logGuard, TestRunnerApi api)
+        {
+            this.state = state;
+            this.paths = paths;
+            this.switchAccess = switchAccess;
+            this.testJobs = testJobs;
+            this.logGuard = logGuard;
+            this.api = api;
+            heartbeat = new Heartbeat(paths.HeartbeatPath);
+        }
+
+        /// <summary>
+        /// Records how the previous Editor left the mutant it was running, then runs the remaining mutants from the
+        /// Editor's update loop. Returns right away; the Editor exits when the session ends.
+        /// </summary>
+        /// <exception cref="FatalSessionException">The previous Editor stopped while the original code was tested.</exception>
+        /// <exception cref="InvalidOperationException">The mutated code or a test framework part is missing.</exception>
+        public static void Start(SessionState state, SessionPaths paths)
+        {
+            state.attempt += 1;
+            RecordPreviousExit(state, paths);
+            DeleteIfExists(paths.LastExitPath);
+            DeleteIfExists(paths.CurrentTestPath);
+            state.phase = SessionState.Running;
+            SessionStore.Save(paths.StatePath, state);
+            Debug.Log(LogPrefix + "attempt " + state.attempt + ": " + state.nextIndex + " of " + state.plan.Count + " mutants done");
+
+            SwitchAccess switchAccess = SwitchAccess.Resolve(state.switchTypeName, state.targetAssembly);
+            TestJobs testJobs = TestJobs.Resolve();
+            LogGuard logGuard = LogGuard.Install(state.logLimit, switchAccess);
+            TestRunnerApi api = ScriptableObject.CreateInstance<TestRunnerApi>();
+            // Nothing else references the object, and Unity unloads unreferenced objects when assets are unloaded.
+            api.hideFlags = HideFlags.HideAndDontSave;
+            MutationSession session = new MutationSession(state, paths, switchAccess, testJobs, logGuard, api);
+            api.RegisterCallbacks(new Callbacks(session));
+            EditorApplication.update += session.Tick;
+        }
+
+        private static void RecordPreviousExit(SessionState state, SessionPaths paths)
+        {
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(state.currentId, state.currentCancelReason, ReadOrEmpty(paths.LastExitPath));
+            if (decision.Kind == PreviousExitKind.Fatal)
+            {
+                throw new FatalSessionException(decision.Detail);
+            }
+
+            if (decision.Kind == PreviousExitKind.None)
+            {
+                return;
+            }
+
+            RequireCurrentIsNext(state);
+            state.results.Add(new MutantResultData
+            {
+                id = state.currentId,
+                outcome = decision.Outcome,
+                lastStartedTest = ReadOrEmpty(paths.CurrentTestPath),
+                detail = decision.Detail,
+            });
+            Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + decision.Outcome + " (" + decision.Detail + ")");
+            state.nextIndex += 1;
+            state.currentId = SessionState.NothingRunning;
+            state.currentCancelReason = "";
+        }
+
+        // The running mutant is always the next one in the plan; anything else means the saved state is broken, and
+        // recording it would put the result on the wrong mutant.
+        private static void RequireCurrentIsNext(SessionState state)
+        {
+            if (state.nextIndex >= state.plan.Count || state.plan[state.nextIndex] != state.currentId)
+            {
+                throw new InvalidDataException(
+                    "The running mutant " + state.currentId + " is not the next one in the plan (position " + state.nextIndex + ").");
+            }
+        }
+
+        private void Tick()
+        {
+            Guarded(TickBody);
+        }
+
+        private void TickBody()
+        {
+            heartbeat.WriteThrottled();
+            if (running)
+            {
+                CheckRunningLimits();
+                return;
+            }
+
+            if (!testJobs.IsIdle())
+            {
+                return;
+            }
+
+            if (!baselineDone)
+            {
+                StartRun(SessionState.Baseline);
+                return;
+            }
+
+            if (state.nextIndex >= state.plan.Count)
+            {
+                Finish();
+                return;
+            }
+
+            StartRun(state.plan[state.nextIndex]);
+        }
+
+        private void CheckRunningLimits()
+        {
+            bool overLog = logGuard.Tripped;
+            bool overTime = runClock.Elapsed.TotalSeconds > state.runSeconds;
+            if ((overLog || overTime) && state.currentId == SessionState.Baseline)
+            {
+                // Every mutant would hit the same limit, so the session has nothing to compare them with.
+                throw new FatalSessionException("baseline exceeded the " + (overLog ? "log limit" : "run deadline"));
+            }
+
+            if (overLog)
+            {
+                Cancel(SessionState.CancelLogFlood);
+                return;
+            }
+
+            if (overTime)
+            {
+                Cancel(SessionState.CancelRunDeadline);
+            }
+        }
+
+        private void StartRun(int id)
+        {
+            switchAccess.SetActiveId(id);
+            switchAccess.SetGuardsEnabled(true);
+            switchAccess.SetDeadline(DeadlineFromNow());
+            switchAccess.ResetGuard();
+            logGuard.ResetForRun();
+            state.currentId = id;
+            state.currentCancelReason = "";
+            // Saved before the tests start, so an Editor that freezes on this mutant leaves its id on disk.
+            SessionStore.Save(paths.StatePath, state);
+            File.WriteAllText(paths.CurrentTestPath, "");
+            running = true;
+            runClock = Stopwatch.StartNew();
+            Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
+            runGuid = api.Execute(new ExecutionSettings(new Filter
+            {
+                testMode = TestMode.EditMode,
+                assemblyNames = state.testAssemblies,
+            }));
+        }
+
+        private void OnTestStarted(ITestAdaptor test)
+        {
+            if (!running || test.IsSuite)
+            {
+                return;
+            }
+
+            // The deadline is per test: a test the guard stopped must not make the following tests trip it too. After a
+            // log flood it stays in the past, so a later test that floods is stopped as well.
+            switchAccess.SetDeadline(logGuard.Tripped ? 0 : DeadlineFromNow());
+            if (state.currentId >= 0)
+            {
+                File.WriteAllText(paths.CurrentTestPath, test.FullName);
+            }
+        }
+
+        private void OnRunFinished(ITestResultAdaptor result)
+        {
+            // A cancelled run may still report; its mutant is already recorded.
+            if (!running)
+            {
+                return;
+            }
+
+            List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
+            CollectTests(result, tests);
+            string[] failed = tests.Where(test => test.TestStatus == TestStatus.Failed).Select(test => test.FullName).ToArray();
+            int passed = tests.Count(test => test.TestStatus == TestStatus.Passed);
+            if (state.currentId == SessionState.Baseline)
+            {
+                FinishBaseline(tests, failed);
+                return;
+            }
+
+            OutcomeClassification classification = OutcomeClassifier.Classify(
+                logGuard.Tripped, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, state.baselineTotal, failed.Length);
+            string detail = classification.Outcome == RunnerOutcome.LogFlood ? LogFloodDetail() : classification.Detail;
+            RecordAndAdvance(classification.Outcome, failed, tests.Count, passed, classification.GuardKind, detail);
+        }
+
+        private void FinishBaseline(List<ITestResultAdaptor> tests, string[] failed)
+        {
+            if (tests.Count == 0)
+            {
+                throw new FatalSessionException("baseline failed: no tests ran in " + string.Join(", ", state.testAssemblies));
+            }
+
+            if (failed.Length > 0)
+            {
+                throw new FatalSessionException("baseline failed: " + string.Join(", ", failed.Take(FailedTestsInMessage)));
+            }
+
+            if (logGuard.Tripped)
+            {
+                throw new FatalSessionException("baseline exceeded the log limit");
+            }
+
+            if (switchAccess.GuardFired)
+            {
+                throw new FatalSessionException("guard fired during baseline");
+            }
+
+            // Every launch runs the baseline again on the freshly compiled code; a different count means the tests
+            // changed under the session, and the outcomes recorded so far no longer compare.
+            if (state.baselineTotal >= 0 && tests.Count != state.baselineTotal)
+            {
+                throw new FatalSessionException("baseline test count changed from " + state.baselineTotal + " to " + tests.Count);
+            }
+
+            if (state.baselineTotal < 0)
+            {
+                state.baselineTotal = tests.Count;
+                state.tests = tests.Select(test => new TestRecordData
+                {
+                    fullName = test.FullName,
+                    fixture = test.Test.TypeInfo?.FullName ?? "(unknown)",
+                }).ToList();
+            }
+
+            Debug.Log(LogPrefix + "baseline passed " + tests.Count + " tests");
+            baselineDone = true;
+            state.currentId = SessionState.NothingRunning;
+            SessionStore.Save(paths.StatePath, state);
+            running = false;
+        }
+
+        private void Cancel(string reason)
+        {
+            if (state.currentCancelReason != reason)
+            {
+                // Saved before cancelling: if the Editor freezes while stopping the run and the watchdog kills it, the
+                // next Editor records this reason instead of the kill.
+                state.currentCancelReason = reason;
+                SessionStore.Save(paths.StatePath, state);
+            }
+
+            if (TestRunnerApi.CancelTestRun(runGuid))
+            {
+                bool flood = reason == SessionState.CancelLogFlood;
+                RecordAndAdvance(
+                    flood ? RunnerOutcome.LogFlood : RunnerOutcome.TimeoutRunDeadline,
+                    Array.Empty<string>(),
+                    -1,
+                    -1,
+                    "",
+                    flood ? LogFloodDetail() : "tests ran longer than " + state.runSeconds + " s");
+                return;
+            }
+
+            // False means the run has not started yet or is already being cancelled; the next update tries again.
+            if (runClock.Elapsed.TotalSeconds > state.runSeconds * 2)
+            {
+                throw new FatalSessionException("CancelTestRun kept returning false for mutant " + state.currentId);
+            }
+        }
+
+        private void RecordAndAdvance(string outcome, string[] failed, int total, int passed, string guardKind, string detail)
+        {
+            RequireCurrentIsNext(state);
+            switchAccess.SetActiveId(SessionState.Baseline);
+            state.results.Add(new MutantResultData
+            {
+                id = state.currentId,
+                outcome = outcome,
+                failedTests = failed,
+                lastStartedTest = ReadOrEmpty(paths.CurrentTestPath),
+                total = total,
+                passed = passed,
+                durationMs = (long)runClock.Elapsed.TotalMilliseconds,
+                guardKind = guardKind,
+                detail = detail,
+            });
+            Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + outcome);
+            state.currentId = SessionState.NothingRunning;
+            state.currentCancelReason = "";
+            state.nextIndex += 1;
+            SessionStore.Save(paths.StatePath, state);
+            // The next mutant starts on a later update, once the test framework has cleaned this run up.
+            running = false;
+        }
+
+        private void Finish()
+        {
+            BeginExit();
+            Debug.Log(LogPrefix + "all " + state.plan.Count + " mutants ran; writing the reports");
+            try
+            {
+                FinishPhase.Run(state, paths, WorkerClient.FromCommandFile(paths.WorkerCommandPath), heartbeat);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                FatalHandler.RestoreAndExit(paths, exception.Message);
+                return;
+            }
+
+            Debug.Log(LogPrefix + "reports written to " + state.outputDirectory);
+            EditorApplication.Exit(RunnerExitCodes.Success);
+        }
+
+        // The test framework catches exceptions from its callbacks and only logs them, so every entry from the Editor
+        // catches its own; otherwise a runner error would surface much later as a mutant that never finished.
+        private void Guarded(Action action)
+        {
+            if (exiting)
+            {
+                return;
+            }
+
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                BeginExit();
+                Debug.LogException(exception);
+                FatalHandler.RestoreAndExit(paths, exception.Message);
+            }
+        }
+
+        // Exiting can return before the process ends, so the flag keeps later updates and callbacks from acting.
+        private void BeginExit()
+        {
+            exiting = true;
+            EditorApplication.update -= Tick;
+            logGuard.Uninstall();
+        }
+
+        private long DeadlineFromNow()
+        {
+            return Stopwatch.GetTimestamp() + state.guardSeconds * Stopwatch.Frequency;
+        }
+
+        private string LogFloodDetail()
+        {
+            return "more than " + state.logLimit + " log messages";
+        }
+
+        private static void CollectTests(ITestResultAdaptor result, List<ITestResultAdaptor> tests)
+        {
+            if (!result.Test.IsSuite)
+            {
+                tests.Add(result);
+                return;
+            }
+
+            foreach (ITestResultAdaptor child in result.Children)
+            {
+                CollectTests(child, tests);
+            }
+        }
+
+        private static string ReadOrEmpty(string path)
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : "";
+        }
+
+        private static void DeleteIfExists(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        private sealed class Callbacks : ICallbacks
+        {
+            private readonly MutationSession session;
+
+            public Callbacks(MutationSession session)
+            {
+                this.session = session;
+            }
+
+            public void RunStarted(ITestAdaptor testsToRun)
+            {
+            }
+
+            public void RunFinished(ITestResultAdaptor result)
+            {
+                session.Guarded(() => session.OnRunFinished(result));
+            }
+
+            public void TestStarted(ITestAdaptor test)
+            {
+                session.Guarded(() => session.OnTestStarted(test));
+            }
+
+            public void TestFinished(ITestResultAdaptor result)
+            {
+            }
+        }
+    }
+}
