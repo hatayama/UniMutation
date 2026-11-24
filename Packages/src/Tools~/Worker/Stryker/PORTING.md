@@ -64,6 +64,14 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
    `global::UniMutation.Generated`; as one identifier token, that name does not bind when the mutated syntax
    trees are compiled in memory (CS0103), which is how the rollback compiles them.
 
+9. `Stryker.Core/Stryker.Core/Mutators/BinaryExpressionMutator.cs`: the replacement operator is built by a new
+   `Binary` method, which puts an operand in parentheses when it binds looser than the new operator (the left
+   one) or not tighter than it (the right one; every mutated operator is left-associative). Upstream compiles the
+   mutated syntax trees directly, so their text never has to read back as the same tree. UniMutation writes
+   the trees out as text for Unity to compile, and without the parentheses a replacement such as `&&` for the
+   last `||` of `a || b || c` reads back as `a || (b && c)`, another expression than the recorded mutant.
+   Replacements whose operands already bind tighter are unchanged.
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.

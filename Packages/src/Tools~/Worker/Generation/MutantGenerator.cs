@@ -93,7 +93,7 @@ namespace UniMutation.Worker.Generation
             {
                 newText[tree.FilePath] = tree.GetRoot().ToFullString();
                 SyntaxTree readBack = CSharpSyntaxTree.ParseText(newText[tree.FilePath], parseOptions, tree.FilePath, Encoding.UTF8);
-                if (!readBack.GetRoot().IsEquivalentTo(tree.GetRoot(), false))
+                if (!ReadBack.ReadsBackAs(tree.GetRoot(), readBack.GetRoot()))
                 {
                     throw new InternalGenerationException("The generated text of '" + tree.FilePath + "' does not read back as the mutated code.");
                 }

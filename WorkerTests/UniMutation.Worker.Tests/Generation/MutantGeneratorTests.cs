@@ -186,6 +186,64 @@ class A
         }
 
         /// <summary>
+        /// A mutated operator that binds differently from the original keeps the operands it had: the operand that
+        /// would otherwise be read with the new operator's precedence is put in parentheses, both in the recorded
+        /// replacement and in the generated source, so the text means the recorded mutant. Operands that bind tighter
+        /// than the new operator get no parentheses.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a || b || c", "a || b || c", "(a || b) && c")]
+        [DataRow("a || b && c", "a || b && c", "a && (b && c)")]
+        [DataRow("a ^ b ^ c", "a ^ b ^ c", "(a ^ b) == c")]
+        [DataRow("a ^ b & c", "a ^ b & c", "a == (b & c)")]
+        [DataRow("a && b || c", "a && b || c", "a && b && c")]
+        [DataRow("a && b && c", "a && b && c", "a && b || c")]
+        [DataRow("a && b && c", "a && b", "a || b")]
+        [DataRow("a || b && c", "b && c", "b || c")]
+        public void Generate_OperandBindingLooserThanNewOperator_IsParenthesized(string source, string original, string replacement)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A { bool M(bool a, bool b, bool c) { return " + source + "; } }"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord mutant = result.Mutants.Single(record => record.OriginalText == original && record.Replacement == replacement);
+            string text = result.ModifiedFiles.Single().NewText;
+            ConditionalExpressionSyntax placed = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes()
+                .OfType<ConditionalExpressionSyntax>()
+                .Single(conditional => conditional.Condition.ToString().EndsWith("Is(" + mutant.Id + ")"));
+            SyntaxFactory.AreEquivalent(placed.WhenTrue, SyntaxFactory.ParseExpression(replacement), false)
+                .ShouldBeTrue(placed.WhenTrue.ToString());
+            TestCompilation.Errors(text, result.SwitchText).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// The parser keeps the statements of a method body made of one long statement as a list, while a rewritten
+        /// body keeps the statement itself. Both are the same code, so the generated text still counts as reading back
+        /// as the mutated code.
+        /// </summary>
+        [TestMethod]
+        public void Generate_MethodBodyOfOneLongStatement_ReadsBack()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a) { return a + 1; }
+
+    void N(bool given, string name)
+    {
+        if (given)
+        {
+            throw new System.ArgumentException(name + "" is given more than once."");
+        }
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.Replacement == "a - 1");
+        }
+
+        /// <summary>
         /// The parts of an interpolated string inside a mutation touch by design; separating tokens must not put a space
         /// into the string.
         /// </summary>
