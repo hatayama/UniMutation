@@ -1,0 +1,32 @@
+namespace UniMutation.Editor.Running
+{
+    /// <summary>
+    /// The outcomes the runner records for a mutant, by the names the worker's report reads.
+    /// </summary>
+    internal static class RunnerOutcome
+    {
+        public const string Killed = "Killed";
+        public const string Survived = "Survived";
+
+        /// <summary>A guard in the mutated code stopped a loop, recursion or call past its deadline.</summary>
+        public const string TimeoutGuard = "TimeoutGuard";
+
+        /// <summary>The runner cancelled the tests because they ran past the run deadline.</summary>
+        public const string TimeoutRunDeadline = "TimeoutRunDeadline";
+
+        /// <summary>The watchdog killed an Editor that stopped writing its heartbeat.</summary>
+        public const string TimeoutWatchdog = "TimeoutWatchdog";
+
+        /// <summary>The tests wrote more log messages than the limit.</summary>
+        public const string LogFlood = "LogFlood";
+
+        /// <summary>The watchdog killed an Editor that used more memory than the limit.</summary>
+        public const string MemoryLimit = "MemoryLimit";
+
+        /// <summary>The Editor ended without finishing the tests, for example with a segmentation fault.</summary>
+        public const string Crash = "Crash";
+
+        /// <summary>The tests finished but cannot be compared with the baseline, for example because fewer ran.</summary>
+        public const string RuntimeError = "RuntimeError";
+    }
+}
