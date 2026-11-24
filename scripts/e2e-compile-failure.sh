@@ -52,6 +52,16 @@ if [ "$code" -ne 0 ]; then
     fail "the preparing run exited $code"
 fi
 
+# Without mutated sources and a manifest, the restore checks below would pass with nothing to restore.
+checksums > "$work/prepared"
+if diff -q "$work/before" "$work/prepared" > /dev/null; then
+    fail "the sample was not mutated after the preparing run"
+fi
+
+if [ ! -f "$session/manifest.json" ]; then
+    fail "the preparing run left no manifest in $session"
+fi
+
 echo "#error unimutation e2e compile failure" > "$breaker"
 sh "$entry" resume --unity "$unity" --project "$project" --stale-seconds 20
 code=$?
