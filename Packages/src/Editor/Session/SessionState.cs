@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using UniMutation.Editor.Protocol;
+
+namespace UniMutation.Editor.Session
+{
+    /// <summary>
+    /// Everything a mutation run keeps on disk so that a relaunched Editor continues where the previous one stopped.
+    /// Saved as JSON, so every field is public and none is null.
+    /// </summary>
+    [Serializable]
+    internal sealed class SessionState
+    {
+        public const int CurrentSchemaVersion = 1;
+
+        public const string Prepared = "Prepared";
+        public const string Running = "Running";
+        public const string Finished = "Finished";
+        public const string Failed = "Failed";
+
+        /// <summary><see cref="currentId"/> when nothing is running.</summary>
+        public const int NothingRunning = -2;
+
+        /// <summary><see cref="currentId"/> while the baseline, the tests against the original code, runs.</summary>
+        public const int Baseline = -1;
+
+        public const string CancelRunDeadline = "RunDeadline";
+        public const string CancelLogFlood = "LogFlood";
+
+        public int schemaVersion = CurrentSchemaVersion;
+
+        /// <summary><see cref="Prepared"/>, <see cref="Running"/>, <see cref="Finished"/> or <see cref="Failed"/>.</summary>
+        public string phase = "";
+
+        public string targetAssembly = "";
+
+        public string[] testAssemblies = Array.Empty<string>();
+
+        /// <summary>Absolute path of the folder the reports go to.</summary>
+        public string outputDirectory = "";
+
+        public int guardSeconds;
+
+        public int runSeconds;
+
+        public int logLimit;
+
+        /// <summary>Full name of the generated switch type in the target assembly.</summary>
+        public string switchTypeName = "";
+
+        /// <summary>Ids of the mutants to run, in ascending order.</summary>
+        public List<int> plan = new List<int>();
+
+        /// <summary>Position in <see cref="plan"/> of the next mutant to run.</summary>
+        public int nextIndex;
+
+        /// <summary>The mutant running now, <see cref="Baseline"/>, or <see cref="NothingRunning"/>.</summary>
+        public int currentId = NothingRunning;
+
+        /// <summary>Why the running tests are being cancelled: "", <see cref="CancelRunDeadline"/> or <see cref="CancelLogFlood"/>.</summary>
+        public string currentCancelReason = "";
+
+        /// <summary>How many times an Editor has started on this session.</summary>
+        public int attempt;
+
+        /// <summary>Number of tests in the baseline, or -1 before the baseline has run.</summary>
+        public int baselineTotal = -1;
+
+        /// <summary>The tests that ran in the baseline.</summary>
+        public List<TestRecordData> tests = new List<TestRecordData>();
+
+        /// <summary>Every mutant the worker generated, including those that do not run.</summary>
+        public List<MutantRecordData> catalog = new List<MutantRecordData>();
+
+        public List<MutantResultData> results = new List<MutantResultData>();
+
+        /// <summary>Why the session failed, when <see cref="phase"/> is <see cref="Failed"/>.</summary>
+        public string failureReason = "";
+    }
+}
