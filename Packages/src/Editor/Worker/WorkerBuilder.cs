@@ -17,7 +17,11 @@ namespace UniMutation.Editor.Worker
         /// <summary>The report viewer, relative to the worker's source folder; it is embedded in the worker.</summary>
         public const string ViewerFileName = "mutation-test-elements.js";
 
+        /// <summary>The viewer's third-party notices, next to the viewer; they are embedded in the worker as well.</summary>
+        public const string NoticesFileName = "THIRD-PARTY-NOTICES.txt";
+
         private const string ViewerResourceName = "UniMutation.Worker.Viewer.js";
+        private const string NoticesResourceName = "UniMutation.Worker.ThirdPartyNotices.txt";
         private const string DllName = "UniMutation.Worker.dll";
         private const int CompileTimeoutSeconds = 300;
 
@@ -25,7 +29,7 @@ namespace UniMutation.Editor.Worker
         /// Returns the absolute path of the worker built from <paramref name="sourceDirectory"/>, building it into
         /// <paramref name="cacheRoot"/> first unless that build is already there.
         /// </summary>
-        /// <exception cref="WorkerBuildException">The viewer is missing or csc failed; csc's output is in the message.</exception>
+        /// <exception cref="WorkerBuildException">The viewer or its notices are missing, or csc failed; csc's output is in the message.</exception>
         /// <exception cref="WorkerTimeoutException">csc did not finish in time.</exception>
         public static string EnsureBuilt(WorkerLayout layout, string sourceDirectory, string cacheRoot, string unityVersion)
         {
@@ -73,12 +77,13 @@ namespace UniMutation.Editor.Worker
 
         /// <summary>
         /// The cache folder name for a build: the first 16 hex digits of a SHA-256 over the Unity version, the
-        /// compiler folder and every source file and the viewer, each with its relative path.
+        /// compiler folder and every source file, the viewer and its notices, each with its relative path.
         /// </summary>
-        /// <exception cref="WorkerBuildException">The source folder has no report viewer.</exception>
+        /// <exception cref="WorkerBuildException">The source folder has no report viewer or no notices for it.</exception>
         public static string CacheKey(string sourceDirectory, string unityVersion, string compilerDirectory)
         {
-            ViewerPath(sourceDirectory);
+            RequiredFile(sourceDirectory, ViewerFileName);
+            RequiredFile(sourceDirectory, NoticesFileName);
             using SHA256 sha = SHA256.Create();
             using MemoryStream input = new MemoryStream();
             Append(input, Encoding.UTF8.GetBytes(unityVersion + "\n" + compilerDirectory + "\n"));
@@ -104,7 +109,8 @@ namespace UniMutation.Editor.Worker
                 .Select(path => "-r:\"" + path + "\""));
             lines.Add("-r:\"" + Path.Combine(layout.CompilerDirectory, "Microsoft.CodeAnalysis.dll") + "\"");
             lines.Add("-r:\"" + Path.Combine(layout.CompilerDirectory, "Microsoft.CodeAnalysis.CSharp.dll") + "\"");
-            lines.Add("-resource:\"" + ViewerPath(sourceDirectory) + "\"," + ViewerResourceName);
+            lines.Add("-resource:\"" + RequiredFile(sourceDirectory, ViewerFileName) + "\"," + ViewerResourceName);
+            lines.Add("-resource:\"" + RequiredFile(sourceDirectory, NoticesFileName) + "\"," + NoticesResourceName);
             lines.AddRange(SourceFiles(sourceDirectory).Select(path => "\"" + Path.Combine(sourceDirectory, path) + "\""));
             string responseFile = Path.Combine(buildDirectory, "build.rsp");
             File.WriteAllLines(responseFile, lines);
@@ -123,7 +129,8 @@ namespace UniMutation.Editor.Worker
         private static IEnumerable<string> KeyFiles(string sourceDirectory)
         {
             return SourceFiles(sourceDirectory)
-                .Append(Relative(sourceDirectory, ViewerPath(sourceDirectory)))
+                .Append(Relative(sourceDirectory, RequiredFile(sourceDirectory, ViewerFileName)))
+                .Append(Relative(sourceDirectory, RequiredFile(sourceDirectory, NoticesFileName)))
                 .OrderBy(path => path, StringComparer.Ordinal);
         }
 
@@ -135,12 +142,13 @@ namespace UniMutation.Editor.Worker
                 .OrderBy(path => path, StringComparer.Ordinal);
         }
 
-        private static string ViewerPath(string sourceDirectory)
+        // The viewer and its notices live in Reporting/Viewer/ and go into the worker as resources.
+        private static string RequiredFile(string sourceDirectory, string fileName)
         {
-            string path = Path.Combine(sourceDirectory, "Reporting", "Viewer", ViewerFileName);
+            string path = Path.Combine(sourceDirectory, "Reporting", "Viewer", fileName);
             if (!File.Exists(path))
             {
-                throw new WorkerBuildException("The worker sources have no report viewer at " + path);
+                throw new WorkerBuildException("The worker sources have no " + fileName + " at " + path);
             }
 
             return path;
