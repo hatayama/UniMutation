@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using UniMutation.Editor.Cli;
+using UniMutation.Editor.Protocol;
 using UniMutation.Editor.Session;
 using UniMutation.Editor.Worker;
 using UnityEditor;

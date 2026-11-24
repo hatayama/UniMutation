@@ -1,6 +1,6 @@
 using System;
 
-namespace UniMutation.Editor.Preparation
+namespace UniMutation.Editor.Protocol
 {
     /// <summary>
     /// The worker's prepare request as JSON: one assembly's sources with the settings Unity compiles them with. The
