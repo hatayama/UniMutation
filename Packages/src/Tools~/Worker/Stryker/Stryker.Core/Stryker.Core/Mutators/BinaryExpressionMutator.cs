@@ -59,7 +59,7 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
         {
             foreach (var mutationKind in mutationData.KindsToMutate)
             {
-                var replacementNode = SyntaxFactory.BinaryExpression(mutationKind, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
+                var replacementNode = Binary(mutationKind, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
                 // make sure the trivia stays in place for displaying
                 replacementNode = replacementNode.WithOperatorToken(replacementNode.OperatorToken.WithCleanTriviaFrom(node.OperatorToken));
                 yield return new Mutation()
@@ -81,7 +81,7 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
 
     private static Mutation GetLogicalMutation(BinaryExpressionSyntax node)
     {
-        var replacementNode = SyntaxFactory.BinaryExpression(SyntaxKind.EqualsExpression, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
+        var replacementNode = Binary(SyntaxKind.EqualsExpression, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
         replacementNode = replacementNode.WithOperatorToken(replacementNode.OperatorToken.WithCleanTriviaFrom(node.OperatorToken));
 
         return new Mutation
@@ -104,5 +104,89 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
             DisplayName = "Bitwise mutation",
             Type = Mutator.Bitwise
         };
+    }
+
+    // UniMutation writes the mutated tree out as text, and the text is what Unity compiles. A new operator that
+    // binds differently from the original would make the parser regroup the original operands ("a || b || c" with
+    // its last "||" turned into "&&" reads back as "a || (b && c)"), so the operand that binds looser than the new
+    // operator is put in parentheses. Every mutated operator is left-associative, so the right operand also needs
+    // them at the same precedence.
+    private static BinaryExpressionSyntax Binary(SyntaxKind kind, ExpressionSyntax left, ExpressionSyntax right)
+    {
+        var precedence = Precedence(kind);
+        var groupedLeft = Precedence(left.Kind()) < precedence ? Parenthesize(left) : left;
+        var groupedRight = Precedence(right.Kind()) <= precedence ? Parenthesize(right) : right;
+        return SyntaxFactory.BinaryExpression(kind, groupedLeft, groupedRight);
+    }
+
+    // The operand's surrounding whitespace goes outside the parentheses, so "a || b " becomes "(a || b) ".
+    private static ExpressionSyntax Parenthesize(ExpressionSyntax operand)
+        => SyntaxFactory.ParenthesizedExpression(operand.WithoutTrivia()).WithTriviaFrom(operand);
+
+    // Operator precedence of C#, higher binds tighter. Expressions that are not operators listed here (names,
+    // literals, calls, unary, range and switch expressions, parenthesized expressions) bind tighter than any binary
+    // operator; those that bind looser than all of them (conditional, assignment, lambda, throw, query) get the lowest.
+    private static int Precedence(SyntaxKind kind)
+    {
+        switch (kind)
+        {
+            case SyntaxKind.MultiplyExpression:
+            case SyntaxKind.DivideExpression:
+            case SyntaxKind.ModuloExpression:
+                return 13;
+            case SyntaxKind.AddExpression:
+            case SyntaxKind.SubtractExpression:
+                return 12;
+            case SyntaxKind.LeftShiftExpression:
+            case SyntaxKind.RightShiftExpression:
+            case SyntaxKind.UnsignedRightShiftExpression:
+                return 11;
+            case SyntaxKind.LessThanExpression:
+            case SyntaxKind.LessThanOrEqualExpression:
+            case SyntaxKind.GreaterThanExpression:
+            case SyntaxKind.GreaterThanOrEqualExpression:
+            case SyntaxKind.IsExpression:
+            case SyntaxKind.AsExpression:
+            case SyntaxKind.IsPatternExpression:
+                return 10;
+            case SyntaxKind.EqualsExpression:
+            case SyntaxKind.NotEqualsExpression:
+                return 9;
+            case SyntaxKind.BitwiseAndExpression:
+                return 8;
+            case SyntaxKind.ExclusiveOrExpression:
+                return 7;
+            case SyntaxKind.BitwiseOrExpression:
+                return 6;
+            case SyntaxKind.LogicalAndExpression:
+                return 5;
+            case SyntaxKind.LogicalOrExpression:
+                return 4;
+            case SyntaxKind.CoalesceExpression:
+                return 3;
+            case SyntaxKind.ConditionalExpression:
+                return 2;
+            case SyntaxKind.SimpleAssignmentExpression:
+            case SyntaxKind.AddAssignmentExpression:
+            case SyntaxKind.SubtractAssignmentExpression:
+            case SyntaxKind.MultiplyAssignmentExpression:
+            case SyntaxKind.DivideAssignmentExpression:
+            case SyntaxKind.ModuloAssignmentExpression:
+            case SyntaxKind.AndAssignmentExpression:
+            case SyntaxKind.ExclusiveOrAssignmentExpression:
+            case SyntaxKind.OrAssignmentExpression:
+            case SyntaxKind.LeftShiftAssignmentExpression:
+            case SyntaxKind.RightShiftAssignmentExpression:
+            case SyntaxKind.UnsignedRightShiftAssignmentExpression:
+            case SyntaxKind.CoalesceAssignmentExpression:
+            case SyntaxKind.SimpleLambdaExpression:
+            case SyntaxKind.ParenthesizedLambdaExpression:
+            case SyntaxKind.AnonymousMethodExpression:
+            case SyntaxKind.ThrowExpression:
+            case SyntaxKind.QueryExpression:
+                return 1;
+            default:
+                return int.MaxValue;
+        }
     }
 }
