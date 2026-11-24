@@ -22,11 +22,18 @@ out="$project/Library/UniMutation/dev/e2e-compile-failure-$version"
 work=$(mktemp -d)
 failures=0
 
-# A failed check must not leave the sample mutated or broken for whatever runs next.
+# A failed check must not leave the sample mutated or broken for whatever runs next. By the time a check fails, the
+# session has usually moved into the output folder, so the copy taken at the start is what puts the sample back.
 cleanup() {
     rm -f "$breaker" "$breaker.meta"
     if [ -f "$session/manifest.json" ]; then
         sh "$entry" restore --project "$project" > /dev/null 2>&1
+    fi
+
+    if [ -d "$work/sample" ] && ! checksums | diff -q "$work/before" - > /dev/null; then
+        rsync -a --delete "$work/sample/" "$sample/"
+        rm -rf "$session"
+        echo "cleanup: put the sample back from the copy taken at the start"
     fi
 
     rm -rf "$work"
@@ -44,6 +51,7 @@ checksums() {
 
 rm -rf "$out"
 checksums > "$work/before"
+cp -R "$sample" "$work/sample"
 sh "$entry" run --unity "$unity" --project "$project" \
     --target UniMutation.Sample.Target --tests UniMutation.Sample.Tests --output "$out" \
     --guard-seconds 1 --run-seconds 10 --log-limit 1000 --stale-seconds 20 --prepare-only
