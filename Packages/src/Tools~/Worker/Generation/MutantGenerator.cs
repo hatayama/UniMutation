@@ -93,7 +93,7 @@ namespace UniMutation.Worker.Generation
             {
                 newText[tree.FilePath] = tree.GetRoot().ToFullString();
                 SyntaxTree readBack = CSharpSyntaxTree.ParseText(newText[tree.FilePath], parseOptions, tree.FilePath, Encoding.UTF8);
-                if (!readBack.GetRoot().IsEquivalentTo(tree.GetRoot(), false))
+                if (!ReadsBackAs(tree.GetRoot(), readBack.GetRoot()))
                 {
                     throw new InternalGenerationException("The generated text of '" + tree.FilePath + "' does not read back as the mutated code.");
                 }
@@ -113,6 +113,56 @@ namespace UniMutation.Worker.Generation
                 .Select(path => new ModifiedFile(path, originalSha256[path], newText[path]))
                 .ToList();
             return new GenerationResult(records, modifiedFiles, switchPath, SwitchSource.Text);
+        }
+
+        // The same nodes and tokens in document order: each of the same kind, under the parent at the same position,
+        // with the same text and the same missing tokens. IsEquivalentTo is not used, because it also compares how
+        // lists are stored: the parser keeps the body of a method made of one long statement as a list, while a body
+        // rewritten during generation keeps the statement itself, which is the same code.
+        private static bool ReadsBackAs(SyntaxNode written, SyntaxNode readBack)
+        {
+            List<SyntaxNodeOrToken> expected = written.DescendantNodesAndTokensAndSelf().ToList();
+            List<SyntaxNodeOrToken> actual = readBack.DescendantNodesAndTokensAndSelf().ToList();
+            if (expected.Count != actual.Count)
+            {
+                return false;
+            }
+
+            Dictionary<SyntaxNode, int> expectedPositions = new Dictionary<SyntaxNode, int>();
+            Dictionary<SyntaxNode, int> actualPositions = new Dictionary<SyntaxNode, int>();
+            for (int index = 0; index < expected.Count; index++)
+            {
+                SyntaxNodeOrToken left = expected[index];
+                SyntaxNodeOrToken right = actual[index];
+                if (left.Kind() != right.Kind() || left.IsMissing != right.IsMissing)
+                {
+                    return false;
+                }
+
+                if (left.IsToken && left.AsToken().Text != right.AsToken().Text)
+                {
+                    return false;
+                }
+
+                if (ParentPosition(left, expectedPositions) != ParentPosition(right, actualPositions))
+                {
+                    return false;
+                }
+
+                if (left.IsNode)
+                {
+                    expectedPositions[left.AsNode()!] = index;
+                    actualPositions[right.AsNode()!] = index;
+                }
+            }
+
+            return true;
+        }
+
+        // A parent comes before its children in document order, so its position is already known.
+        private static int ParentPosition(SyntaxNodeOrToken item, Dictionary<SyntaxNode, int> positions)
+        {
+            return item.Parent == null ? -1 : positions[item.Parent];
         }
 
         private static LanguageVersion Validate(PrepareRequest request)

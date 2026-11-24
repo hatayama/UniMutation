@@ -217,6 +217,33 @@ class A
         }
 
         /// <summary>
+        /// The parser keeps the statements of a method body made of one long statement as a list, while a rewritten
+        /// body keeps the statement itself. Both are the same code, so the generated text still counts as reading back
+        /// as the mutated code.
+        /// </summary>
+        [TestMethod]
+        public void Generate_MethodBodyOfOneLongStatement_ReadsBack()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a) { return a + 1; }
+
+    void N(bool given, string name)
+    {
+        if (given)
+        {
+            throw new System.ArgumentException(name + "" is given more than once."");
+        }
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.Replacement == "a - 1");
+        }
+
+        /// <summary>
         /// The parts of an interpolated string inside a mutation touch by design; separating tokens must not put a space
         /// into the string.
         /// </summary>
