@@ -8,11 +8,174 @@ missing assertion or a test gap; a test that kills no mutant is a candidate for 
 
 ## Status
 
-Early development. Not ready for use.
+Early development (MVP). macOS only, EditMode tests only.
 
-## Requirements
+## Usage (macOS)
 
-- Unity 6000.0 or later
+### Requirements
+
+- Unity 6000.0 or later, with the Test Framework package (`com.unity.test-framework`).
+- The code to mutate is an assembly with its own assembly definition (`.asmdef`). The assembly is
+  under `Assets/`, or in an embedded or local package.
+- Its tests are EditMode tests in one or more test assemblies.
+- The Unity Editor is closed while a run goes on. The run opens the project in batchmode, and Unity
+  does not open a project twice.
+
+### Install
+
+In the Package Manager, choose **Add package from git URL** and enter:
+
+```
+https://github.com/hatayama/UniMutation.git?path=Packages/src
+```
+
+Or add it to `Packages/manifest.json`:
+
+```json
+"io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src"
+```
+
+Everything runs from the shell script that comes with the package. After Unity has resolved the
+package, the script is in the package cache:
+
+```sh
+UNITY=/Applications/Unity/Hub/Editor/<UNITY_VERSION>/Unity.app/Contents/MacOS/Unity
+UNIMUTATION="$(ls -d <PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh"
+```
+
+### Run
+
+```sh
+# List the mutants without changing the project.
+sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>[,<TEST_ASSEMBLY>...]
+
+# Mutate the target, run the tests against every mutant, write the reports, and put the files back.
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+
+# Only mutate the target and stop; run the mutants later with resume.
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
+sh "$UNIMUTATION" resume --unity "$UNITY" --project <PROJECT_ROOT>
+
+# Put back the files of a run that could not restore them, for example after a crash or kill -9.
+sh "$UNIMUTATION" restore --project <PROJECT_ROOT>
+```
+
+The reports go to `<PROJECT_ROOT>/Library/UniMutation/reports/<YYYYMMDD-HHMMSS>/` unless you pass
+`--output <DIR>`. The output folder has to be empty or missing. `dry-run` writes `dry-run.tsv` there,
+with the same columns as `outcomes.tsv` and the columns of the run left empty.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--output <DIR>` | see above | Where the reports go. |
+| `--guard-seconds N` | 2 | Each test of a mutant may run this long before the guards in the mutated code stop it. |
+| `--run-seconds N` | 20 | The tests of a mutant may run this long before the run is cancelled. |
+| `--log-limit N` | 10000 | A mutant's tests may write this many log messages before the run is stopped. |
+| `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. |
+| `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this. |
+| `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
+| `--prepare-only` | off | Stop after mutating the target. |
+
+A watchdog launches the Editor and relaunches it when a mutant freezes it, crashes it or uses too
+much memory. The run continues where it stopped, and the mutant that brought the Editor down is
+recorded with the reason. If a run was cut off without restoring the files, the Editor logs an
+error with the restore command the next time you open the project.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Finished. Also after `--prepare-only`, or when `restore` had nothing to do. |
+| 2 | Three Editor launches in a row made no progress. The files were restored. |
+| 4 | A fatal error stopped the run, for example a failing test before any mutant ran, or a failed dry run. The files were restored. |
+| 6 | The Editor did not start the run, for example because the project does not compile. The files were restored. |
+| 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. |
+| 8 | `run` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
+| 64 | Wrong arguments, or the output folder is not empty. |
+
+### Output
+
+| File | Contents |
+|---|---|
+| `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
+| `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
+| `summary.md` | The counts and the score, the tests that detected no mutant, the tests that are the only detector of a mutant, the survived mutants, and the timeouts and errors. |
+| `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
+| `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
+| `session/` | The run's state and files, kept for reference. |
+
+### Mutations
+
+| Kind | Changes |
+|---|---|
+| Arithmetic | `+` ↔ `-`, `*` ↔ `/`, `%` → `*` (string `+` is left alone) |
+| Equality | `<` → `>` or `<=`, `>` → `<` or `>=`, `<=` → `>` or `<`, `>=` → `<` or `>`, `==` ↔ `!=` |
+| Logical | `&&` ↔ `\|\|`, `^` → `==` |
+| Boolean | `true` ↔ `false`, `!x` → `x` |
+
+### Results
+
+Each mutant ends with one of these statuses. The score is
+(Killed + Timeout) / (Killed + Timeout + Survived) × 100.
+
+| Status | Meaning |
+|---|---|
+| Killed | At least one test failed. |
+| Survived | Every test passed. A test is missing, or an assertion is too weak. |
+| Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |
+| RuntimeError | The run could not be judged: too many log messages, the memory limit, the Editor exited, or a different number of tests ran than without mutants. |
+| CompileError | The mutant does not compile, so it never runs. |
+| Ignored | The mutant is not run on purpose. Most often it is in a static context, such as a static field initializer or a static constructor: that code runs only once, so switching the mutant on later would change nothing. |
+| Pending | The mutant did not run. |
+
+`statusReason` in the reports says which of the cases applied:
+
+| Runner outcome | Status | statusReason |
+|---|---|---|
+| Killed | Killed | `<N> test(s) failed` |
+| Survived | Survived | |
+| TimeoutGuard | Timeout | `guard: <Loop, Entry or Stack>` |
+| TimeoutRunDeadline | Timeout | `run deadline` |
+| TimeoutWatchdog | Timeout | `watchdog: <how the Editor ended>` |
+| LogFlood | RuntimeError | `log flood: <detail>` |
+| MemoryLimit | RuntimeError | `memory limit: <detail>` |
+| Crash | RuntimeError | `editor exited: <detail>` |
+| RuntimeError | RuntimeError | the reason |
+| (not run, does not compile) | CompileError | the compiler's message |
+| (not run, static context) | Ignored | `static context: evaluated once` |
+| (not run) | Pending | `not run` |
+
+### Limitations
+
+- EditMode tests only, and macOS only.
+- Members with an expression body (`=>`) get no entry guard. A mutant that makes such a member
+  recurse forever is stopped by the run deadline or the watchdog instead.
+- Mutants in a static context are Ignored (see above).
+- Code that depends on source generators cannot be mutated. The mutants are compiled outside Unity,
+  without its source generators and analyzers, and a target that does not compile there stops the
+  run.
+- Static state in the code under test or in the tests carries over from one mutant to the next
+  within one Editor launch.
+
+## Development
+
+The worker, which generates the mutants, rewrites and restores the files and writes the reports,
+is developed with the .NET SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
+when a run starts. The scripts that take a `<UNITY_VERSION>` use the Editor that Unity Hub installed
+in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
+
+| Script | What it checks |
+|---|---|
+| `sh scripts/test-worker.sh` | The worker's tests (`dotnet test`). |
+| `sh scripts/build-worker-unity.sh <UNITY_VERSION> <OUT_DIR>` | The worker builds with the C# compiler bundled in that Unity, as a run builds it. |
+| `sh scripts/compile-check.sh <UNITY_VERSION> <PROJECT_ROOT>` | The project opens in batchmode without a script compile error. |
+| `sh scripts/run-editmode-tests.sh <UNITY_VERSION> <PROJECT_ROOT> "<ASSEMBLY>;<ASSEMBLY>" <RESULT_XML>` | EditMode tests in batchmode, such as `UniMutation.Editor.Tests;UniMutation.Sample.Tests`. |
+| `sh scripts/test-watchdog.sh` | Every way the watchdog handles an Editor, against a fake Editor and a fake worker. |
+| `sh scripts/e2e.sh <UNITY_VERSION> <PROJECT_ROOT>` | A whole run on `Assets/UniMutationSample`, compared with its `expected-outcomes.tsv`. |
+| `sh scripts/e2e-kill.sh <UNITY_VERSION> <PROJECT_ROOT>` | `restore` after a run is killed with SIGKILL. |
+| `sh scripts/e2e-compile-failure.sh <UNITY_VERSION> <PROJECT_ROOT>` | The watchdog's restore when the project does not compile. |
+
+The E2E scripts open the project in batchmode, so close the Editor first.
 
 ## License
 
