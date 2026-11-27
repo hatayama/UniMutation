@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -137,17 +136,52 @@ namespace UniMutation.Editor.Worker
                 .ToList();
         }
 
+        // A managed assembly is a PE image with a CLI header. The header is read here instead of loading the file with
+        // AssemblyName.GetAssemblyName: the Editor's Mono rejects some valid assemblies, such as the ReadyToRun images of
+        // the .NET 6 shared framework in Unity 6000.3, and logs an error for every file it rejects.
         private static bool IsManagedAssembly(string path)
         {
-            try
-            {
-                AssemblyName.GetAssemblyName(path);
-                return true;
-            }
-            catch (BadImageFormatException)
+            const int CliHeaderDirectory = 14;
+            using FileStream stream = File.OpenRead(path);
+            using BinaryReader reader = new BinaryReader(stream);
+            if (stream.Length < 0x40 || reader.ReadUInt16() != 0x5A4D)
             {
                 return false;
             }
+
+            stream.Position = 0x3C;
+            long peHeader = reader.ReadUInt32();
+            long optionalHeader = peHeader + 24;
+            if (optionalHeader + 2 > stream.Length)
+            {
+                return false;
+            }
+
+            stream.Position = peHeader;
+            if (reader.ReadUInt32() != 0x00004550)
+            {
+                return false;
+            }
+
+            stream.Position = optionalHeader;
+            ushort magic = reader.ReadUInt16();
+            // PE32 and PE32+ differ in where the data directories start.
+            int directoryCountOffset = magic == 0x10B ? 92 : magic == 0x20B ? 108 : -1;
+            if (directoryCountOffset < 0 || optionalHeader + directoryCountOffset + 4 + (CliHeaderDirectory + 1) * 8 > stream.Length)
+            {
+                return false;
+            }
+
+            stream.Position = optionalHeader + directoryCountOffset;
+            if (reader.ReadUInt32() <= CliHeaderDirectory)
+            {
+                return false;
+            }
+
+            stream.Position = optionalHeader + directoryCountOffset + 4 + CliHeaderDirectory * 8;
+            uint address = reader.ReadUInt32();
+            uint size = reader.ReadUInt32();
+            return address != 0 && size != 0;
         }
 
         private static IEnumerable<string> KeyFiles(string sourceDirectory)
