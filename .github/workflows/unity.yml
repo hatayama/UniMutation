@@ -1,0 +1,64 @@
+name: unity
+# Runs the EditMode tests in a licensed Unity Editor. The jobs are skipped when the license secrets are not set.
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: unity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    outputs:
+      unity: ${{ steps.check.outputs.unity }}
+    steps:
+      # A job's if: cannot read secrets, so this job turns their presence into an output the Unity jobs can test.
+      - id: check
+        env:
+          UNITY_USERNAME: ${{ secrets.UNITY_USERNAME }}
+        run: |
+          if [ -n "$UNITY_USERNAME" ]; then
+            echo "unity=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "unity=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::UNITY_USERNAME and UNITY_PASSWORD are not set; the Unity jobs are skipped."
+          fi
+  editmode:
+    needs: secrets
+    if: needs.secrets.outputs.unity == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            Library
+            !Library/UniMutation
+          key: Library-${{ runner.os }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/packages-lock.json') }}
+      - uses: RageAgainstThePixel/unity-setup@v3
+        with:
+          version-file: ProjectSettings/ProjectVersion.txt
+          modules: None
+          cache-installation: true
+      - uses: RageAgainstThePixel/activate-unity-license@v3
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - name: EditMode tests
+        shell: bash
+        env:
+          UNITY_EXTRA_ARGS: ${{ runner.os == 'Linux' && '-nographics' || '' }}
+        run: |
+          unity="$UNITY_EDITOR_PATH"
+          if command -v cygpath > /dev/null; then unity=$(cygpath -u "$unity"); fi
+          sh scripts/run-editmode-tests.sh "$unity" "$PWD" "UniMutation.Editor.Tests;UniMutation.Sample.Tests" "$PWD/Library/UniMutation/dev/ci-editmode.xml"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: editmode-${{ matrix.os }}
+          path: Library/UniMutation/dev/
