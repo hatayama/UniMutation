@@ -29,16 +29,24 @@ public class BinaryPatternMutator : MutatorBase<BinaryPatternSyntax>
         foreach (var mutation in mutations)
         {
             // can't use the update method here, because roslyn implementation is broken
-            var replacementNode = SyntaxFactory.BinaryPattern(mutation, node.Left.WithCleanTrivia(), node.Right.WithCleanTrivia());
+            var replacementNode = SyntaxFactory.BinaryPattern(mutation, GroupedOperand(node.Left.WithCleanTrivia()), GroupedOperand(node.Right.WithCleanTrivia()));
             replacementNode = replacementNode.WithOperatorToken(replacementNode.OperatorToken.WithCleanTriviaFrom(node.OperatorToken));
             yield return new()
             {
                 OriginalNode = node,
-                ReplacementNode = replacementNode,
+                ReplacementNode = InParenthesesWhen(replacementNode, node.Parent is BinaryPatternSyntax),
                 DisplayName = "Logical mutation",
                 Type = Mutator.Logical
             };
         }
 
     }
+
+    // UniMutation: the replacement is written as text and must read back as the same tree. "and" binds tighter than
+    // "or", so with the operator changed, an operand or a parent that is itself an "and"/"or" pattern could group
+    // with its neighbour instead; parentheses keep each one together.
+    private static PatternSyntax GroupedOperand(PatternSyntax operand) => InParenthesesWhen(operand, operand is BinaryPatternSyntax);
+
+    private static PatternSyntax InParenthesesWhen(PatternSyntax pattern, bool needed) =>
+        needed ? SyntaxFactory.ParenthesizedPattern(pattern.WithoutTrivia()).WithTriviaFrom(pattern) : pattern;
 }

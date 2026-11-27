@@ -189,7 +189,8 @@ class A
         /// A mutated operator that binds differently from the original keeps the operands it had: the operand that
         /// would otherwise be read with the new operator's precedence is put in parentheses, both in the recorded
         /// replacement and in the generated source, so the text means the recorded mutant. Operands that bind tighter
-        /// than the new operator get no parentheses.
+        /// than the new operator get no parentheses. A new operator that binds looser than the one around it is put in
+        /// parentheses itself.
         /// </summary>
         [TestMethod]
         [DataRow("a || b || c", "a || b || c", "(a || b) && c")]
@@ -198,8 +199,8 @@ class A
         [DataRow("a ^ b & c", "a ^ b & c", "a == (b & c)")]
         [DataRow("a && b || c", "a && b || c", "a && b && c")]
         [DataRow("a && b && c", "a && b && c", "a && b || c")]
-        [DataRow("a && b && c", "a && b", "a || b")]
-        [DataRow("a || b && c", "b && c", "b || c")]
+        [DataRow("a && b && c", "a && b", "(a || b)")]
+        [DataRow("a || b && c", "b && c", "(b || c)")]
         public void Generate_OperandBindingLooserThanNewOperator_IsParenthesized(string source, string original, string replacement)
         {
             PrepareRequest request = Request(WriteSource("A.cs", "class A { bool M(bool a, bool b, bool c) { return " + source + "; } }"));
@@ -553,6 +554,69 @@ class A
 
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Block" && mutant.OriginalText.StartsWith("{"));
             ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
+        /// A binary mutant whose operator binds looser than the original, switched at the statement level because its
+        /// operands declare a variable, is written in parentheses, so its text does not group with the operator around
+        /// it and reads back as the recorded mutant.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a || d.TryGetValue(1, out int v) && b", "Logical", "(d.TryGetValue(1, out int v) || b)")]
+        [DataRow("(i ^ (d.TryGetValue(1, out int v) ? 1 : 0) & j) == 0", "Bitwise", "((d.TryGetValue(1, out int v) ? 1 : 0) | j)")]
+        [DataRow("((d.TryGetValue(1, out int v) ? 1 : 0) & j ^ i) == 0", "Bitwise", "((d.TryGetValue(1, out int v) ? 1 : 0) | j)")]
+        public void Generate_LooserBinaryMutantSwitchedAsAStatement_ReadsBackAsRecorded(string condition, string type, string replacement)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Collections.Generic;
+class A
+{
+    bool M(Dictionary<int, int> d, bool a, bool b, int i, int j)
+    {
+        if (" + condition + @")
+        {
+            return true;
+        }
+
+        return false;
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.Replacement).ShouldContain(replacement);
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// A pattern mutant is written so that its text reads back as the recorded mutant: a removed "not" in front of a
+        /// type reads as the older "is" check, and an added "not" or a changed "and"/"or" keeps its operands together,
+        /// where the parser would otherwise group them with their neighbours.
+        /// </summary>
+        [TestMethod]
+        [DataRow("o is not string", "Equality", "o is string")]
+        [DataRow("c is ' ' or '\\t'", "Equality", "c is not (' ' or '\\t')")]
+        [DataRow("v is < 0 or > 10 and < 20", "Logical", "(> 10 or < 20)")]
+        [DataRow("v is > 5 or < 0 or 10", "Logical", "(> 5 or < 0) and 10")]
+        public void Generate_PatternMutant_ReadsBackAsRecorded(string condition, string type, string replacement)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    bool M(object o, char c, int v)
+    {
+        return " + condition + @";
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.Replacement).ShouldContain(replacement);
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
         }
 
         /// <summary>

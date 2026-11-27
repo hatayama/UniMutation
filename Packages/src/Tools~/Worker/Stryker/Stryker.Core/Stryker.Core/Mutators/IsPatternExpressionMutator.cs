@@ -23,12 +23,24 @@ public class IsPatternExpressionMutator : MutatorBase<IsPatternExpressionSyntax>
         yield return ReverseRootPattern(node);
     }
 
+    // UniMutation: the replacement is written as text and must read back as the same tree. Without "not", the parser
+    // reads "x is T" as the older is-type check rather than a pattern, so that replacement is parsed again to take the
+    // shape the parser gives it. A "not" put in front of an "and"/"or" pattern would bind to its left operand only,
+    // so that pattern goes in parentheses.
     private static Mutation ReverseRootPattern(IsPatternExpressionSyntax node) => node.Pattern switch
     {
         UnaryPatternSyntax notPattern => new Mutation
         {
             OriginalNode = node,
-            ReplacementNode = node.WithCleanTrivia().WithPattern(notPattern.WithCleanTrivia().Pattern),
+            ReplacementNode = SyntaxFactory.ParseExpression(node.WithCleanTrivia().WithPattern(notPattern.WithCleanTrivia().Pattern).ToFullString()),
+            Type = Mutator.Equality,
+            DisplayName = "Equality mutation"
+        },
+        BinaryPatternSyntax binaryPattern => new Mutation
+        {
+            OriginalNode = node,
+            ReplacementNode = node.WithCleanTrivia().WithPattern(SyntaxFactory.UnaryPattern(
+                SyntaxFactory.ParenthesizedPattern(binaryPattern.WithoutTrivia()).WithLeadingTrivia(SyntaxFactory.Space))),
             Type = Mutator.Equality,
             DisplayName = "Equality mutation"
         },
