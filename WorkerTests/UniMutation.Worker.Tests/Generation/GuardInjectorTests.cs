@@ -457,36 +457,37 @@ class C
         }
 
         /// <summary>
-        /// Directives in an expression body stay whole when it becomes a block: those in front of the expression and
-        /// those in front of the semicolon, whether the first branch is the one compiled or not.
+        /// The directives in an expression body are kept when it becomes a block, those in front of the expression and
+        /// those in front of the semicolon, and the written text compiles, whether the first branch is the one compiled
+        /// or not.
         /// </summary>
         [TestMethod]
         [DataRow("NEVER")]
         [DataRow("!NEVER")]
-        public void Inject_MethodBodyWithDirectivesBeforeTheSemicolon_KeepsEachDirectiveOnce(string condition)
+        public void Inject_MethodBodyWithDirectivesBeforeTheSemicolon_KeepsTheDirectives(string condition)
         {
             ExpressionBodyCase result = InjectExpressionBody(
                 "class C\n{\n    int M(int a) =>\n#if " + condition + "\n        a + 1\n#else\n        a - 1\n#endif\n        ;\n}",
                 root => Method(root, "M"));
 
             CountEnter(result.AfterMember).ShouldBe(1);
-            ShouldHaveEachDirectiveOnce(result.AfterRoot, condition);
+            ShouldKeepTheDirectives(result, condition);
         }
 
         /// <summary>
-        /// Directives in the expression body of a property stay whole when it becomes a getter.
+        /// The directives in the expression body of a property are kept when it becomes a getter.
         /// </summary>
         [TestMethod]
         [DataRow("NEVER")]
         [DataRow("!NEVER")]
-        public void Inject_PropertyBodyWithDirectivesBeforeTheSemicolon_KeepsEachDirectiveOnce(string condition)
+        public void Inject_PropertyBodyWithDirectivesBeforeTheSemicolon_KeepsTheDirectives(string condition)
         {
             ExpressionBodyCase result = InjectExpressionBody(
                 "class C\n{\n    int f;\n    int P =>\n#if " + condition + "\n        f + 1\n#else\n        f - 1\n#endif\n        ;\n}",
                 root => Property(root, "P"));
 
             CountEnter(result.AfterMember).ShouldBe(1);
-            ShouldHaveEachDirectiveOnce(result.AfterRoot, condition);
+            ShouldKeepTheDirectives(result, condition);
         }
 
         /// <summary>
@@ -612,21 +613,25 @@ class C
             CompilationUnitSyntax root =
                 (CompilationUnitSyntax)GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet()).GetRoot();
 
+            string beforeRoot = mutated.GetRoot().ToFullString();
             string afterRoot = root.ToFullString();
-            afterRoot.Split('\n').Length.ShouldBe(mutated.GetRoot().ToFullString().Split('\n').Length);
+            afterRoot.Split('\n').Length.ShouldBe(beforeRoot.Split('\n').Length);
             if (compile)
             {
-                TestCompilation.Errors(afterRoot, SwitchSource.Text).ShouldBeEmpty();
+                TestCompilation.Errors(DirectiveResolver.Write(root), SwitchSource.Text).ShouldBeEmpty();
             }
 
-            return new ExpressionBodyCase(before.ToString(), arrow!.ToString() + ";", arrow.Expression.ToString(), find(root), afterRoot);
+            return new ExpressionBodyCase(before.ToString(), arrow!.ToString() + ";", arrow.Expression.ToString(), find(root), beforeRoot, afterRoot);
         }
 
-        private static void ShouldHaveEachDirectiveOnce(string text, string condition)
+        // The guards neither drop nor add a directive of the mutated tree.
+        private static void ShouldKeepTheDirectives(ExpressionBodyCase result, string condition)
         {
             foreach (string directive in new[] { "#if " + condition + "\n", "#else\n", "#endif\n" })
             {
-                (text.Split(directive).Length - 1).ShouldBe(1, directive + " in:\n" + text);
+                int before = result.BeforeRoot.Split(directive).Length - 1;
+                (result.AfterRoot.Split(directive).Length - 1).ShouldBe(before, directive + " in:\n" + result.AfterRoot);
+                before.ShouldBeGreaterThan(0);
             }
         }
 
@@ -734,13 +739,14 @@ class C
         // Expression the expression alone.
         private sealed class ExpressionBodyCase
         {
-            public ExpressionBodyCase(string before, string arrow, string expression, SyntaxNode afterMember, string afterRoot)
+            public ExpressionBodyCase(string before, string arrow, string expression, SyntaxNode afterMember, string beforeRoot, string afterRoot)
             {
                 Before = before;
                 Arrow = arrow;
                 Expression = expression;
                 AfterMember = afterMember;
                 After = afterMember.ToString();
+                BeforeRoot = beforeRoot;
                 AfterRoot = afterRoot;
             }
 
@@ -753,6 +759,8 @@ class C
             public SyntaxNode AfterMember { get; }
 
             public string After { get; }
+
+            public string BeforeRoot { get; }
 
             public string AfterRoot { get; }
 

@@ -101,8 +101,10 @@ namespace UniMutation.Launcher.Commands
         /// </summary>
         public int RefuseExistingSession()
         {
-            Errors.WriteLine("uni-mutation: a session is already in " + Session.SessionDirectory + "; resume it, or restore it with: "
-                + EntryCommand("restore"));
+            string reason = "a session is already in " + Session.SessionDirectory + "; resume it, or restore it with: "
+                + EntryCommand("restore");
+            Errors.WriteLine("uni-mutation: " + reason);
+            AfterWatchdog.EndedEarly(this, ExitCodes.SessionConflict, reason);
             return ExitCodes.SessionConflict;
         }
 
@@ -113,7 +115,8 @@ namespace UniMutation.Launcher.Commands
 
         /// <summary>
         /// The absolute output folder, relative to the current folder when given relative. Refuses one that already
-        /// holds files, so reports are never mixed or overwritten, and creates it when asked.
+        /// holds files, so reports are never mixed or overwritten, and one that a file in its path keeps from being
+        /// created. Creates it when asked.
         /// </summary>
         public string PrepareOutput(bool create)
         {
@@ -123,12 +126,44 @@ namespace UniMutation.Launcher.Commands
                 throw new UsageException("the output folder is not empty: " + output);
             }
 
-            if (create)
+            string? file = FileInThePath(output);
+            if (file != null)
+            {
+                throw new UsageException("the output folder cannot be created, a file is in its path: " + file);
+            }
+
+            if (!create)
+            {
+                return output;
+            }
+
+            try
             {
                 Directory.CreateDirectory(output);
             }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                throw new UsageException("the output folder cannot be created: " + output + ": " + exception.Message);
+            }
 
             return output;
+        }
+
+        // The part of the folder's path that exists nearest to it, when that part is a file.
+        private static string? FileInThePath(string folder)
+        {
+            string? part = folder;
+            while (!string.IsNullOrEmpty(part) && !Directory.Exists(part))
+            {
+                if (File.Exists(part))
+                {
+                    return part;
+                }
+
+                part = Path.GetDirectoryName(part);
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -136,7 +171,9 @@ namespace UniMutation.Launcher.Commands
         /// </summary>
         public List<string> BatchArguments()
         {
-            List<string> arguments = new List<string> { "-batchmode" };
+            // Burst cannot compile the mutant switch that a mutant in a Burst job calls, so Burst's jobs run as managed
+            // code during a run. A project without the Burst package ignores the argument.
+            List<string> arguments = new List<string> { "-batchmode", "--burst-disable-compilation" };
             if (Options.NoGraphics)
             {
                 arguments.Add("-nographics");

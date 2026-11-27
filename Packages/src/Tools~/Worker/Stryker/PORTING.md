@@ -78,16 +78,7 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     under `using static System.Math;` were. The upstream tests of member calls pass no semantic model, which takes
     the text-based branch, so they did not show it.
 
-11. `Stryker.Core/Stryker.Core/Instrumentation/IfInstrumentationEngine.cs`,
-    `Stryker.Core/Stryker.Core/Instrumentation/ConditionalInstrumentationEngine.cs` and
-    `Stryker.Core/Stryker.Core/Mutants/MutationStore.cs`: the trivia in front of a switched statement, block or
-    expression is written once, in front of the injected `if`, conditional or block. Upstream also kept it on the
-    mutated copy of a statement or block, on the original expression inside the conditional, and after the opening
-    brace of the block made to hold an `if`. Compiled directly, the copies do no harm; written out as text, a
-    directive such as `#else` in that trivia comes out twice or after a brace, which does not compile (CS1028,
-    CS1040).
-
-12. `Stryker.Core/Stryker.Core/Mutators/IsPatternExpressionMutator.cs` and
+11. `Stryker.Core/Stryker.Core/Mutators/IsPatternExpressionMutator.cs` and
     `Stryker.Core/Stryker.Core/Mutators/BinaryPatternMutator.cs`: a pattern mutant is built so that its text reads
     back as the same tree, for the same reason as change 9. `x is not T` without `not` is parsed again, because the
     parser reads `x is T` as the older is-type check, not as a pattern. A `not` put in front of an `and`/`or`
@@ -95,25 +86,11 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     changed puts an operand that is itself an `and`/`or` pattern in parentheses, and itself too when its parent is
     one: a pattern mutant is switched with the whole `is` expression, so nothing else keeps it apart.
 
-13. `Stryker.Core/Stryker.Core/Mutators/BinaryExpressionMutator.cs`: besides its operands (change 9), a replacement
+12. `Stryker.Core/Stryker.Core/Mutators/BinaryExpressionMutator.cs`: besides its operands (change 9), a replacement
     that binds looser than the operator around it, such as `||` for `&&` or `|` for `&`, is put in parentheses. A
     mutant switched inside the expression is in the parentheses of the conditional anyway, but one switched at the
     statement level, because its operands declare a variable, is written in place, where `a || b && c` with `&&`
     replaced would read as `(a || b) || c`.
-
-14. `Stryker.Core/Stryker.Core/Helpers/RoslynHelper.cs` and
-    `Stryker.Core/Stryker.Core/Instrumentation/ConditionalInstrumentationEngine.cs`: a replacement put into a copy of
-    the code takes the trivia of the code it replaces when the copied code closes every directive it opens, and the
-    conditional takes the trivia off both of its branches. Most mutators build the replacement with whitespace only,
-    so a mutated copy of a statement or a block lost a directive in front of the mutated code but kept the ones after
-    it, such as the `#endif` of a declaration that a `#if`/`#else` cuts after its `=`. When the directives end after
-    the copied code, the replacement keeps its own trivia, so only the original copy, written last, holds them and the
-    end after both copies closes them once. The array initializer mutator keeps the trivia instead, which wrote a
-    directive inside the conditional, after its `?`. Each of these does not compile as text (CS1027, CS1028, CS1040).
-
-15. `Stryker.Core/Stryker.Core/Instrumentation/EndingReturnEngine.cs`: the return added at the end of a method ends
-    its line when a directive is in front of the method's closing brace. Otherwise the directive followed the return
-    on the same line, which does not compile as text (CS1040).
 
 ### Syntax rewritten to C# 10
 
@@ -159,7 +136,7 @@ After the changes below, 448 test cases remain (447 run; 1 is ignored upstream).
   mutates `Math.Log(value, 1024)` to `Math.Exp` and `Math.Pow`, and the later mutants are numbered two higher. Upstream
   expected no mutant there only because of the `MathMutator` check fixed in change 10.
 - `CsharpMutantOrchestratorTests.ShouldMutateChainedMutations`: the expected output has the replacement
-  `value != null || !flag1` of mutant 5 in parentheses, which change 13 adds because it sits under `&&`.
+  `value != null || !flag1` of mutant 5 in parentheses, which change 12 adds because it sits under `&&`.
 
 ### Tests not ported
 

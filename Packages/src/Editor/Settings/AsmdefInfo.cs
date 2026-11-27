@@ -27,14 +27,22 @@ namespace UniMutation.Editor.Settings
         public bool IsTest { get; }
 
         /// <summary>
-        /// Reads the text of a .asmdef file. It is a test assembly when it refers to a test runner assembly, asks for the
+        /// Reads the text of a .asmdef file, or returns null when the text is not JSON, as in a file that is being edited
+        /// or holds merge conflict markers. It is a test assembly when it refers to a test runner assembly, asks for the
         /// test assemblies the older way, or refers to NUnit directly.
         /// </summary>
-        /// <exception cref="ArgumentException">The text is not JSON.</exception>
-        public static AsmdefInfo Parse(string json)
+        public static AsmdefInfo ParseOrNull(string json)
         {
             AsmdefJson asmdef = new AsmdefJson();
-            JsonUtility.FromJsonOverwrite(json, asmdef);
+            try
+            {
+                JsonUtility.FromJsonOverwrite(json, asmdef);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+
             bool isTest = asmdef.references.Any(reference => TestRunnerReferences.Contains(reference))
                 || asmdef.optionalUnityReferences.Contains("TestAssemblies")
                 || asmdef.precompiledReferences.Contains("nunit.framework.dll");

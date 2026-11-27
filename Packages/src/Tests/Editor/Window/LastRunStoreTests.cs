@@ -32,18 +32,20 @@ namespace UniMutation.Editor.Tests.Window
         }
 
         /// <summary>
-        /// The file in the form the launcher writes is read field by field.
+        /// The file in the form the launcher writes is read field by field, with the reason of a run that ended before
+        /// it started.
         /// </summary>
         [Test]
         public void LoadOrNull_ReadsTheLaunchersFile()
         {
-            File.WriteAllText(LastRunPath(), "{\"exitCode\":4,\"outputDirectory\":\"<OUT>\",\"finishedAtUtc\":\"2026-01-01T00:00:00Z\"}");
+            File.WriteAllText(LastRunPath(), "{\"exitCode\":64,\"outputDirectory\":\"\",\"finishedAtUtc\":\"2026-01-01T00:00:00Z\",\"message\":\"<REASON>\"}");
 
             LastRunData lastRun = LastRunStore.LoadOrNull(projectRoot);
 
-            Assert.That(lastRun.exitCode, Is.EqualTo(4));
-            Assert.That(lastRun.outputDirectory, Is.EqualTo("<OUT>"));
+            Assert.That(lastRun.exitCode, Is.EqualTo(64));
+            Assert.That(lastRun.outputDirectory, Is.EqualTo(""));
             Assert.That(lastRun.finishedAtUtc, Is.EqualTo("2026-01-01T00:00:00Z"));
+            Assert.That(lastRun.message, Is.EqualTo("<REASON>"));
         }
 
         /// <summary>

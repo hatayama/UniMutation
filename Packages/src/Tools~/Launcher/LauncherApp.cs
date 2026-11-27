@@ -12,10 +12,11 @@ namespace UniMutation.Launcher
     {
         public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter errors)
         {
+            CommandContext? context = null;
             try
             {
                 LauncherOptions options = LauncherOptions.Parse(args);
-                CommandContext context = CommandContext.Create(options, output, errors);
+                context = CommandContext.Create(options, output, errors);
                 switch (options.Command)
                 {
                     case "run":
@@ -34,6 +35,11 @@ namespace UniMutation.Launcher
             {
                 errors.WriteLine("uni-mutation: " + error.Message);
                 errors.Write(Usage.Text);
+                if (context != null)
+                {
+                    AfterWatchdog.EndedEarly(context, ExitCodes.Usage, error.Message);
+                }
+
                 return ExitCodes.Usage;
             }
         }

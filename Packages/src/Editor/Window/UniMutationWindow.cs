@@ -49,9 +49,11 @@ namespace UniMutation.Editor.Window
         {
             titleContent = new GUIContent("UniMutation");
             projectRoot = Path.GetDirectoryName(Application.dataPath);
+            // The settings come first, so nothing that fails after them can leave the window without them and offer to
+            // reset settings that loaded fine.
+            LoadSettings();
             asmdefs = AsmdefCatalog.InProject();
             lastRun = LastRunStore.LoadOrNull(projectRoot);
-            LoadSettings();
         }
 
         private void LoadSettings()
@@ -86,7 +88,8 @@ namespace UniMutation.Editor.Window
         private void DrawSettingsError()
         {
             EditorGUILayout.HelpBox(settingsError, MessageType.Error);
-            if (GUILayout.Button("Reset settings"))
+            // Only a settings file that failed to load may be overwritten with the defaults.
+            if (settingsError.Length > 0 && GUILayout.Button("Reset settings"))
             {
                 settings = new UniMutationSettings();
                 SettingsStore.Save(projectRoot, settings);
@@ -301,6 +304,17 @@ namespace UniMutation.Editor.Window
             EditorGUILayout.HelpBox(
                 "Exit code " + lastRun.exitCode + ": " + ExitCodeText.Describe(lastRun.exitCode),
                 lastRun.exitCode == 0 ? MessageType.Info : MessageType.Warning);
+            if (!string.IsNullOrEmpty(lastRun.message))
+            {
+                EditorGUILayout.HelpBox(lastRun.message, MessageType.Warning);
+            }
+
+            if (string.IsNullOrEmpty(lastRun.outputDirectory))
+            {
+                // A run that ended before it started has no output to show.
+                return;
+            }
+
             EditorGUILayout.LabelField("Output", lastRun.outputDirectory);
             string html = Path.Combine(lastRun.outputDirectory, "mutation-report.html");
             string summary = Path.Combine(lastRun.outputDirectory, "summary.md");

@@ -7,7 +7,8 @@ namespace UniMutation.Launcher.Commands
 {
     /// <summary>
     /// What run and resume do once the watchdog has finished: keep or move the session, tell the user where the output
-    /// is, record the run for the Editor window, and reopen the Editor when asked.
+    /// is, record the run for the Editor window, and reopen the Editor when asked. Also what a run from the window does
+    /// when it ends before the watchdog starts.
     /// </summary>
     internal static class AfterWatchdog
     {
@@ -43,9 +44,27 @@ namespace UniMutation.Launcher.Commands
                 context.Out.WriteLine("uni-mutation: summary: " + summary);
             }
 
-            LastRunFile.Write(context.ProjectRoot, code, output);
+            LastRunFile.Write(context.ProjectRoot, code, output, "");
             ReopenEditorIfAsked(context);
             return code;
+        }
+
+        /// <summary>
+        /// For a run from the Editor window (--reopen-editor) that ends before it launches the Editor: records the exit
+        /// code with the reason and opens the Editor again, since the window closed it and nobody reads the launcher's
+        /// output. A run from a terminal shows the reason there and leaves the last run as it was.
+        /// </summary>
+        public static void EndedEarly(CommandContext context, int code, string reason)
+        {
+            if (!context.Options.ReopenEditor)
+            {
+                return;
+            }
+
+            // The project opens again only once the window's Editor has closed.
+            context.WaitForPid();
+            LastRunFile.Write(context.ProjectRoot, code, "", reason);
+            ReopenEditorIfAsked(context);
         }
 
         private static bool IsRestored(int code)

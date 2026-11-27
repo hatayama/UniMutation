@@ -280,6 +280,12 @@ Each mutant ends with one of these statuses. The score is
   `throw`, such as an emptied body, is a CompileError: there is no default value to return by
   reference.
 - Mutants in a static context are Ignored (see above).
+- Burst compilation is off in the Editor of a run (`--burst-disable-compilation`), because Burst cannot compile the
+  switch that turns a mutant on. Burst jobs run as managed code, so a test that depends on Burst's own behaviour can act
+  differently in a run.
+- During a run, a file with mutants holds only the code that the target's define symbols keep, without its `#if`,
+  `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines. The file is put back as it was when the run ends, and
+  by `restore`.
 - Code that depends on source generators cannot be mutated. The mutants are compiled outside Unity,
   without its source generators and analyzers, and a target that does not compile there stops the
   run.
