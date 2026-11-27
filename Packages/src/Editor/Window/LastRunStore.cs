@@ -11,8 +11,14 @@ namespace UniMutation.Editor.Window
     internal sealed class LastRunData
     {
         public int exitCode;
+
+        /// <summary>Empty when the run ended before it had an output folder.</summary>
         public string outputDirectory = "";
+
         public string finishedAtUtc = "";
+
+        /// <summary>Why the run ended before it started; empty when it started.</summary>
+        public string message = "";
     }
 
     /// <summary>

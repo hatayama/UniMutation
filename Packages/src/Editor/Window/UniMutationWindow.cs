@@ -301,6 +301,17 @@ namespace UniMutation.Editor.Window
             EditorGUILayout.HelpBox(
                 "Exit code " + lastRun.exitCode + ": " + ExitCodeText.Describe(lastRun.exitCode),
                 lastRun.exitCode == 0 ? MessageType.Info : MessageType.Warning);
+            if (!string.IsNullOrEmpty(lastRun.message))
+            {
+                EditorGUILayout.HelpBox(lastRun.message, MessageType.Warning);
+            }
+
+            if (string.IsNullOrEmpty(lastRun.outputDirectory))
+            {
+                // A run that ended before it started has no output to show.
+                return;
+            }
+
             EditorGUILayout.LabelField("Output", lastRun.outputDirectory);
             string html = Path.Combine(lastRun.outputDirectory, "mutation-report.html");
             string summary = Path.Combine(lastRun.outputDirectory, "summary.md");
