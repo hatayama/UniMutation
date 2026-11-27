@@ -1,0 +1,159 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shouldly;
+
+namespace UniMutation.Launcher.Tests
+{
+    [TestClass]
+    public sealed class LauncherOptionsTests
+    {
+        /// <summary>
+        /// A command line without a command is a usage error.
+        /// </summary>
+        [TestMethod]
+        public void Parse_NoArguments_IsAUsageError()
+        {
+            Should.Throw<UsageException>(() => LauncherOptions.Parse(new string[0]));
+        }
+
+        /// <summary>
+        /// A command the launcher does not know is a usage error.
+        /// </summary>
+        [TestMethod]
+        public void Parse_UnknownCommand_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "start", "--project", "p" }));
+
+            error.Message.ShouldContain("start");
+        }
+
+        /// <summary>
+        /// An option that takes a value, given as the last argument, is a usage error that names the option.
+        /// </summary>
+        [TestMethod]
+        public void Parse_OptionWithoutValue_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--project" }));
+
+            error.Message.ShouldBe("--project needs a value");
+        }
+
+        /// <summary>
+        /// An option the launcher does not know is a usage error that names the option.
+        /// </summary>
+        [TestMethod]
+        public void Parse_UnknownOption_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--colour", "red" }));
+
+            error.Message.ShouldBe("unknown option --colour");
+        }
+
+        /// <summary>
+        /// The flags take no value and are set only when given.
+        /// </summary>
+        [TestMethod]
+        public void Parse_Flags_AreSet()
+        {
+            LauncherOptions given = LauncherOptions.Parse(new[] { "run", "--prepare-only", "--reopen-editor", "--nographics", "--project", "p" });
+            LauncherOptions absent = LauncherOptions.Parse(new[] { "run", "--project", "p" });
+
+            given.PrepareOnly.ShouldBeTrue();
+            given.ReopenEditor.ShouldBeTrue();
+            given.NoGraphics.ShouldBeTrue();
+            given.Project.ShouldBe("p");
+            absent.PrepareOnly.ShouldBeFalse();
+            absent.ReopenEditor.ShouldBeFalse();
+            absent.NoGraphics.ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// A watchdog limit or the process to wait for that is not a whole number is a usage error, since the watchdog
+        /// could not compare it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("--stale-seconds")]
+        [DataRow("--memory-limit-mb")]
+        [DataRow("--startup-seconds")]
+        [DataRow("--wait-for-pid")]
+        public void Parse_WatchdogNumberNotWhole_IsAUsageError(string option)
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", option, "abc" }));
+
+            error.Message.ShouldContain(option);
+        }
+
+        /// <summary>
+        /// A watchdog limit below 1 is a usage error, since it would kill every Editor at its first poll.
+        /// </summary>
+        [TestMethod]
+        [DataRow("--stale-seconds", "0")]
+        [DataRow("--memory-limit-mb", "0")]
+        [DataRow("--startup-seconds", "-1")]
+        [DataRow("--wait-for-pid", "0")]
+        public void Parse_WatchdogNumberBelowOne_IsAUsageError(string option, string value)
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", option, value }));
+
+            error.Message.ShouldContain(option);
+        }
+
+        /// <summary>
+        /// The Editor's own limits are passed on as given; the Editor checks them.
+        /// </summary>
+        [TestMethod]
+        public void Parse_EditorNumbers_AreKeptAsGiven()
+        {
+            LauncherOptions options = LauncherOptions.Parse(new[] { "run", "--guard-seconds", "abc", "--run-seconds", "0", "--log-limit", "12" });
+
+            options.GuardSeconds.ShouldBe("abc");
+            options.RunSeconds.ShouldBe("0");
+            options.LogLimit.ShouldBe("12");
+        }
+
+        /// <summary>
+        /// The argument after an option is its value even when it starts with a dash, as in the shell entry point.
+        /// </summary>
+        [TestMethod]
+        public void Parse_ValueStartingWithDash_IsTakenAsTheValue()
+        {
+            LauncherOptions options = LauncherOptions.Parse(new[] { "run", "--target", "--tests" });
+
+            options.Target.ShouldBe("--tests");
+            options.Tests.ShouldBeNull();
+        }
+
+        /// <summary>
+        /// An option given twice keeps the later value.
+        /// </summary>
+        [TestMethod]
+        public void Parse_RepeatedOption_LastWins()
+        {
+            LauncherOptions options = LauncherOptions.Parse(new[] { "run", "--target", "A", "--target", "B", "--stale-seconds", "5", "--stale-seconds", "9" });
+
+            options.Target.ShouldBe("B");
+            options.StaleSeconds.ShouldBe(9);
+        }
+
+        /// <summary>
+        /// Without the options the watchdog uses its defaults, the Editor's options stay unset, and every command is read.
+        /// </summary>
+        [TestMethod]
+        public void Parse_Defaults()
+        {
+            LauncherOptions options = LauncherOptions.Parse(new[] { "check" });
+
+            options.Command.ShouldBe("check");
+            options.StaleSeconds.ShouldBe(45);
+            options.MemoryLimitMb.ShouldBe(8192);
+            options.StartupSeconds.ShouldBe(600);
+            options.WaitForPid.ShouldBeNull();
+            options.Unity.ShouldBeNull();
+            options.Output.ShouldBeNull();
+            options.GuardSeconds.ShouldBeNull();
+            foreach (string command in new[] { "run", "resume", "dry-run", "check", "restore" })
+            {
+                LauncherOptions.Parse(new[] { command }).Command.ShouldBe(command);
+            }
+        }
+    }
+}

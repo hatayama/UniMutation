@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace UniMutation.Launcher
+{
+    /// <summary>
+    /// The launcher's command and options as given on the command line.
+    /// </summary>
+    internal sealed class LauncherOptions
+    {
+        public string Command { get; private set; } = "";
+
+        public string? Unity { get; private set; }
+
+        public string? Project { get; private set; }
+
+        public string? Target { get; private set; }
+
+        public string? Tests { get; private set; }
+
+        public string? Output { get; private set; }
+
+        public string? GuardSeconds { get; private set; }
+
+        public string? RunSeconds { get; private set; }
+
+        public string? LogLimit { get; private set; }
+
+        public int StaleSeconds { get; private set; } = 45;
+
+        public int MemoryLimitMb { get; private set; } = 8192;
+
+        public int StartupSeconds { get; private set; } = 600;
+
+        public int? WaitForPid { get; private set; }
+
+        public bool PrepareOnly { get; private set; }
+
+        public bool ReopenEditor { get; private set; }
+
+        public bool NoGraphics { get; private set; }
+
+        /// <summary>
+        /// Reads the command and its options. Throws a UsageException for a missing or unknown command, an unknown
+        /// option, an option without its value, or a watchdog limit that is not a whole number of at least 1.
+        /// </summary>
+        public static LauncherOptions Parse(IReadOnlyList<string> args)
+        {
+            if (args.Count == 0)
+            {
+                throw new UsageException("no command given");
+            }
+
+            if (Array.IndexOf(Commands, args[0]) < 0)
+            {
+                throw new UsageException("unknown command " + args[0]);
+            }
+
+            LauncherOptions options = new LauncherOptions { Command = args[0] };
+            for (int i = 1; i < args.Count; i++)
+            {
+                string option = args[i];
+                if (options.SetFlag(option))
+                {
+                    continue;
+                }
+
+                if (i + 1 >= args.Count)
+                {
+                    throw new UsageException(option + " needs a value");
+                }
+
+                // As in the shell entry point, the next argument is the value even when it starts with a dash.
+                options.SetValue(option, args[i + 1]);
+                i++;
+            }
+
+            return options;
+        }
+
+        private static readonly string[] Commands = { "run", "resume", "dry-run", "check", "restore" };
+
+        private bool SetFlag(string option)
+        {
+            switch (option)
+            {
+                case "--prepare-only":
+                    PrepareOnly = true;
+                    return true;
+                case "--reopen-editor":
+                    ReopenEditor = true;
+                    return true;
+                case "--nographics":
+                    NoGraphics = true;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void SetValue(string option, string value)
+        {
+            switch (option)
+            {
+                case "--unity":
+                    Unity = value;
+                    break;
+                case "--project":
+                    Project = value;
+                    break;
+                case "--target":
+                    Target = value;
+                    break;
+                case "--tests":
+                    Tests = value;
+                    break;
+                case "--output":
+                    Output = value;
+                    break;
+                // The Editor checks its own limits and exits with 4 on a bad one, so they are passed on as given.
+                case "--guard-seconds":
+                    GuardSeconds = value;
+                    break;
+                case "--run-seconds":
+                    RunSeconds = value;
+                    break;
+                case "--log-limit":
+                    LogLimit = value;
+                    break;
+                case "--stale-seconds":
+                    StaleSeconds = PositiveWhole(option, value);
+                    break;
+                case "--memory-limit-mb":
+                    MemoryLimitMb = PositiveWhole(option, value);
+                    break;
+                case "--startup-seconds":
+                    StartupSeconds = PositiveWhole(option, value);
+                    break;
+                case "--wait-for-pid":
+                    WaitForPid = PositiveWhole(option, value);
+                    break;
+                default:
+                    throw new UsageException("unknown option " + option);
+            }
+        }
+
+        private static int PositiveWhole(string option, string value)
+        {
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) || number < 1)
+            {
+                throw new UsageException(option + " needs a whole number of at least 1, not '" + value + "'");
+            }
+
+            return number;
+        }
+    }
+}
