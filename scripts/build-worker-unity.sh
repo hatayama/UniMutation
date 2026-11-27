@@ -2,18 +2,22 @@
 # Builds the worker with the C# compiler bundled in one Unity Editor, the same way the editor will build it,
 # to catch code that the dotnet SDK accepts but the bundled Roslyn or runtime does not. On success <outDir> also
 # gets the runtime config and roslyn-dir.txt, so the printed host runs the worker as the editor will.
-# usage: build-worker-unity.sh <unityVersion> <outDir>
+# usage: build-worker-unity.sh <unity version or binary path> <outDir>
 # Exits with the compiler's exit code. <outDir> should be outside the repository.
 set -eu
 
 if [ "$#" -ne 2 ]; then
-    echo "usage: $0 <unityVersion> <outDir>" >&2
+    echo "usage: $0 <unity version or binary path> <outDir>" >&2
     exit 64
 fi
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
-unity=$("$script_dir/unity-path.sh" "$1")
-contents=${unity%/MacOS/Unity}
+unity=$(sh "$script_dir/unity-path.sh" "$1")
+# macOS keeps the Editor's files in the app bundle's Contents; Windows and Linux in Data next to the binary.
+case $unity in
+    */Contents/MacOS/Unity) contents=${unity%/MacOS/Unity} ;;
+    *) contents="$(dirname "$unity")/Data" ;;
+esac
 out_dir=$2
 source_dir="$script_dir/../Packages/src/Tools~/Worker"
 framework_name=Microsoft.NETCore.App
@@ -60,16 +64,27 @@ if [ -z "$required_major" ]; then
     exit 1
 fi
 
+# Prints the dotnet host in the folder $1 (dotnet, or dotnet.exe on Windows), or nothing.
+find_host() {
+    if [ -f "$1/dotnet" ]; then
+        echo "$1/dotnet"
+    elif [ -f "$1/dotnet.exe" ]; then
+        echo "$1/dotnet.exe"
+    fi
+}
+
 # Prefer the runtime Unity ships for itself; fall back to the SDK's own host when it lacks the major csc needs.
 host=
 shared_dir=
 netcore_version=$(highest_with_major "$root/NetCoreRuntime/shared/$framework_name" "$required_major")
 sdk_version=$(highest_with_major "$root/DotNetSdk/shared/$framework_name" "$required_major")
-if [ -x "$root/NetCoreRuntime/dotnet" ] && [ -n "$netcore_version" ]; then
-    host="$root/NetCoreRuntime/dotnet"
+netcore_host=$(find_host "$root/NetCoreRuntime")
+sdk_host=$(find_host "$root/DotNetSdk")
+if [ -n "$netcore_host" ] && [ -n "$netcore_version" ]; then
+    host=$netcore_host
     shared_dir="$root/NetCoreRuntime/shared/$framework_name/$netcore_version"
-elif [ -x "$root/DotNetSdk/dotnet" ] && [ -n "$sdk_version" ]; then
-    host="$root/DotNetSdk/dotnet"
+elif [ -n "$sdk_host" ] && [ -n "$sdk_version" ]; then
+    host=$sdk_host
     shared_dir="$root/DotNetSdk/shared/$framework_name/$sdk_version"
 else
     echo "no host with a $framework_name $required_major.x shared framework under $root" >&2
