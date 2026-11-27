@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace UniMutation.E2E.Tests
 {
@@ -73,8 +74,17 @@ namespace UniMutation.E2E.Tests
         /// </summary>
         public string Before { get; }
 
+        /// <summary>
+        /// Copies the sample. A session left by an earlier run fails the test first: its sample is mutated, and taking
+        /// that as the state to come back to would put the mutants back after the session is restored and gone.
+        /// </summary>
         public static SampleBackup Take(string project, string unity)
         {
+            if (Directory.Exists(SampleFiles.Session(project)))
+            {
+                Assert.Fail("a session from an earlier run is in " + SampleFiles.Session(project) + "; restore it first with the restore command");
+            }
+
             string copy = Path.Combine(Path.GetTempPath(), "unimutation-e2e-" + Guid.NewGuid().ToString("N"));
             CopyFolder(SampleFiles.Sample(project), copy);
             return new SampleBackup(project, unity, copy, SampleFiles.Checksums(project));

@@ -25,6 +25,8 @@ namespace UniMutation.E2E.Tests
                 Directory.Delete(output, true);
             }
 
+            // An earlier run's record would pass the check on its own.
+            File.Delete(LastRunPath(project));
             SampleBackup backup = SampleBackup.Take(project, unity);
             List<string> failures = new List<string>();
             try
@@ -126,9 +128,14 @@ namespace UniMutation.E2E.Tests
             }
         }
 
+        private static string LastRunPath(string project)
+        {
+            return Path.Combine(project, "Library", "UniMutation", "last-run.json");
+        }
+
         private static void CheckLastRun(string project, string output, List<string> failures)
         {
-            string path = Path.Combine(project, "Library", "UniMutation", "last-run.json");
+            string path = LastRunPath(project);
             if (!File.Exists(path))
             {
                 failures.Add(path + " was not written");
