@@ -181,8 +181,9 @@ Each mutant ends with one of these statuses. The score is
 ### Limitations
 
 - EditMode tests only, and macOS only.
-- Members with an expression body (`=>`) get no entry guard. A mutant that makes such a member
-  recurse forever is stopped by the run deadline or the watchdog instead.
+- A mutant that leaves a method returning by reference (`ref T`) without a final `return` or
+  `throw`, such as an emptied body, is a CompileError: there is no default value to return by
+  reference.
 - Mutants in a static context are Ignored (see above).
 - Code that depends on source generators cannot be mutated. The mutants are compiled outside Unity,
   without its source generators and analyzers, and a target that does not compile there stops the
