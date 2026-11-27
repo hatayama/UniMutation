@@ -237,7 +237,10 @@ namespace UniMutation.Editor.Running
         {
             if (tests.Count == 0)
             {
-                throw new FatalSessionException("baseline failed: no tests ran in " + string.Join(", ", state.testAssemblies));
+                // An asmdef for more platforms than the Editor holds PlayMode tests, which a run does not start; saying so
+                // points at the usual cause.
+                throw new FatalSessionException("baseline failed: no EditMode tests ran in " + string.Join(", ", state.testAssemblies)
+                    + " (a test asmdef for more platforms than the Editor holds PlayMode tests)");
             }
 
             if (failed.Length > 0)
