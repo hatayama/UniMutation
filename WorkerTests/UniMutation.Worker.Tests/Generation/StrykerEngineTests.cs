@@ -94,6 +94,8 @@ class C
         [DataRow("Statement", "class C { void M(System.Collections.Generic.List<int> l) { l.Add(1); } }")]
         [DataRow("Block", "class C { int M(int a) { if (a > 0) { return 1; } return 0; } }")]
         [DataRow("Math", "using static System.Math; class C { double M(double a) { return Floor(a); } }")]
+        [DataRow("Math", "using System; class C { double M(double a) { return Math.Floor(a); } }")]
+        [DataRow("Math", "class C { double M(double a) { return System.Math.Floor(a); } }")]
         [DataRow("StringMethod", "class C { string M(string a) { return a.ToUpper(); } }")]
         public void Mutate_EachNewType_ProducesOnlyThatTypeAndCompiles(string type, string source)
         {
