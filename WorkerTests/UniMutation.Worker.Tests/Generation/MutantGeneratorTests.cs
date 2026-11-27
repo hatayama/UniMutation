@@ -115,8 +115,8 @@ class A
         }
 
         /// <summary>
-        /// Directives and comments in front of the first statement of a guarded body or loop stay where they are, so
-        /// the generated text, parsed again the way Unity reads it, still compiles.
+        /// Directives in front of the first statement of a guarded body or loop are resolved and the comments stay where
+        /// they are, so the generated text, parsed again the way Unity reads it, still compiles.
         /// </summary>
         [TestMethod]
         public void Generate_DirectivesBeforeFirstStatement_GeneratedTextCompiles()
@@ -153,7 +153,8 @@ class A
             string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
             string text = result.ModifiedFiles.Single().NewText;
-            CountOf(text, "#region body").ShouldBe(1);
+            CountOf(text, "#region body").ShouldBe(0);
+            CountOf(text, "#if FEATURE").ShouldBe(0);
             CountOf(text, "// first comment").ShouldBe(1);
         }
 
@@ -464,11 +465,11 @@ class A
         }
 
         /// <summary>
-        /// A statement whose mutant is switched by an if keeps the directives in front of it once, around the if, so the
-        /// generated text keeps the same #if structure and compiles.
+        /// The directives in front of a statement whose mutant is switched by an if are resolved, so the generated text
+        /// compiles.
         /// </summary>
         [TestMethod]
-        public void Generate_DirectivesBeforeAStatementSwitchedByAnIf_AreWrittenOnce()
+        public void Generate_DirectivesBeforeAStatementSwitchedByAnIf_AreResolved()
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 class A
@@ -494,17 +495,17 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Update");
-            ShouldKeepTheDirectivesOnce(result);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
-        /// A declaration whose mutant is switched with the whole block, because the mutated code assigns or declares a
-        /// variable, keeps the directives that cut the declaration whole in each copy of the block.
+        /// The directives that cut a declaration whose mutant is switched with the whole block, because the mutated code
+        /// assigns or declares a variable, are resolved, so the generated text compiles.
         /// </summary>
         [TestMethod]
         [DataRow("Assignment", "int", "a += 1")]
         [DataRow("Logical", "bool", "d.TryGetValue(1, out int v) && f")]
-        public void Generate_DirectivesInsideADeclarationSwitchedWithItsBlock_AreWholeInEachCopy(string type, string valueType, string expression)
+        public void Generate_DirectivesInsideADeclarationSwitchedWithItsBlock_AreResolved(string type, string valueType, string expression)
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 class A
@@ -525,22 +526,19 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
-            TestCompilation.Errors(generated).ShouldBeEmpty();
-            string text = result.ModifiedFiles.Single().NewText;
-            CountOf(text, "#if NEVER").ShouldBe(2, text);
-            CountOf(text, "#else").ShouldBe(2, text);
-            CountOf(text, "#endif").ShouldBe(2, text);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
-        /// A statement or an expression that is switched with its mutant, cut by directives that end after it, keeps
-        /// those directives once, so the #endif after both copies closes them.
+        /// The directives that cut a statement or an expression switched with its mutant and end after it are resolved,
+        /// wherever in the statement or the expression they start, so the generated text compiles.
         /// </summary>
         [TestMethod]
         [DataRow("Assignment", "n =\n#if NEVER\n        0;\n#else\n        a += 1;\n#endif\n        return n;")]
+        [DataRow("Assignment", "n =\n#if NEVER\n        0;\n#else\n        1 + (a += 1);\n#endif\n        return n;")]
         [DataRow("String", "bool r = s is\n#if NEVER\n        \"x\";\n#else\n        \"abc\";\n#endif\n        return r;")]
-        public void Generate_DirectivesEndingAfterASwitchedStatementOrExpression_AreWrittenOnce(string type, string body)
+        [DataRow("String", "bool r = s is\n#if NEVER\n        \"x\";\n#else\n        \"abc\" or \"abd\";\n#endif\n        return r;")]
+        public void Generate_DirectivesEndingAfterASwitchedStatementOrExpression_AreResolved(string type, string body)
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 class A
@@ -555,15 +553,15 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
-            ShouldKeepTheDirectivesOnce(result);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
-        /// The return added at the end of a method whose last statement is switched with its mutant ends its line, so
-        /// the directive in front of the method's closing brace still starts a line.
+        /// The directives of a method whose last statement is switched with its mutant, and which gets a return added at
+        /// its end, are resolved, so the generated text compiles.
         /// </summary>
         [TestMethod]
-        public void Generate_DirectiveBeforeTheBraceAfterTheAddedReturn_StartsALine()
+        public void Generate_DirectiveBeforeTheBraceAfterTheAddedReturn_IsResolved()
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 class A
@@ -583,14 +581,160 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldHaveSingleItem().Status.ShouldBe(MutantRecords.Pending);
-            ShouldKeepTheDirectivesOnce(result);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
-        /// A stackalloc array whose initializer is emptied keeps the directives in front of it once.
+        /// A file with mutants is written with the code its define symbols keep: the branch of #if, #elif or #else whose
+        /// condition holds, and not the others.
         /// </summary>
         [TestMethod]
-        public void Generate_DirectivesBeforeAStackallocSwitchedByAConditional_AreWrittenOnce()
+        public void Generate_ResolvedDirectives_KeepTheBranchOfTheDefines()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        int n =
+#if ON
+            a + 111;
+#elif NEVER
+            a + 222;
+#else
+            a + 333;
+#endif
+        int m =
+#if NEVER
+            a * 444;
+#elif ON
+            a * 555;
+#else
+            a * 666;
+#endif
+        return n + m;
+    }
+}"));
+            request.Defines = new[] { "ON" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldResolveTheDirectives(result);
+            string text = result.ModifiedFiles.Single().NewText;
+            text.ShouldContain("111");
+            text.ShouldContain("555");
+            foreach (string leftOut in new[] { "222", "333", "444", "666" })
+            {
+                text.ShouldNotContain(leftOut);
+            }
+        }
+
+        /// <summary>
+        /// The directives that cut the expression body of a method whose mutant stays at the member level, where the
+        /// body becomes a return statement, are resolved.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesInAnExpressionBodyWithAMemberLevelMutant_AreResolved()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a) =>
+#if NEVER
+        0;
+#else
+        a += 1;
+#endif
+}"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Assignment" && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// A file without mutants is not written, so its directives stay as they are.
+        /// </summary>
+        [TestMethod]
+        public void Generate_FileWithoutMutants_IsNotWritten()
+        {
+            string mutated = WriteSource("A.cs", "class A\n{\n    int M(int a)\n    {\n        return a + 1;\n    }\n}\n");
+            string untouched = WriteSource("B.cs", "#if NEVER\nclass B0\n{\n}\n#else\nclass B\n{\n}\n#endif\n");
+            PrepareRequest request = Request(mutated, untouched);
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.ModifiedFiles.ShouldHaveSingleItem().Path.ShouldBe(mutated);
+        }
+
+        /// <summary>
+        /// Directives in a section that the define symbols leave out, such as an #error or a #pragma, are left out with
+        /// it.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesInALeftOutSection_AreLeftOut()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+#if NEVER
+#error never
+#pragma warning disable CS0219
+#endif
+        return a + 1;
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldResolveTheDirectives(result);
+            string text = result.ModifiedFiles.Single().NewText;
+            text.ShouldNotContain("#error");
+            text.ShouldNotContain("#pragma");
+        }
+
+        /// <summary>
+        /// A directive that stays, such as #pragma, starts a line wherever the copies of a mutant put it: in front of a
+        /// statement switched by an if, in front of an expression switched by a conditional, and in front of the brace
+        /// after an added return.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Update", "int n = 1;\n#pragma warning disable CS0219\n        n++;\n        return n;")]
+        [DataRow("Arithmetic", "int n =\n#pragma warning disable CS0219\n            a + 1;\n        return n;")]
+        [DataRow("Assignment", "return\n#pragma warning disable CS0219\n            a += 1;\n#pragma warning restore CS0219\n")]
+        public void Generate_DirectivesThatStay_StartALine(string type, string body)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        " + body + @"
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+            string text = result.ModifiedFiles.Single().NewText;
+            text.ShouldContain("#pragma");
+            foreach (string line in text.Split('\n').Where(line => line.Contains("#pragma")))
+            {
+                line.TrimStart().StartsWith("#pragma", StringComparison.Ordinal).ShouldBeTrue(text);
+            }
+        }
+
+        /// <summary>
+        /// The directives in front of a stackalloc array whose initializer is emptied are resolved.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeAStackallocSwitchedByAConditional_AreResolved()
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 class A
@@ -611,13 +755,13 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Initializer" && mutant.Status == MutantRecords.Pending);
-            ShouldKeepTheDirectivesOnce(result);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
-        /// An expression whose mutant is switched by a conditional keeps the directives in front of it once, in front of
-        /// the conditional, for each kind of expression mutant, including those whose replacement reuses a part of the
-        /// original that starts with the directives.
+        /// The directives in front of an expression whose mutant is switched by a conditional are resolved, for each kind
+        /// of expression mutant, including those whose replacement reuses a part of the original that starts with the
+        /// directives.
         /// </summary>
         [TestMethod]
         [DataRow("Arithmetic", "int", "a + 1")]
@@ -625,6 +769,7 @@ class A
         [DataRow("Logical", "bool", "f && g")]
         [DataRow("Boolean", "bool", "!f")]
         [DataRow("Bitwise", "int", "a & 1")]
+        [DataRow("Bitwise", "int", "a ^ 1")]
         [DataRow("Unary", "int", "-a")]
         [DataRow("Update", "int", "a++")]
         [DataRow("String", "string", "\"x\" + s")]
@@ -636,7 +781,7 @@ class A
         [DataRow("StringMethod", "string", "s.ToUpper()")]
         [DataRow("Initializer", "int[]", "new int[] { 1, 2 }")]
         [DataRow("Initializer", "object", "new System.Collections.Generic.List<int> { 1, 2 }")]
-        public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreWrittenOnce(string type, string valueType, string expression)
+        public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreResolved(string type, string valueType, string expression)
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 using System.Linq;
@@ -658,14 +803,14 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
-            ShouldKeepTheDirectivesOnce(result);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
-        /// A block whose mutant is switched by an if keeps the directives in front of it once, around the if.
+        /// The directives in front of a block whose mutant is switched by an if are resolved.
         /// </summary>
         [TestMethod]
-        public void Generate_DirectivesBeforeABlockSwitchedByAnIf_AreWrittenOnce()
+        public void Generate_DirectivesBeforeABlockSwitchedByAnIf_AreResolved()
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
 using System.Collections.Generic;
@@ -688,7 +833,7 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Block" && mutant.OriginalText.StartsWith("{"));
-            ShouldKeepTheDirectivesOnce(result);
+            ShouldResolveTheDirectives(result);
         }
 
         /// <summary>
@@ -814,15 +959,16 @@ class A
             };
         }
 
-        // The generated text compiles with the switch and holds each directive of the source once.
-        private static void ShouldKeepTheDirectivesOnce(GenerationResult result)
+        // The generated text compiles with the switch and holds none of the source's conditional or region directives.
+        private static void ShouldResolveTheDirectives(GenerationResult result)
         {
             string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
             string text = result.ModifiedFiles.Single().NewText;
-            CountOf(text, "#if NEVER").ShouldBe(1, text);
-            CountOf(text, "#else").ShouldBe(1, text);
-            CountOf(text, "#endif").ShouldBe(1, text);
+            foreach (string directive in new[] { "#if", "#elif", "#else", "#endif", "#region", "#endregion" })
+            {
+                CountOf(text, directive).ShouldBe(0, text);
+            }
         }
 
         // Cuts the record's span out of the file with its 1-based, end-exclusive line and column.
