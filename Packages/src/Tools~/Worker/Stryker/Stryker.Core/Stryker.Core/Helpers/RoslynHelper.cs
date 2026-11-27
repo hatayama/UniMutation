@@ -136,61 +136,9 @@ internal static class RoslynHelper
     /// <exception cref="InvalidOperationException">when mutation does not belong to this node.</exception>
     /// <remarks><paramref name="sourceNode"/> can be any node that includes the original, non mutated node described in the mutation.</remarks>
     public static T InjectMutation<T>(this T sourceNode, Mutation mutation) where T : SyntaxNode =>
-        sourceNode.Contains(mutation.OriginalNode) ? sourceNode.ReplaceNode(mutation.OriginalNode, Replacement(sourceNode, mutation))
+        sourceNode.Contains(mutation.OriginalNode) ? sourceNode.ReplaceNode(mutation.OriginalNode, mutation.ReplacementNode)
             // if this happens, there is a probably a bug in some orchestrator
             : throw new InvalidOperationException($"Cannot inject mutation '{mutation.ReplacementNode}' in '{sourceNode}' because we cannot find the original code.");
-
-    // The mutated copy holds the directives of the code it replaces only when the copied code closes every directive
-    // it opens: then each copy is whole on its own. When a directive in the copied code ends after it, only the
-    // original copy, written last, may hold it, so that the end after both copies closes it once.
-    private static SyntaxNode Replacement(SyntaxNode sourceNode, Mutation mutation) =>
-        HasWholeDirectives(sourceNode) ? mutation.ReplacementNode.WithTriviaFrom(mutation.OriginalNode) : mutation.ReplacementNode;
-
-    // Checks the directives inside the node, without the trivia in front of it and after it, which the
-    // instrumentation writes once outside the copies.
-    private static bool HasWholeDirectives(SyntaxNode node)
-    {
-        var open = new Stack<SyntaxKind>();
-        var first = node.GetFirstToken();
-        foreach (var token in node.DescendantTokens())
-        {
-            if (token == first)
-            {
-                continue;
-            }
-
-            foreach (var trivia in token.LeadingTrivia)
-            {
-                if (!Enter(open, trivia.Kind()))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return open.Count == 0;
-    }
-
-    // Applies one directive to the open groups; false when it closes or continues a group that is not open.
-    private static bool Enter(Stack<SyntaxKind> open, SyntaxKind kind)
-    {
-        switch (kind)
-        {
-            case SyntaxKind.IfDirectiveTrivia:
-            case SyntaxKind.RegionDirectiveTrivia:
-                open.Push(kind);
-                return true;
-            case SyntaxKind.ElifDirectiveTrivia:
-            case SyntaxKind.ElseDirectiveTrivia:
-                return open.Count > 0 && open.Peek() == SyntaxKind.IfDirectiveTrivia;
-            case SyntaxKind.EndIfDirectiveTrivia:
-                return open.Count > 0 && open.Pop() == SyntaxKind.IfDirectiveTrivia;
-            case SyntaxKind.EndRegionDirectiveTrivia:
-                return open.Count > 0 && open.Pop() == SyntaxKind.RegionDirectiveTrivia;
-            default:
-                return true;
-        }
-    }
 
     /// <summary>
     /// Get the gets accessor of a property, if any.

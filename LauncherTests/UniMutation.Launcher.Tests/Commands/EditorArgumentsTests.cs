@@ -26,6 +26,21 @@ namespace UniMutation.Launcher.Tests.Commands
             without.ShouldNotContain("-nographics");
         }
 
+        /// <summary>
+        /// The Editor of every command that launches one runs with Burst compilation off, so the mutant switch in a
+        /// Burst job runs as managed code instead of failing Burst's compilation.
+        /// </summary>
+        [TestMethod]
+        [DataRow("run")]
+        [DataRow("resume")]
+        [DataRow("dry-run")]
+        public void BurstCompilation_IsDisabledInTheEditor(string command)
+        {
+            string[] arguments = EditorArguments(command, false);
+
+            arguments.ShouldContain("--burst-disable-compilation");
+        }
+
         private static string[] EditorArguments(string command, bool noGraphics)
         {
             using LauncherFixture fixture = new LauncherFixture();

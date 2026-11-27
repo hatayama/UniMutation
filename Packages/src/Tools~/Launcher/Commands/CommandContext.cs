@@ -136,7 +136,9 @@ namespace UniMutation.Launcher.Commands
         /// </summary>
         public List<string> BatchArguments()
         {
-            List<string> arguments = new List<string> { "-batchmode" };
+            // Burst cannot compile the mutant switch that a mutant in a Burst job calls, so Burst's jobs run as managed
+            // code during a run. A project without the Burst package ignores the argument.
+            List<string> arguments = new List<string> { "-batchmode", "--burst-disable-compilation" };
             if (Options.NoGraphics)
             {
                 arguments.Add("-nographics");
