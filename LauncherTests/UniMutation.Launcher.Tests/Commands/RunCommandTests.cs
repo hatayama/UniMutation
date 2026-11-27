@@ -89,6 +89,46 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// A run from the Editor window that ends before it launches the Editor still waits for the window's Editor to
+        /// close before it records the end and opens the project again, so no second Editor opens the project.
+        /// </summary>
+        [TestMethod]
+        [DataRow("output under a file", 64)]
+        [DataRow("session exists", 8)]
+        public void Run_EndsEarlyFromTheWindow_WaitsForTheEditorToClose(string cause, int code)
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = EarlyFailure(fixture, cause);
+            using Process sleeper = Process.Start(fixture.Unity, "sleep");
+            DateTime killedAt = DateTime.MaxValue;
+            Task killer = Task.Run(() =>
+            {
+                Thread.Sleep(3000);
+                killedAt = DateTime.UtcNow;
+                sleeper.Kill(true);
+            });
+
+            LauncherResult result = fixture.Run(
+                "run", "--target", "T", "--tests", "U", "--output", output, "--reopen-editor",
+                "--wait-for-pid", sleeper.Id.ToString(CultureInfo.InvariantCulture));
+            DateTime returnedAt = DateTime.UtcNow;
+            killer.Wait();
+
+            result.Code.ShouldBe(code, result.ToString());
+            returnedAt.ShouldBeGreaterThanOrEqualTo(killedAt);
+            using (JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun)))
+            {
+                DateTime finishedAt = DateTime.ParseExact(
+                    lastRun.RootElement.GetProperty("finishedAtUtc").GetString()!, "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                    CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+                // The file has whole seconds, so the end may read up to a second before the kill.
+                finishedAt.ShouldBeGreaterThanOrEqualTo(killedAt.AddSeconds(-1));
+            }
+
+            WaitFor(fixture.FakeReopened).ShouldBeTrue();
+        }
+
+        /// <summary>
         /// A run from a terminal that ends before it launches the Editor leaves the last run as it was: the terminal
         /// shows the reason.
         /// </summary>
