@@ -237,10 +237,10 @@ namespace UniMutation.Editor.Running
         {
             if (tests.Count == 0)
             {
-                // An asmdef for more platforms than the Editor holds PlayMode tests, which a run does not start; saying so
-                // points at the usual cause.
+                // An asmdef for more platforms than the Editor holds PlayMode tests, which a run does not start. That is the
+                // usual cause, but an Editor-only assembly can also have no tests, so the hint is put as a condition.
                 throw new FatalSessionException("baseline failed: no EditMode tests ran in " + string.Join(", ", state.testAssemblies)
-                    + " (a test asmdef for more platforms than the Editor holds PlayMode tests)");
+                    + " (if a test asmdef is for more platforms than the Editor, its tests are PlayMode tests)");
             }
 
             if (failed.Length > 0)
