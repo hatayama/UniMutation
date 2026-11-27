@@ -534,6 +534,31 @@ class A
         }
 
         /// <summary>
+        /// A statement or an expression that is switched with its mutant, cut by directives that end after it, keeps
+        /// those directives once, so the #endif after both copies closes them.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Assignment", "n =\n#if NEVER\n        0;\n#else\n        a += 1;\n#endif\n        return n;")]
+        [DataRow("String", "bool r = s is\n#if NEVER\n        \"x\";\n#else\n        \"abc\";\n#endif\n        return r;")]
+        public void Generate_DirectivesEndingAfterASwitchedStatementOrExpression_AreWrittenOnce(string type, string body)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    object M(int a, int n, string s)
+    {
+        " + body + @"
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
         /// A stackalloc array whose initializer is emptied keeps the directives in front of it once.
         /// </summary>
         [TestMethod]
