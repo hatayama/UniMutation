@@ -25,7 +25,7 @@ failures=0
 # removed the session, so the copy taken at the start is what puts the sample back.
 cleanup() {
     if [ -f "$session/manifest.json" ]; then
-        sh "$entry" restore --project "$project" > /dev/null 2>&1
+        sh "$entry" restore --unity "$unity" --project "$project" > /dev/null 2>&1
     fi
 
     if [ -d "$work/sample" ] && ! checksums | diff -q "$work/before" - > /dev/null; then
@@ -135,7 +135,7 @@ if diff -q "$work/before" "$work/killed" > /dev/null; then
     fail "the sample was not mutated when the run was killed"
 fi
 
-sh "$entry" restore --project "$project"
+sh "$entry" restore --unity "$unity" --project "$project"
 code=$?
 if [ "$code" -ne 0 ]; then
     fail "restore exited $code"
