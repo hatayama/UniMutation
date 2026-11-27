@@ -105,11 +105,13 @@ namespace UniMutation.Editor.Tests.Worker
             Assert.That(references, Has.Member(Path.Combine(shared, "System.Collections.Immutable.dll")));
         }
 
-        // A 64-bit PE image with every data directory empty, so it has no CLI header, like a native DLL.
+        // A 64-bit PE image laid out like a native DLL: it has an import table, a resource table and an import address
+        // table, but no CLI header. The other directories are filled in so only the CLI header tells it from an assembly.
         private static byte[] NativePeImage()
         {
             const int peOffset = 0x80;
             const int optionalHeader = peOffset + 24;
+            const int directories = optionalHeader + 112;
             byte[] image = new byte[512];
             image[0] = (byte)'M';
             image[1] = (byte)'Z';
@@ -122,6 +124,13 @@ namespace UniMutation.Editor.Tests.Worker
             image[optionalHeader] = 0x0B;
             image[optionalHeader + 1] = 0x02;
             image[optionalHeader + 108] = 16;
+            foreach (int directory in new[] { 1, 2, 12 })
+            {
+                // An address of 0x1000 times the directory number and a size of 0x40, as little-endian 32-bit values.
+                image[directories + directory * 8 + 1] = (byte)(0x10 * directory);
+                image[directories + directory * 8 + 4] = 0x40;
+            }
+
             return image;
         }
 
