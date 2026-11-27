@@ -1,2 +1,5 @@
+# Every file is checked out with LF on every OS, so scripts and text comparisons behave the same on Windows.
+* text=auto eol=lf
+
 # The report viewer is pinned by its SHA-256, so its bytes must not change with line ending conversion.
 Packages/src/Tools~/Worker/Reporting/Viewer/mutation-test-elements.js -text
