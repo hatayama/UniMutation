@@ -5,6 +5,18 @@
   "unity": "6000.0",
   "description": "Mutation testing for Unity Test Framework (EditMode).",
   "license": "Apache-2.0",
+  "documentationUrl": "https://github.com/hatayama/UniMutation#readme",
+  "changelogUrl": "https://github.com/hatayama/UniMutation/blob/main/Packages/src/CHANGELOG.md",
+  "licensesUrl": "https://github.com/hatayama/UniMutation/blob/main/LICENSE",
+  "author": {
+    "name": "hatayama",
+    "url": "https://github.com/hatayama"
+  },
+  "keywords": [
+    "mutation testing",
+    "testing",
+    "test framework"
+  ],
   "dependencies": {
     "com.unity.test-framework": "1.6.0"
   }
