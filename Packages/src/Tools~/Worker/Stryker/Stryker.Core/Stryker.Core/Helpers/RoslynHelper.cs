@@ -136,7 +136,9 @@ internal static class RoslynHelper
     /// <exception cref="InvalidOperationException">when mutation does not belong to this node.</exception>
     /// <remarks><paramref name="sourceNode"/> can be any node that includes the original, non mutated node described in the mutation.</remarks>
     public static T InjectMutation<T>(this T sourceNode, Mutation mutation) where T : SyntaxNode =>
-        sourceNode.Contains(mutation.OriginalNode) ? sourceNode.ReplaceNode(mutation.OriginalNode, mutation.ReplacementNode)
+        // the replacement takes the trivia of the code it replaces, so a mutated copy of a statement or a block holds
+        // the same directives as the original copy and each copy is whole on its own
+        sourceNode.Contains(mutation.OriginalNode) ? sourceNode.ReplaceNode(mutation.OriginalNode, mutation.ReplacementNode.WithTriviaFrom(mutation.OriginalNode))
             // if this happens, there is a probably a bug in some orchestrator
             : throw new InvalidOperationException($"Cannot inject mutation '{mutation.ReplacementNode}' in '{sourceNode}' because we cannot find the original code.");
 

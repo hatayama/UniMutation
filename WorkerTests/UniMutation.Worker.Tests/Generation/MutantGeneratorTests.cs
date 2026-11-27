@@ -498,6 +498,70 @@ class A
         }
 
         /// <summary>
+        /// A declaration whose mutant is switched with the whole block, because the mutated code assigns or declares a
+        /// variable, keeps the directives that cut the declaration whole in each copy of the block.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Assignment", "int", "a += 1")]
+        [DataRow("Logical", "bool", "d.TryGetValue(1, out int v) && f")]
+        public void Generate_DirectivesInsideADeclarationSwitchedWithItsBlock_AreWholeInEachCopy(string type, string valueType, string expression)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    object M(int a, bool f, System.Collections.Generic.Dictionary<int, int> d)
+    {
+        " + valueType + @" n =
+#if NEVER
+            default;
+#else
+            " + expression + @";
+#endif
+        return n;
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+            string text = result.ModifiedFiles.Single().NewText;
+            CountOf(text, "#if NEVER").ShouldBe(2, text);
+            CountOf(text, "#else").ShouldBe(2, text);
+            CountOf(text, "#endif").ShouldBe(2, text);
+        }
+
+        /// <summary>
+        /// A stackalloc array whose initializer is emptied keeps the directives in front of it once.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeAStackallocSwitchedByAConditional_AreWrittenOnce()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M()
+    {
+        System.Span<int> n =
+#if NEVER
+            default;
+#else
+            stackalloc int[] { 1, 2 };
+#endif
+        return n.Length;
+    }
+}"));
+            request.MutatorTypes = new[] { "Initializer" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Initializer" && mutant.Status == MutantRecords.Pending);
+            ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
         /// An expression whose mutant is switched by a conditional keeps the directives in front of it once, in front of
         /// the conditional, for each kind of expression mutant, including those whose replacement reuses a part of the
         /// original that starts with the directives.
@@ -517,6 +581,8 @@ class A
         [DataRow("Linq", "int", "items.First()")]
         [DataRow("Math", "double", "System.Math.Floor(d)")]
         [DataRow("StringMethod", "string", "s.ToUpper()")]
+        [DataRow("Initializer", "int[]", "new int[] { 1, 2 }")]
+        [DataRow("Initializer", "object", "new System.Collections.Generic.List<int> { 1, 2 }")]
         public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreWrittenOnce(string type, string valueType, string expression)
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
