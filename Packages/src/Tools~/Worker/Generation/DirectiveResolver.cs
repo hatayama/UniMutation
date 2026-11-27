@@ -44,6 +44,15 @@ namespace UniMutation.Worker.Generation
             return text.ToString();
         }
 
+        /// <summary>
+        /// Whether <see cref="Write"/> writes <paramref name="trivia"/>: false for the resolved directives, a directive in a
+        /// section the symbols leave out, and the code they leave out.
+        /// </summary>
+        public static bool IsWritten(SyntaxTrivia trivia)
+        {
+            return !IsLeftOut(trivia);
+        }
+
         private static void WriteTrivia(StringBuilder text, SyntaxTriviaList trivia, string newLine)
         {
             foreach (SyntaxTrivia item in trivia)

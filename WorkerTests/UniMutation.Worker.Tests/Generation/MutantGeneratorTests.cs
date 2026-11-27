@@ -655,6 +655,24 @@ class A
         }
 
         /// <summary>
+        /// An expression body that starts its line is written with a space after the return that the mutant's copy gets,
+        /// with or without directives in front of it, so the text reads back as the mutated code.
+        /// </summary>
+        [TestMethod]
+        [DataRow("    int M(int a) =>\na += 1;\n")]
+        [DataRow("    int M(int a) =>\n#if NEVER\n0;\n#else\na += 1;\n#endif\n")]
+        public void Generate_ExpressionBodyAtTheStartOfALine_ReadsBack(string member)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A\n{\n" + member + "}\n"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Assignment" && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
         /// A file without mutants is not written, so its directives stay as they are.
         /// </summary>
         [TestMethod]
