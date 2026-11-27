@@ -49,9 +49,11 @@ namespace UniMutation.Editor.Window
         {
             titleContent = new GUIContent("UniMutation");
             projectRoot = Path.GetDirectoryName(Application.dataPath);
+            // The settings come first, so nothing that fails after them can leave the window without them and offer to
+            // reset settings that loaded fine.
+            LoadSettings();
             asmdefs = AsmdefCatalog.InProject();
             lastRun = LastRunStore.LoadOrNull(projectRoot);
-            LoadSettings();
         }
 
         private void LoadSettings()
@@ -86,7 +88,8 @@ namespace UniMutation.Editor.Window
         private void DrawSettingsError()
         {
             EditorGUILayout.HelpBox(settingsError, MessageType.Error);
-            if (GUILayout.Button("Reset settings"))
+            // Only a settings file that failed to load may be overwritten with the defaults.
+            if (settingsError.Length > 0 && GUILayout.Button("Reset settings"))
             {
                 settings = new UniMutationSettings();
                 SettingsStore.Save(projectRoot, settings);
