@@ -67,8 +67,7 @@ namespace UniMutation.E2E.Tests
                     run.Failures.Add("the sample's sources were not restored");
                 }
 
-                string mutantSwitch = SampleFiles.MutantSwitch(project);
-                if (File.Exists(mutantSwitch) || File.Exists(mutantSwitch + ".meta"))
+                if (SampleFiles.HasMutantSwitch(project))
                 {
                     run.Failures.Add("the mutant switch is still in the sample");
                 }

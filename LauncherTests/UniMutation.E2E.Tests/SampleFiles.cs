@@ -23,9 +23,13 @@ namespace UniMutation.E2E.Tests
             return Path.Combine(project, "Library", "UniMutation", "session");
         }
 
-        public static string MutantSwitch(string project)
+        /// <summary>
+        /// True when the mutant switch or its .meta is anywhere in the sample. The worker puts the switch next to the
+        /// target's assembly definition, so each target of the sample has its own place for it.
+        /// </summary>
+        public static bool HasMutantSwitch(string project)
         {
-            return Path.Combine(Sample(project), "Target", "UniMutation.MutantSwitch.g.cs");
+            return Directory.EnumerateFiles(Sample(project), "UniMutation.MutantSwitch.g.cs*", SearchOption.AllDirectories).Any();
         }
 
         /// <summary>
