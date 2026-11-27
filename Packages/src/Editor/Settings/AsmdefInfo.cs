@@ -1,0 +1,54 @@
+using System;
+using System.Linq;
+using UnityEngine;
+
+namespace UniMutation.Editor.Settings
+{
+    /// <summary>
+    /// The name of an assembly definition and whether it holds tests.
+    /// </summary>
+    internal sealed class AsmdefInfo
+    {
+        // The test runner assemblies by name and by the GUID of their asmdef, the two ways an asmdef can refer to them.
+        private static readonly string[] TestRunnerReferences =
+        {
+            "UnityEngine.TestRunner", "UnityEditor.TestRunner",
+            "GUID:27619889b8ba8c24980f49ee34dbb44a", "GUID:0acc523941302664db1f4e527237feb3",
+        };
+
+        public AsmdefInfo(string name, bool isTest)
+        {
+            Name = name;
+            IsTest = isTest;
+        }
+
+        public string Name { get; }
+
+        public bool IsTest { get; }
+
+        /// <summary>
+        /// Reads the text of a .asmdef file. It is a test assembly when it refers to a test runner assembly, asks for the
+        /// test assemblies the older way, or refers to NUnit directly.
+        /// </summary>
+        /// <exception cref="ArgumentException">The text is not JSON.</exception>
+        public static AsmdefInfo Parse(string json)
+        {
+            AsmdefJson asmdef = new AsmdefJson();
+            JsonUtility.FromJsonOverwrite(json, asmdef);
+            bool isTest = asmdef.references.Any(reference => TestRunnerReferences.Contains(reference))
+                || asmdef.optionalUnityReferences.Contains("TestAssemblies")
+                || asmdef.precompiledReferences.Contains("nunit.framework.dll");
+            return new AsmdefInfo(asmdef.name, isTest);
+        }
+
+        // The fields of a .asmdef file that tell a test assembly, by their names in the file for JsonUtility.
+        [Serializable]
+        private sealed class AsmdefJson
+        {
+            public string name = "";
+            public string[] references = new string[0];
+            public string[] optionalUnityReferences = new string[0];
+            public string[] precompiledReferences = new string[0];
+        }
+    }
+}
