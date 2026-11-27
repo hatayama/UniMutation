@@ -231,7 +231,7 @@ namespace UniMutation.Worker.Generation
             // stays where the arrow was, and what followed the semicolon (a comment, the line break) follows the brace.
             private static BlockSyntax ToBlock(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon, bool returnsValue)
             {
-                return OneLineBlock(arrow, Body(arrow.Expression, returnsValue))
+                return OneLineBlock(arrow, Body(arrow.Expression, semicolon, returnsValue))
                     .WithLeadingTrivia(arrow.GetLeadingTrivia())
                     .WithTrailingTrivia(semicolon.TrailingTrivia);
             }
@@ -241,7 +241,7 @@ namespace UniMutation.Worker.Generation
             {
                 AccessorDeclarationSyntax getter = SyntaxFactory.AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
                     .WithKeyword(SyntaxFactory.Token(SyntaxKind.GetKeyword).WithTrailingTrivia(SyntaxFactory.Space))
-                    .WithBody(OneLineBlock(arrow, Body(arrow.Expression, true)).WithTrailingTrivia(SyntaxFactory.Space));
+                    .WithBody(OneLineBlock(arrow, Body(arrow.Expression, semicolon, true)).WithTrailingTrivia(SyntaxFactory.Space));
                 return SyntaxFactory.AccessorList(
                         SyntaxFactory.Token(arrow.GetLeadingTrivia(), SyntaxKind.OpenBraceToken, SyntaxFactory.TriviaList(SyntaxFactory.Space)),
                         SyntaxFactory.SingletonList(getter),
@@ -260,9 +260,11 @@ namespace UniMutation.Worker.Generation
                     SyntaxFactory.Token(SyntaxKind.CloseBraceToken));
             }
 
-            private static StatementSyntax Body(ExpressionSyntax expression, bool returnsValue)
+            // The statement ends with the member's semicolon and what is in front of it, such as an #endif that closes
+            // a directive in the expression; what follows the semicolon follows the block instead.
+            private static StatementSyntax Body(ExpressionSyntax expression, SyntaxToken memberSemicolon, bool returnsValue)
             {
-                SyntaxToken semicolon = SyntaxFactory.Token(SyntaxKind.SemicolonToken);
+                SyntaxToken semicolon = SyntaxFactory.Token(memberSemicolon.LeadingTrivia, SyntaxKind.SemicolonToken, SyntaxFactory.TriviaList());
                 // "return throw" is not C#, so a throw expression becomes a throw statement whatever the member returns.
                 if (expression is ThrowExpressionSyntax thrown)
                 {

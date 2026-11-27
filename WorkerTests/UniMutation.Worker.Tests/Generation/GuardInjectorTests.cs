@@ -457,6 +457,39 @@ class C
         }
 
         /// <summary>
+        /// Directives in an expression body stay whole when it becomes a block: those in front of the expression and
+        /// those in front of the semicolon, whether the first branch is the one compiled or not.
+        /// </summary>
+        [TestMethod]
+        [DataRow("NEVER")]
+        [DataRow("!NEVER")]
+        public void Inject_MethodBodyWithDirectivesBeforeTheSemicolon_KeepsEachDirectiveOnce(string condition)
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C\n{\n    int M(int a) =>\n#if " + condition + "\n        a + 1\n#else\n        a - 1\n#endif\n        ;\n}",
+                root => Method(root, "M"));
+
+            CountEnter(result.AfterMember).ShouldBe(1);
+            ShouldHaveEachDirectiveOnce(result.AfterRoot, condition);
+        }
+
+        /// <summary>
+        /// Directives in the expression body of a property stay whole when it becomes a getter.
+        /// </summary>
+        [TestMethod]
+        [DataRow("NEVER")]
+        [DataRow("!NEVER")]
+        public void Inject_PropertyBodyWithDirectivesBeforeTheSemicolon_KeepsEachDirectiveOnce(string condition)
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C\n{\n    int f;\n    int P =>\n#if " + condition + "\n        f + 1\n#else\n        f - 1\n#endif\n        ;\n}",
+                root => Property(root, "P"));
+
+            CountEnter(result.AfterMember).ShouldBe(1);
+            ShouldHaveEachDirectiveOnce(result.AfterRoot, condition);
+        }
+
+        /// <summary>
         /// An expression body that Stryker has already turned into a block, as it does for a compound assignment it
         /// mutates as a statement, gets exactly one Enter.
         /// </summary>
@@ -587,6 +620,14 @@ class C
             }
 
             return new ExpressionBodyCase(before.ToString(), arrow!.ToString() + ";", arrow.Expression.ToString(), find(root), afterRoot);
+        }
+
+        private static void ShouldHaveEachDirectiveOnce(string text, string condition)
+        {
+            foreach (string directive in new[] { "#if " + condition + "\n", "#else\n", "#endif\n" })
+            {
+                (text.Split(directive).Length - 1).ShouldBe(1, directive + " in:\n" + text);
+            }
         }
 
         private static AccessorDeclarationSyntax Setter(SyntaxNode root)
