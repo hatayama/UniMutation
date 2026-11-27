@@ -86,6 +86,7 @@ with the same columns as `outcomes.tsv` and the columns of the run left empty.
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. |
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
+| `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
 | `--prepare-only` | off | Stop after mutating the target. |
 | `--nographics` | off | Launch Unity with `-nographics`, for Linux machines without a display. |
 
@@ -118,12 +119,32 @@ error with the restore command the next time you open the project.
 
 ### Mutations
 
-| Kind | Changes |
-|---|---|
-| Arithmetic | `+` ↔ `-`, `*` ↔ `/`, `%` → `*` (string `+` is left alone) |
-| Equality | `<` → `>` or `<=`, `>` → `<` or `>=`, `<=` → `>` or `<`, `>=` → `<` or `>`, `==` ↔ `!=` |
-| Logical | `&&` ↔ `\|\|`, `^` → `==` |
-| Boolean | `true` ↔ `false`, `!x` → `x` |
+`--mutators` picks the kinds by name, separated by commas, for `run` and `dry-run`. Without it a run uses every kind
+except Math and StringMethod, which are used only when named.
+
+| Kind | Changes | Default |
+|---|---|---|
+| Arithmetic | `+` ↔ `-`, `*` ↔ `/`, `%` → `*` (string `+` is left alone) | yes |
+| Equality | `<` → `>` or `<=`, `>` → `<` or `>=`, `<=` → `>` or `<`, `>=` → `<` or `>`, `==` ↔ `!=`; the same in relational patterns (`is > 5`), and `x is P` ↔ `x is not P` | yes |
+| Logical | `&&` ↔ `\|\|`, `^` → `==`; `and` ↔ `or` in patterns | yes |
+| Boolean | `true` ↔ `false`, `!x` → `x`, and the condition of an `if` or a `while` → `!(...)` unless it is a `==` or `!=` | yes |
+| Bitwise | `&` ↔ `\|`, `<<` ↔ `>>`, `x ^ y` → `~(x ^ y)` | yes |
+| Assignment | `+=` ↔ `-=`, `*=` ↔ `/=`, `%=` → `*=`, `&=` → `\|=` or `^=`, `\|=` → `&=` or `^=`, `^=` → `\|=` or `&=`, `<<=` ↔ `>>=`, `??=` → `=` | yes |
+| Unary | `-x` ↔ `+x`, `~x` → `x` | yes |
+| Update | `x++` ↔ `x--`, `++x` ↔ `--x` | yes |
+| String | a string literal → `""`, and `""` → `"Stryker was here!"`; an interpolated string → `$""`; `string.Empty` → `"Stryker was here!"`; `string.IsNullOrEmpty(x)` → `(x != null)` or `(x != "")`, and the same for `IsNullOrWhiteSpace` | yes |
+| NullCoalescing | `a ?? b` → `b`; when `b` can be null, also → `a` and `b ?? a` | yes |
+| Conditional | `c ? a : b` → `true ? a : b` or `false ? a : b` | yes |
+| Checked | `checked(x)` → `x` | yes |
+| Linq | `First` ↔ `FirstOrDefault`, `Single` ↔ `SingleOrDefault`, `Last` → `First`, `Any` ↔ `All`, `Skip` ↔ `Take`, `Min` ↔ `Max`, `Sum` → `Max`, `Count` → `Sum`, `OrderBy` ↔ `OrderByDescending`, `Concat` ↔ `Except`, `Union` ↔ `Intersect`, and other pairs | yes |
+| Initializer | an array, collection or object initializer → `{}` | yes |
+| Statement | removes an expression statement such as a call or `i++;` (not an assignment), or a `return;`, `break;`, `continue;`, `goto`, `throw` or `yield` statement | yes |
+| Block | removes the body of a method or a block; a method that returns a value then returns `default` | yes |
+| Math | `Math.Floor` ↔ `Math.Ceiling`, `Exp` → `Log`, `Log` → `Exp` or `Pow`, `Sin` → `Sinh`, `Cos` or `Tan`, and the other trigonometric and hyperbolic functions alike | no |
+| StringMethod | `ToUpper` ↔ `ToLower`, `StartsWith` ↔ `EndsWith`, `TrimStart` ↔ `TrimEnd`, `PadLeft` ↔ `PadRight`, `IndexOf` ↔ `LastIndexOf`; `Trim()` and `Substring(...)` → `""` | no |
+
+A replacement that does not compile, such as `>>>` in a project on C# 9, is left out of the run and reported as a
+compile error.
 
 ### Results
 
