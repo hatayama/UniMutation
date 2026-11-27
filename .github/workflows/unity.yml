@@ -1,5 +1,6 @@
 name: unity
-# Runs the EditMode tests in a licensed Unity Editor. The jobs are skipped when the license secrets are not set.
+# Runs the EditMode tests and the E2E tests in a licensed Unity Editor. The jobs are skipped when the license secrets are
+# not set.
 on:
   pull_request:
   workflow_dispatch:
@@ -23,7 +24,7 @@ jobs:
             echo "unity=false" >> "$GITHUB_OUTPUT"
             echo "::notice::UNITY_USERNAME and UNITY_PASSWORD are not set; the Unity jobs are skipped."
           fi
-  editmode:
+  unity:
     needs: secrets
     if: needs.secrets.outputs.unity == 'true'
     strategy:
@@ -57,8 +58,16 @@ jobs:
           unity="$UNITY_EDITOR_PATH"
           if command -v cygpath > /dev/null; then unity=$(cygpath -u "$unity"); fi
           sh scripts/run-editmode-tests.sh "$unity" "$PWD" "UniMutation.Editor.Tests;UniMutation.Sample.Tests" "$PWD/Library/UniMutation/dev/ci-editmode.xml"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: E2E
+        env:
+          UNIMUTATION_E2E_UNITY: ${{ env.UNITY_EDITOR_PATH }}
+          UNIMUTATION_E2E_NOGRAPHICS: ${{ runner.os == 'Linux' && '1' || '0' }}
+        run: dotnet test LauncherTests/UniMutation.E2E.Tests -c Release --logger "console;verbosity=detailed"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: editmode-${{ matrix.os }}
+          name: unity-${{ matrix.os }}
           path: Library/UniMutation/dev/
