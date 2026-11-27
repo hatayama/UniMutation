@@ -71,6 +71,22 @@ namespace UniMutation.Editor.Tests.Worker
             Assert.Throws<WorkerBuildException>(() => Key());
         }
 
+        /// <summary>
+        /// The worker is compiled only against managed assemblies: the Windows runtime folder also holds native DLLs,
+        /// which csc rejects as references.
+        /// </summary>
+        [Test]
+        public void ManagedReferences_SkipsNativeDlls()
+        {
+            string shared = Path.Combine(sources, "shared");
+            Directory.CreateDirectory(shared);
+            string managed = Path.Combine(shared, "managed.dll");
+            File.Copy(typeof(object).Assembly.Location, managed);
+            File.WriteAllText(Path.Combine(shared, "native.dll"), "not a PE");
+
+            Assert.That(WorkerBuilder.ManagedReferences(shared), Is.EqualTo(new[] { managed }));
+        }
+
         private string Key()
         {
             return WorkerBuilder.CacheKey(sources, "6000.0.85f2", "/csc");

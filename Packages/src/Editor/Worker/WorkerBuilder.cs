@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -104,9 +105,7 @@ namespace UniMutation.Editor.Worker
                 "-nologo", "-nostdlib+", "-target:exe", "-langversion:10", "-nullable:enable", "-optimize+",
                 "-out:\"" + Path.Combine(buildDirectory, DllName) + "\"",
             };
-            lines.AddRange(Directory.GetFiles(layout.SharedFrameworkDirectory, "*.dll")
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .Select(path => "-r:\"" + path + "\""));
+            lines.AddRange(ManagedReferences(layout.SharedFrameworkDirectory).Select(path => "-r:\"" + path + "\""));
             lines.Add("-r:\"" + Path.Combine(layout.CompilerDirectory, "Microsoft.CodeAnalysis.dll") + "\"");
             lines.Add("-r:\"" + Path.Combine(layout.CompilerDirectory, "Microsoft.CodeAnalysis.CSharp.dll") + "\"");
             lines.Add("-resource:\"" + RequiredFile(sourceDirectory, ViewerFileName) + "\"," + ViewerResourceName);
@@ -123,6 +122,31 @@ namespace UniMutation.Editor.Worker
             {
                 throw new WorkerBuildException(
                     "csc exited with " + result.ExitCode + ":\n" + result.StandardOutput + result.StandardError);
+            }
+        }
+
+        /// <summary>
+        /// The assemblies in the shared framework folder that the worker is compiled against, in ordinal order.
+        /// </summary>
+        internal static IReadOnlyList<string> ManagedReferences(string sharedFrameworkDirectory)
+        {
+            // The Windows runtime folder also holds native DLLs, which csc rejects as references (CS0009).
+            return Directory.GetFiles(sharedFrameworkDirectory, "*.dll")
+                .Where(IsManagedAssembly)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static bool IsManagedAssembly(string path)
+        {
+            try
+            {
+                AssemblyName.GetAssemblyName(path);
+                return true;
+            }
+            catch (BadImageFormatException)
+            {
+                return false;
             }
         }
 
