@@ -100,8 +100,9 @@ passing `""` to it.
 
 ### Commands
 
-The commands are the same on every OS. The examples use the macOS and Linux form; on Windows, put
-`powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation` in place of `sh "$UNIMUTATION"`.
+The commands are the same on every OS. The examples use the macOS and Linux form. On Windows, put
+`powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation` in place of `sh "$UNIMUTATION"`, and end a
+continued line with a backtick (`` ` ``) instead of `\`, which PowerShell would pass on as an argument.
 
 ```sh
 # List the mutants without changing the project.
