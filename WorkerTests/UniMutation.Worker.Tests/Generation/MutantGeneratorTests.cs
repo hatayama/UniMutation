@@ -463,6 +463,31 @@ class A
         }
 
         /// <summary>
+        /// A collection initializer that the initializer mutant empties is generated: the text the parser reads back for
+        /// it is the same code, so the run does not stop as if the generated text had changed meaning.
+        /// </summary>
+        [TestMethod]
+        public void Generate_EmptiedCollectionInitializer_IsGenerated()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Collections.Generic;
+class A
+{
+    List<int> M()
+    {
+        return new List<int> { 1, 2 };
+    }
+}"));
+            request.MutatorTypes = new[] { "Initializer" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Initializer");
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// An unsupported mutator type is rejected as an argument error.
         /// </summary>
         [TestMethod]
