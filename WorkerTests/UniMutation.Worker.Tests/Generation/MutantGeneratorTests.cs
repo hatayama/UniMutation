@@ -463,6 +463,99 @@ class A
         }
 
         /// <summary>
+        /// A statement whose mutant is switched by an if keeps the directives in front of it once, around the if, so the
+        /// generated text keeps the same #if structure and compiles.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeAStatementSwitchedByAnIf_AreWrittenOnce()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int[] items)
+    {
+        int n =
+#if NEVER
+            0;
+#else
+            1;
+#endif
+        for (int i = 0; i < items.Length; i++)
+        {
+            n = items[i];
+        }
+
+        return n;
+    }
+}"));
+            request.MutatorTypes = new[] { "Update" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Update");
+            ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
+        /// An expression whose mutant is switched by a conditional keeps the directives in front of it once, in front of
+        /// the conditional.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreWrittenOnce()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        int n =
+#if NEVER
+            0;
+#else
+            a + 1;
+#endif
+        return n;
+    }
+}"));
+            request.MutatorTypes = new[] { "Arithmetic" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Arithmetic");
+            ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
+        /// A block whose mutant is switched by an if keeps the directives in front of it once, around the if.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeABlockSwitchedByAnIf_AreWrittenOnce()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Collections.Generic;
+class A
+{
+    void M(List<int> items)
+    {
+#if NEVER
+        items.Clear();
+#else
+        items.Add(0);
+#endif
+        {
+            items.Add(1);
+        }
+    }
+}"));
+            request.MutatorTypes = new[] { "Block" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Block" && mutant.OriginalText.StartsWith("{"));
+            ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
         /// A collection initializer that the initializer mutant empties is generated: the text the parser reads back for
         /// it is the same code, so the run does not stop as if the generated text had changed meaning.
         /// </summary>
@@ -520,6 +613,17 @@ class A
                 DryRun = true,
                 SessionDirectory = Path.Combine(projectRoot, "Library", "UniMutation", "session"),
             };
+        }
+
+        // The generated text compiles with the switch and holds each directive of the source once.
+        private static void ShouldKeepTheDirectivesOnce(GenerationResult result)
+        {
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+            string text = result.ModifiedFiles.Single().NewText;
+            CountOf(text, "#if NEVER").ShouldBe(1, text);
+            CountOf(text, "#else").ShouldBe(1, text);
+            CountOf(text, "#endif").ShouldBe(1, text);
         }
 
         // Cuts the record's span out of the file with its 1-based, end-exclusive line and column.

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using UniMutation.Worker.StrykerShims;
@@ -218,7 +219,8 @@ internal class MutationStore
             store.Select(m => (m, ((StatementSyntax)sourceNode).InjectMutation(m.Mutation))));
         store.Clear();
 
-        return result as BlockSyntax ?? SyntaxFactory.Block(result);
+        // the trivia goes in front of the new block, not inside it, where a directive would follow the brace
+        return result as BlockSyntax ?? SyntaxFactory.Block(result.WithoutTrivia()).WithTriviaFrom(result);
     }
 
     /// <summary>
@@ -244,7 +246,8 @@ internal class MutationStore
         var result = _mutantPlacer.PlaceStatementControlledMutations(mutatedNode,
             blockStore.Store.Select(m => (m, wrapper(originalNode.InjectMutation(m.Mutation)))));
         blockStore.Store.Clear();
-        return result as BlockSyntax ?? SyntaxFactory.Block(result);
+        // the trivia goes in front of the new block, not inside it, where a directive would follow the brace
+        return result as BlockSyntax ?? SyntaxFactory.Block(result.WithoutTrivia()).WithTriviaFrom(result);
     }
 
     private sealed class PendingMutations

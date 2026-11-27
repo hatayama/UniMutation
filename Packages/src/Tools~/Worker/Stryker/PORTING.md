@@ -78,6 +78,15 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     under `using static System.Math;` were. The upstream tests of member calls pass no semantic model, which takes
     the text-based branch, so they did not show it.
 
+11. `Stryker.Core/Stryker.Core/Instrumentation/IfInstrumentationEngine.cs`,
+    `Stryker.Core/Stryker.Core/Instrumentation/ConditionalInstrumentationEngine.cs` and
+    `Stryker.Core/Stryker.Core/Mutants/MutationStore.cs`: the trivia in front of a switched statement, block or
+    expression is written once, in front of the injected `if`, conditional or block. Upstream also kept it on the
+    mutated copy of a statement or block, on the original expression inside the conditional, and after the opening
+    brace of the block made to hold an `if`. Compiled directly, the copies do no harm; written out as text, a
+    directive such as `#else` in that trivia comes out twice or after a brace, which does not compile (CS1028,
+    CS1040).
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.

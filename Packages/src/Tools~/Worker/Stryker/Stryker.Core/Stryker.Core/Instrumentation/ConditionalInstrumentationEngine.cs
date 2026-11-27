@@ -25,7 +25,9 @@ internal class ConditionalInstrumentationEngine : BaseEngine<ParenthesizedExpres
                 SyntaxFactory.ConditionalExpression(
                     condition: condition,
                     whenTrue: mutated,
-                    whenFalse: original)).
+                    // the original's trivia goes in front of the conditional only, so a directive in it is written once;
+                    // the mutated copy is built with whitespace only
+                    whenFalse: original.WithoutTrivia())).
         WithTriviaFrom(original).
         // Mark this node as a MutationConditional node. Store the MutantId in the annotation to retrace the mutant later
         WithAdditionalAnnotations(Marker);

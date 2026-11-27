@@ -24,17 +24,11 @@ internal class IfInstrumentationEngine : BaseEngine<IfStatementSyntax>
     /// <remarks>This method works with statement and block.</remarks>
     public IfStatementSyntax InjectIf(ExpressionSyntax condition, StatementSyntax originalNode, StatementSyntax mutatedNode)
     {
-        if (originalNode is BlockSyntax)
-        {
-            return SyntaxFactory.IfStatement(condition,
-                AsBlock(mutatedNode),
-                SyntaxFactory.ElseClause(originalNode))
-                .WithAdditionalAnnotations(Marker);
-        }
-        // if we mutate a single statement, we move the directives and comment around the control structure
+        // we move the directives and comment around the control structure; the mutated copy holds the same ones, so
+        // keeping them there too would write each directive twice
         var block = AsBlock(originalNode);
         return SyntaxFactory.IfStatement(condition,
-                AsBlock(mutatedNode),
+                AsBlock(mutatedNode).WithoutTrivia(),
                 SyntaxFactory.ElseClause(block.WithoutTrivia()))
             .WithTriviaFrom(block)
             .WithAdditionalAnnotations(Marker);
