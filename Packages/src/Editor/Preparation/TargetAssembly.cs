@@ -91,10 +91,13 @@ namespace UniMutation.Editor.Preparation
                 .ToList();
             // Unity also compiles with the symbols of the assembly's response file (csc.rsp) and of the additional
             // compiler arguments, but leaves them out of the assembly's defines. The mutated files hold only the code
-            // these symbols keep, so a missing one would put other code in front of the tests.
+            // these symbols keep, so a missing one would put other code in front of the tests. Unity splits the response
+            // file's "-define:A;B;" without trimming, and the empty symbol it leaves would stop the worker's compile.
             List<string> defines = target.defines
                 .Concat(CompilationPipeline.GetResponseFileDefinesFromAssemblyName(assemblyName) ?? new string[0])
                 .Concat(CompilerArgumentDefines.Parse(target.compilerOptions.AdditionalCompilerArguments ?? new string[0]))
+                .Select(define => define.Trim())
+                .Where(define => define.Length > 0)
                 .Distinct()
                 .ToList();
             string languageVersion = target.compilerOptions.LanguageVersion;
