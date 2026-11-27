@@ -101,16 +101,6 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     statement level, because its operands declare a variable, is written in place, where `a || b && c` with `&&`
     replaced would read as `(a || b) || c`.
 
-14. `Stryker.Core/Stryker.Core/Helpers/RoslynHelper.cs` and
-    `Stryker.Core/Stryker.Core/Instrumentation/ConditionalInstrumentationEngine.cs`: a replacement put into a copy of
-    the code takes the trivia of the code it replaces when the copied code closes every directive it opens, and the
-    conditional takes the trivia off both of its branches. Most mutators build the replacement with whitespace only,
-    so a mutated copy of a statement or a block lost a directive in front of the mutated code but kept the ones after
-    it, such as the `#endif` of a declaration that a `#if`/`#else` cuts after its `=`. When the directives end after
-    the copied code, the replacement keeps its own trivia, so only the original copy, written last, holds them and the
-    end after both copies closes them once. The array initializer mutator keeps the trivia instead, which wrote a
-    directive inside the conditional, after its `?`. Each of these does not compile as text (CS1027, CS1028, CS1040).
-
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.
