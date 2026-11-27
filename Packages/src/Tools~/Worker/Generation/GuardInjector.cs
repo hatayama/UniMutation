@@ -10,7 +10,7 @@ namespace UniMutation.Worker.Generation
     /// <summary>
     /// Adds the switch's guards to mutated code so a mutant that loops or recurses forever is stopped in-process:
     /// Enter at the start of each member that contains a pending mutant, and LoopTick at the start of every loop body
-    /// in a file that contains one.
+    /// in a file that contains one. An expression-bodied member that needs Enter becomes a block body on the same lines.
     /// </summary>
     internal static class GuardInjector
     {
@@ -50,7 +50,15 @@ namespace UniMutation.Worker.Generation
             public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
             {
                 MethodDeclarationSyntax visited = (MethodDeclarationSyntax)base.VisitMethodDeclaration(node)!;
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, ReturnsValue(node.Modifiers, node.ReturnType)))
+                    : visited;
             }
 
             public override SyntaxNode? VisitConstructorDeclaration(ConstructorDeclarationSyntax node)
@@ -63,38 +71,105 @@ namespace UniMutation.Worker.Generation
                     return visited;
                 }
 
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, false))
+                    : visited;
             }
 
             public override SyntaxNode? VisitDestructorDeclaration(DestructorDeclarationSyntax node)
             {
                 DestructorDeclarationSyntax visited = (DestructorDeclarationSyntax)base.VisitDestructorDeclaration(node)!;
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, false))
+                    : visited;
             }
 
             public override SyntaxNode? VisitOperatorDeclaration(OperatorDeclarationSyntax node)
             {
                 OperatorDeclarationSyntax visited = (OperatorDeclarationSyntax)base.VisitOperatorDeclaration(node)!;
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, true))
+                    : visited;
             }
 
             public override SyntaxNode? VisitConversionOperatorDeclaration(ConversionOperatorDeclarationSyntax node)
             {
                 ConversionOperatorDeclarationSyntax visited =
                     (ConversionOperatorDeclarationSyntax)base.VisitConversionOperatorDeclaration(node)!;
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, true))
+                    : visited;
             }
 
             public override SyntaxNode? VisitAccessorDeclaration(AccessorDeclarationSyntax node)
             {
                 AccessorDeclarationSyntax visited = (AccessorDeclarationSyntax)base.VisitAccessorDeclaration(node)!;
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                // Only a getter has a value to return; set, init, add and remove run their expression.
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, node.IsKind(SyntaxKind.GetAccessorDeclaration)))
+                    : visited;
             }
 
             public override SyntaxNode? VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
             {
                 LocalFunctionStatementSyntax visited = (LocalFunctionStatementSyntax)base.VisitLocalFunctionStatement(node)!;
-                return MustEnter(node, visited.Body) ? visited.WithBody(PrependEnter(visited.Body!)) : visited;
+                if (MustEnter(node, visited.Body))
+                {
+                    return visited.WithBody(PrependEnter(visited.Body!));
+                }
+
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithBody(ToBlock(visited.ExpressionBody!, visited.SemicolonToken, ReturnsValue(node.Modifiers, node.ReturnType)))
+                    : visited;
+            }
+
+            public override SyntaxNode? VisitPropertyDeclaration(PropertyDeclarationSyntax node)
+            {
+                PropertyDeclarationSyntax visited = (PropertyDeclarationSyntax)base.VisitPropertyDeclaration(node)!;
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithAccessorList(ToGetter(visited.ExpressionBody!, visited.SemicolonToken))
+                    : visited;
+            }
+
+            public override SyntaxNode? VisitIndexerDeclaration(IndexerDeclarationSyntax node)
+            {
+                IndexerDeclarationSyntax visited = (IndexerDeclarationSyntax)base.VisitIndexerDeclaration(node)!;
+                return MustEnterExpressionBody(node, visited.ExpressionBody)
+                    ? visited.WithExpressionBody(null).WithSemicolonToken(default)
+                        .WithAccessorList(ToGetter(visited.ExpressionBody!, visited.SemicolonToken))
+                    : visited;
             }
 
             public override SyntaxNode? VisitForStatement(ForStatementSyntax node)
@@ -130,8 +205,78 @@ namespace UniMutation.Worker.Generation
             // Looks at the original node: the visited one is rebuilt, but the mutant annotations are the same.
             private bool MustEnter(SyntaxNode original, BlockSyntax? visitedBody)
             {
-                // Expression bodies, abstract and extern members have no block to put the guard in.
+                // Abstract and extern members have no body to put the guard in.
                 return visitedBody != null && ContainsPending(original, pendingIds);
+            }
+
+            private bool MustEnterExpressionBody(SyntaxNode original, ArrowExpressionClauseSyntax? visitedExpressionBody)
+            {
+                return visitedExpressionBody != null && ContainsPending(original, pendingIds);
+            }
+
+            // The same rule as Stryker uses for the default return it adds: a method returns a value unless it is void,
+            // and an async method does when its return type has type arguments, so a task-like type of the user's own is
+            // handled like Task and ValueTask.
+            private static bool ReturnsValue(SyntaxTokenList modifiers, TypeSyntax returnType)
+            {
+                if (modifiers.Any(SyntaxKind.AsyncKeyword))
+                {
+                    return returnType.DescendantNodesAndSelf().OfType<GenericNameSyntax>().Any();
+                }
+
+                return !(returnType is PredefinedTypeSyntax predefined && predefined.Keyword.IsKind(SyntaxKind.VoidKeyword));
+            }
+
+            // "=> expression;" becomes "{ Enter(); return expression; }" on the same lines: the arrow's own trivia
+            // stays where the arrow was, and what followed the semicolon (a comment, the line break) follows the brace.
+            private static BlockSyntax ToBlock(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon, bool returnsValue)
+            {
+                return OneLineBlock(arrow, Body(arrow.Expression, returnsValue))
+                    .WithLeadingTrivia(arrow.GetLeadingTrivia())
+                    .WithTrailingTrivia(semicolon.TrailingTrivia);
+            }
+
+            // "=> expression;" of a property or an indexer becomes "{ get { Enter(); return expression; } }".
+            private static AccessorListSyntax ToGetter(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon)
+            {
+                AccessorDeclarationSyntax getter = SyntaxFactory.AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
+                    .WithKeyword(SyntaxFactory.Token(SyntaxKind.GetKeyword).WithTrailingTrivia(SyntaxFactory.Space))
+                    .WithBody(OneLineBlock(arrow, Body(arrow.Expression, true)).WithTrailingTrivia(SyntaxFactory.Space));
+                return SyntaxFactory.AccessorList(
+                        SyntaxFactory.Token(arrow.GetLeadingTrivia(), SyntaxKind.OpenBraceToken, SyntaxFactory.TriviaList(SyntaxFactory.Space)),
+                        SyntaxFactory.SingletonList(getter),
+                        SyntaxFactory.Token(SyntaxKind.CloseBraceToken).WithTrailingTrivia(semicolon.TrailingTrivia));
+            }
+
+            // "{ Enter(); statement }" where Enter keeps the arrow's trailing trivia, so an expression that started the
+            // next line still does.
+            private static BlockSyntax OneLineBlock(ArrowExpressionClauseSyntax arrow, StatementSyntax statement)
+            {
+                StatementSyntax enter = SyntaxFactory.ParseStatement(SwitchSource.EnterStatement)
+                    .WithTrailingTrivia(arrow.ArrowToken.TrailingTrivia);
+                return SyntaxFactory.Block(
+                    SyntaxFactory.Token(SyntaxKind.OpenBraceToken).WithTrailingTrivia(SyntaxFactory.Space),
+                    SyntaxFactory.List(new[] { enter, statement.WithTrailingTrivia(SyntaxFactory.Space) }),
+                    SyntaxFactory.Token(SyntaxKind.CloseBraceToken));
+            }
+
+            private static StatementSyntax Body(ExpressionSyntax expression, bool returnsValue)
+            {
+                SyntaxToken semicolon = SyntaxFactory.Token(SyntaxKind.SemicolonToken);
+                // "return throw" is not C#, so a throw expression becomes a throw statement whatever the member returns.
+                if (expression is ThrowExpressionSyntax thrown)
+                {
+                    return SyntaxFactory.ThrowStatement(thrown.ThrowKeyword, thrown.Expression, semicolon);
+                }
+
+                // A ref return is a ref expression here, which a return statement takes as it is. The expression's
+                // indentation goes before "return", for an expression that starts its own line.
+                return returnsValue
+                    ? SyntaxFactory.ReturnStatement(
+                        SyntaxFactory.Token(expression.GetLeadingTrivia(), SyntaxKind.ReturnKeyword, SyntaxFactory.TriviaList(SyntaxFactory.Space)),
+                        expression.WithoutLeadingTrivia(),
+                        semicolon)
+                    : SyntaxFactory.ExpressionStatement(expression, semicolon);
             }
 
             // Code that runs while the type initializes runs once; a guard exception there would break the type

@@ -15,6 +15,7 @@ namespace UniMutation.Worker.Tests.Generation
     {
         private const string Enter = "global::UniMutation.Generated.MutantSwitch.Enter();";
         private const string LoopTick = "global::UniMutation.Generated.MutantSwitch.LoopTick();";
+        private static readonly string[] FirstFour = { "Arithmetic", "Equality", "Logical", "Boolean" };
 
         private const string Source = @"using System.Collections.Generic;
 class C
@@ -158,19 +159,321 @@ class C
         }
 
         /// <summary>
-        /// An expression-bodied method with a pending mutant keeps its expression body (Stryker switches the mutant
-        /// inside the expression) and gets no Enter, since there is no block to put it in.
+        /// An expression-bodied method with a pending mutant becomes a block body that starts with Enter and still
+        /// switches the mutant inside the expression.
         /// </summary>
         [TestMethod]
-        public void Inject_ExpressionBodiedMethodWithPendingMutant_StaysExpressionBodiedWithoutEnter()
+        public void Inject_ExpressionBodiedMethodWithPendingMutant_GetsABlockWithEnter()
         {
             CompilationUnitSyntax root = InjectAllPending();
 
             MethodDeclarationSyntax method = Method(root, "ExpressionBodied");
-            method.ExpressionBody.ShouldNotBeNull();
-            method.ExpressionBody!.ToString().ShouldContain("MutantSwitch.Is(");
-            CountEnter(method).ShouldBe(0);
+            method.Body.ShouldNotBeNull();
+            method.ExpressionBody.ShouldBeNull();
+            CountEnter(method).ShouldBe(1);
+            method.Body!.ToString().ShouldContain("MutantSwitch.Is(");
         }
+
+        /// <summary>
+        /// An expression-bodied void method becomes a block with Enter and the expression as a statement, on the same line.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedVoidMethod_GetsABlockWithEnter()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { void F(int x) { } void M(int a, int b) => F(a + b); }", root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied method that returns a value becomes a block with Enter that returns the expression.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedMethod_ReturnsTheExpression()
+        {
+            ExpressionBodyCase result = InjectExpressionBody("class C { int M(int a) => a + 1; }", root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// A throw expression body becomes a throw statement, since "return throw" is not C#.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ThrowExpressionBody_BecomesAThrowStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int M(int a) => throw new System.ArgumentException((a + 1).ToString()); }", root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An async method that returns a plain Task has nothing to return, so its awaited expression becomes a statement.
+        /// </summary>
+        [TestMethod]
+        public void Inject_AsyncTaskBody_IsAStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "using System.Threading.Tasks; class C { Task X(int v) { return Task.CompletedTask; } async Task M(int a) => await X(a + 1); }",
+                root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An async method that returns a Task of a value returns its awaited expression.
+        /// </summary>
+        [TestMethod]
+        public void Inject_AsyncTaskOfTBody_Returns()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "using System.Threading.Tasks; class C { Task<int> Y(int v) { return Task.FromResult(v); } async Task<int> M(int a) => await Y(a + 1); }",
+                root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// An async method that returns a ValueTask has nothing to return, as with a plain Task.
+        /// </summary>
+        [TestMethod]
+        public void Inject_AsyncValueTaskBody_IsAStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "using System.Threading.Tasks; class C { ValueTask X(int v) { return default; } async ValueTask M(int a) => await X(a + 1); }",
+                root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An async void method has nothing to return.
+        /// </summary>
+        [TestMethod]
+        public void Inject_AsyncVoidBody_IsAStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "using System.Threading.Tasks; class C { Task X(int v) { return Task.CompletedTask; } async void M(int a) => await X(a + 1); }",
+                root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An async method whose own task-like type has no type argument has nothing to return, whatever the type's name.
+        /// Only the text is checked: compiling it would need the type's method builder.
+        /// </summary>
+        [TestMethod]
+        public void Inject_AsyncCustomTaskLikeBody_IsAStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "using System.Threading.Tasks; class MyTask { } class C { Task X(int v) { return Task.CompletedTask; } async MyTask M(int a) => await X(a + 1); }",
+                root => Method(root, "M"), false);
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An async method whose own task-like type has a type argument returns its awaited expression.
+        /// Only the text is checked: compiling it would need the type's method builder.
+        /// </summary>
+        [TestMethod]
+        public void Inject_AsyncCustomGenericTaskLikeBody_Returns()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "using System.Threading.Tasks; class MyTask<T> { } class C { Task<int> Y(int v) { return Task.FromResult(v); } async MyTask<int> M(int a) => await Y(a + 1); }",
+                root => Method(root, "M"), false);
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// A method that returns by reference returns its ref expression.
+        /// </summary>
+        [TestMethod]
+        public void Inject_RefReturnBody_ReturnsByRef()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int[] arr = new int[3]; ref int M(int i) => ref arr[i + 1]; }", root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied property becomes a property with a getter that starts with Enter.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedProperty_GetsAGetter()
+        {
+            ExpressionBodyCase result = InjectExpressionBody("class C { int a; int P => a + 1; }", root => Property(root, "P"));
+
+            result.ShouldBecome("{ get { ENTER return EXPR; } }");
+        }
+
+        /// <summary>
+        /// An expression-bodied indexer becomes an indexer with a getter that starts with Enter.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedIndexer_GetsAGetter()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int this[int i] => i + 1; }", root => root.DescendantNodes().OfType<IndexerDeclarationSyntax>().Single());
+
+            result.ShouldBecome("{ get { ENTER return EXPR; } }");
+        }
+
+        /// <summary>
+        /// An expression-bodied get accessor returns its expression; set, init, add and remove accessors run it as a
+        /// statement.
+        /// </summary>
+        [TestMethod]
+        [DataRow("class C { int f; int P { get => f + 1; set { f = value; } } }", "get", "{ ENTER return EXPR; }")]
+        [DataRow("class C { int f; int P { get { return f; } set => f = value + 1; } }", "set", "{ ENTER EXPR; }")]
+        [DataRow("class C { int f; int P { get { return f; } init => f = value + 1; } }", "init", "{ ENTER EXPR; }")]
+        [DataRow("class C { int n; event System.Action E { add => n = n + 1; remove { n = 0; } } }", "add", "{ ENTER EXPR; }")]
+        [DataRow("class C { int n; event System.Action E { add { n = 0; } remove => n = n - 1; } }", "remove", "{ ENTER EXPR; }")]
+        public void Inject_ExpressionBodiedAccessors(string source, string keyword, string expected)
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                source, root => root.DescendantNodes().OfType<AccessorDeclarationSyntax>().Single(accessor => accessor.Keyword.Text == keyword));
+
+            result.ShouldBecome(expected);
+        }
+
+        /// <summary>
+        /// An expression-bodied operator returns its expression.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedOperator_Returns()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int v; C(int v) { this.v = v; } public static C operator +(C a, C b) => new C(a.v + b.v); }",
+                root => root.DescendantNodes().OfType<OperatorDeclarationSyntax>().Single());
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied conversion operator returns its expression.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedConversionOperator_Returns()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int v; public static implicit operator int(C c) => c.v + 1; }",
+                root => root.DescendantNodes().OfType<ConversionOperatorDeclarationSyntax>().Single());
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied instance constructor runs its expression as a statement.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedConstructor_IsAStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int v; C(int a) => v = a + 1; }", root => root.DescendantNodes().OfType<ConstructorDeclarationSyntax>().Single());
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied destructor runs its expression as a statement.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedDestructor_IsAStatement()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { static void F(int x) { } ~C() => F(1 + 2); }", root => root.DescendantNodes().OfType<DestructorDeclarationSyntax>().Single());
+
+            result.ShouldBecome("{ ENTER EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied local function returns its expression.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedLocalFunction_Returns()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { int M(int a) { return L(a); int L(int x) => x + 1; } }",
+                root => root.DescendantNodes().OfType<LocalFunctionStatementSyntax>().Single());
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+        }
+
+        /// <summary>
+        /// An expression-bodied static constructor keeps its expression body and gets no Enter: a guard exception there
+        /// would break the type's initialization for every later mutant.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodiedStaticConstructor_StaysWithoutEnter()
+        {
+            ExpressionBodyCase result = InjectExpressionBody(
+                "class C { static int s; static C() => s = 1 + 2; }", root => root.DescendantNodes().OfType<ConstructorDeclarationSyntax>().Single());
+
+            result.After.ShouldBe(result.Before);
+        }
+
+        /// <summary>
+        /// An expression-bodied member without a pending mutant is left as it is, even when another member of the file
+        /// has one.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodyWithoutMutant_IsUnchanged()
+        {
+            ExpressionBodyCase result = InjectExpressionBody("class C { int M(int a) => a; int N(int b) => b + 1; }", root => Method(root, "M"));
+
+            result.After.ShouldBe(result.Before);
+        }
+
+        /// <summary>
+        /// A comment after the semicolon stays on the member's line, behind the new closing brace.
+        /// </summary>
+        [TestMethod]
+        public void Inject_ExpressionBodyTrailingComment_StaysOnTheLine()
+        {
+            ExpressionBodyCase result = InjectExpressionBody("class C { int M(int a) => a + 1; // c\n}", root => Method(root, "M"));
+
+            result.ShouldBecome("{ ENTER return EXPR; }");
+            result.AfterRoot.Split('\n')[0].ShouldEndWith("} // c");
+        }
+
+        /// <summary>
+        /// A body whose arrow starts the next line, or whose expression does, keeps every line where it was.
+        /// </summary>
+        [TestMethod]
+        [DataRow("class C { int M(int a)\n    => a + 1;\n}")]
+        [DataRow("class C { int M(int a) =>\n    a + 1;\n}")]
+        public void Inject_ExpressionBodyOverTwoLines_KeepsTheLines(string source)
+        {
+            ExpressionBodyCase result = InjectExpressionBody(source, root => Method(root, "M"));
+
+            CountEnter(result.AfterMember).ShouldBe(1);
+            ((MethodDeclarationSyntax)result.AfterMember).Body!.Statements.Last().ToString().ShouldBe("return " + result.Expression + ";");
+        }
+
+        /// <summary>
+        /// An expression body that Stryker has already turned into a block, as it does for a compound assignment it
+        /// mutates as a statement, gets exactly one Enter.
+        /// </summary>
+        [TestMethod]
+        public void Inject_StrykerConvertedExpressionBody_GetsOneEnter()
+        {
+            const string Source = "class C { int f; int P { get => f; set => f += value; } }";
+            SyntaxTree mutated = MutateWithTypes(Source, new[] { "Assignment" }, out CsharpMutantOrchestrator orchestrator);
+            AccessorDeclarationSyntax before = Setter(mutated.GetRoot());
+            before.Body.ShouldNotBeNull("Stryker no longer turns the mutated setter into a block; pick another fragment");
+
+            SyntaxNode root = GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet()).GetRoot();
+
+            CountEnter(Setter(root)).ShouldBe(1);
+            TestCompilation.Errors(root.ToFullString(), SwitchSource.Text).ShouldBeEmpty();
+        }
+
 
         /// <summary>
         /// Every for, foreach, deconstructing foreach, while and do loop body starts with LoopTick, and a single
@@ -263,6 +566,34 @@ class C
             Body(root, "Loops").Statements.First().ToString().ShouldBe(Enter);
         }
 
+        // Mutates the source with the first four mutator types, checks that the member is still expression-bodied before
+        // the guards go in, and injects them with every mutant pending. The output must compile with the switch, unless
+        // compile is false, and keep every line where it was.
+        private static ExpressionBodyCase InjectExpressionBody(string source, System.Func<CompilationUnitSyntax, SyntaxNode> find, bool compile = true)
+        {
+            SyntaxTree mutated = MutateWithTypes(source, FirstFour, out CsharpMutantOrchestrator orchestrator);
+            SyntaxNode before = find((CompilationUnitSyntax)mutated.GetRoot());
+            ArrowExpressionClauseSyntax? arrow = before.ChildNodes().OfType<ArrowExpressionClauseSyntax>().SingleOrDefault();
+            arrow.ShouldNotBeNull("Stryker turned the member into a block before the guards; pick a fragment it leaves alone");
+
+            CompilationUnitSyntax root =
+                (CompilationUnitSyntax)GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet()).GetRoot();
+
+            string afterRoot = root.ToFullString();
+            afterRoot.Split('\n').Length.ShouldBe(mutated.GetRoot().ToFullString().Split('\n').Length);
+            if (compile)
+            {
+                TestCompilation.Errors(afterRoot, SwitchSource.Text).ShouldBeEmpty();
+            }
+
+            return new ExpressionBodyCase(before.ToString(), arrow!.ToString() + ";", arrow.Expression.ToString(), find(root), afterRoot);
+        }
+
+        private static AccessorDeclarationSyntax Setter(SyntaxNode root)
+        {
+            return root.DescendantNodes().OfType<AccessorDeclarationSyntax>().Single(accessor => accessor.Keyword.Text == "set");
+        }
+
         private static CompilationUnitSyntax InjectAllPending()
         {
             SyntaxTree mutated = Mutate(Source, out CsharpMutantOrchestrator orchestrator);
@@ -272,13 +603,18 @@ class C
 
         private static SyntaxTree Mutate(string source, out CsharpMutantOrchestrator orchestrator)
         {
+            return MutateWithTypes(source, FirstFour, out orchestrator);
+        }
+
+        private static SyntaxTree MutateWithTypes(string source, string[] types, out CsharpMutantOrchestrator orchestrator)
+        {
             SyntaxTree tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp9));
             CSharpCompilation compilation = CSharpCompilation.Create(
                 "Target",
                 new[] { tree },
                 TestCompilation.ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            orchestrator = StrykerEngine.CreateOrchestrator(new[] { "Arithmetic", "Equality", "Logical", "Boolean" });
+            orchestrator = StrykerEngine.CreateOrchestrator(types);
             return orchestrator.Mutate(tree, compilation.GetSemanticModel(tree));
         }
 
@@ -351,6 +687,41 @@ class C
         private static int CountLoopTick(SyntaxNode node)
         {
             return node.DescendantNodes().OfType<ExpressionStatementSyntax>().Count(statement => statement.ToString() == LoopTick);
+        }
+
+        // A member before and after the guards go in. Before is the member's text, Arrow its "=> expression;" and
+        // Expression the expression alone.
+        private sealed class ExpressionBodyCase
+        {
+            public ExpressionBodyCase(string before, string arrow, string expression, SyntaxNode afterMember, string afterRoot)
+            {
+                Before = before;
+                Arrow = arrow;
+                Expression = expression;
+                AfterMember = afterMember;
+                After = afterMember.ToString();
+                AfterRoot = afterRoot;
+            }
+
+            public string Before { get; }
+
+            public string Arrow { get; }
+
+            public string Expression { get; }
+
+            public SyntaxNode AfterMember { get; }
+
+            public string After { get; }
+
+            public string AfterRoot { get; }
+
+            // The member must read as before with its "=> expression;" replaced by the template, where ENTER stands for
+            // the guard and EXPR for the expression.
+            public void ShouldBecome(string template)
+            {
+                Before.ShouldContain(Arrow);
+                After.ShouldBe(Before.Replace(Arrow, template.Replace("ENTER", Enter).Replace("EXPR", Expression)));
+            }
         }
     }
 }
