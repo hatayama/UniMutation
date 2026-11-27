@@ -8,20 +8,20 @@ missing assertion or a test gap; a test that kills no mutant is a candidate for 
 
 ## Status
 
-Early development (MVP). macOS only, EditMode tests only.
+Early development. Runs on macOS, Linux and Windows, with EditMode tests only.
 
-## Usage (macOS)
+## Requirements
 
-### Requirements
-
-- Unity 6000.0 or later, with the Test Framework package (`com.unity.test-framework`).
+- Unity 6000.0 or later, on macOS, Linux or Windows.
+- The Test Framework package (`com.unity.test-framework`) 1.6.0 or later. If `Packages/manifest.json` names an older
+  version, raise it: the version there wins over the one this package asks for.
 - The code to mutate is an assembly with its own assembly definition (`.asmdef`). The assembly is
   under `Assets/`, or in an embedded or local package.
 - Its tests are EditMode tests in one or more test assemblies.
 - The Unity Editor is closed while a run goes on. The run opens the project in batchmode, and Unity
-  does not open a project twice.
+  does not open a project twice. The window closes the Editor for you.
 
-### Install
+## Install
 
 In the Package Manager, choose **Add package from git URL** and enter:
 
@@ -35,21 +35,7 @@ Or add it to `Packages/manifest.json`:
 "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src"
 ```
 
-Everything runs from the shell script that comes with the package. After Unity has resolved the
-package, the script is in the package cache:
-
-```sh
-UNITY=/Applications/Unity/Hub/Editor/<UNITY_VERSION>/Unity.app/Contents/MacOS/Unity
-UNIMUTATION="$(ls -d <PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh"
-```
-
-The script builds a small launcher with the C# compiler of the Unity Editor given by `--unity` the
-first time, keeps it in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it. On Windows, run
-`Tools~/uni-mutation.ps1` the same way with Windows PowerShell:
-`powershell -NoProfile -ExecutionPolicy Bypass -File <PACKAGE_ROOT>/Tools~/uni-mutation.ps1 <command> ...`,
-with `--unity` pointing at `Unity.exe`.
-
-### Use the window
+## Use the window
 
 Open **Window > UniMutation** in the Editor. The window keeps its settings in
 `ProjectSettings/UniMutationSettings.json`, which you can commit to share them with the project.
@@ -59,7 +45,7 @@ Open **Window > UniMutation** in the Editor. The window keeps its settings in
 - **Tests**: the test assemblies that test the target. Only their EditMode tests run.
 - **Mutators**: the mutator types to use. **Use defaults** picks the standard ones (all but Math and StringMethod).
 - **Options**: the output folder (empty uses a new folder under `Library/UniMutation/reports`) and the numbers of
-  [the options of `run`](#run). A number left at 0 uses the default.
+  [the options of `run`](#commands). A number left at 0 uses the default.
 
 **Save** writes the settings, or lists what keeps them from starting a run. **Dry run** lists the mutants in this
 Editor without changing the project and shows how many there are of each status; the table goes to a new folder under
@@ -76,7 +62,46 @@ and `resume` commands and does not list or run mutants.
 
 The run from the window has been checked by hand on macOS only; on Windows and Linux it is untested on real machines.
 
-### Run
+## Use a terminal
+
+The window runs the scripts that come with the package, and you can run them yourself: `uni-mutation.sh` on macOS and
+Linux, `uni-mutation.ps1` on Windows. After Unity has resolved the package, they are in the package cache, in
+`<PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@<HASH>/Tools~/`.
+
+The script builds a small launcher with the C# compiler of the Unity Editor given by `--unity` the first time, keeps it
+in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it.
+
+### macOS and Linux
+
+```sh
+# macOS
+UNITY=/Applications/Unity/Hub/Editor/<UNITY_VERSION>/Unity.app/Contents/MacOS/Unity
+# Linux
+UNITY=~/Unity/Hub/Editor/<UNITY_VERSION>/Editor/Unity
+
+UNIMUTATION="$(ls -d <PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh"
+sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+```
+
+On a Linux machine without a display, add `--nographics` to `run`, `resume` and `dry-run`.
+
+### Windows
+
+Run the script with Windows PowerShell, with `--unity` pointing at `Unity.exe`:
+
+```powershell
+$Unity = 'C:\Program Files\Unity\Hub\Editor\<UNITY_VERSION>\Editor\Unity.exe'
+$UniMutation = (Resolve-Path '<PROJECT_ROOT>\Library\PackageCache\io.github.hatayama.unimutation@*\Tools~\uni-mutation.ps1').Path
+powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation dry-run --unity $Unity --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+```
+
+Windows PowerShell 5.1 drops an empty string argument when it starts a program, so leave an option out instead of
+passing `""` to it.
+
+### Commands
+
+The commands are the same on every OS. The examples use the macOS and Linux form; on Windows, put
+`powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation` in place of `sh "$UNIMUTATION"`.
 
 ```sh
 # List the mutants without changing the project.
@@ -133,7 +158,48 @@ error with the restore command the next time you open the project.
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
 | 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
-### Output
+## Use in CI
+
+A run needs a licensed Unity Editor. On GitHub Actions,
+[unity-setup](https://github.com/RageAgainstThePixel/unity-setup) installs the Editor and
+[activate-unity-license](https://github.com/RageAgainstThePixel/activate-unity-license) activates it. Put the Unity ID
+in the repository secrets `UNITY_USERNAME` and `UNITY_PASSWORD`.
+
+```yaml
+name: mutation
+on: workflow_dispatch
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: RageAgainstThePixel/unity-setup@v3
+        with:
+          version-file: ProjectSettings/ProjectVersion.txt
+          modules: None
+      - uses: RageAgainstThePixel/activate-unity-license@v3
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      # Opens the project once, so that Unity resolves the packages into Library/PackageCache.
+      - run: '"$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -logFile -'
+      - run: |
+          sh "$(ls -d Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh" run \
+            --unity "$UNITY_EDITOR_PATH" --project "$PWD" \
+            --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> \
+            --output "$PWD/mutation-report" --nographics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: mutation-report/
+```
+
+With its default settings, activate-unity-license does not return a personal license on GitHub-hosted Linux runners,
+because they share one machine identity with Unity.
+
+## Output
 
 | File | Contents |
 |---|---|
@@ -144,10 +210,10 @@ error with the restore command the next time you open the project.
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |
 
-### Mutations
+## Mutations
 
-`--mutators` picks the kinds by name, separated by commas, for `run` and `dry-run`. Without it a run uses every kind
-except Math and StringMethod, which are used only when named.
+`--mutators` picks the kinds by name, separated by commas, for `run` and `dry-run`; the window has a list of them.
+Without it a run uses every kind except Math and StringMethod, which are used only when named.
 
 | Kind | Changes | Default |
 |---|---|---|
@@ -173,7 +239,7 @@ except Math and StringMethod, which are used only when named.
 A replacement that does not compile, such as `>>>` in a project on C# 9, is left out of the run and reported as a
 compile error.
 
-### Results
+## Results
 
 Each mutant ends with one of these statuses. The score is
 (Killed + Timeout) / (Killed + Timeout + Survived) × 100.
@@ -205,9 +271,11 @@ Each mutant ends with one of these statuses. The score is
 | (not run, static context) | Ignored | `static context: evaluated once` |
 | (not run) | Pending | `not run` |
 
-### Limitations
+## Limitations
 
-- EditMode tests only, and macOS only.
+- EditMode tests only.
+- The run from the window has been checked by hand on macOS only; on Windows and Linux it is untested on
+  real machines.
 - A mutant that leaves a method returning by reference (`ref T`) without a final `return` or
   `throw`, such as an emptied body, is a CompileError: there is no default value to return by
   reference.
@@ -224,7 +292,8 @@ The worker, which generates the mutants, rewrites and restores the files and wri
 is developed with the .NET SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
 when a run starts. The launcher, which the entry scripts build and run, is developed in
 `LauncherTests/` and tested against a fake Editor. The scripts that take a `<UNITY_VERSION>` use
-the Editor that Unity Hub installed in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
+the Editor that Unity Hub installed for that version on this OS, or take the path of a Unity binary instead. On
+Windows, run them in Git Bash.
 
 | Script | What it checks |
 |---|---|
@@ -238,6 +307,14 @@ the Editor that Unity Hub installed in `/Applications/Unity/Hub/Editor/<UNITY_VE
 The E2E tests open the project in batchmode, so close the Editor first. They run on this repository
 unless `UNIMUTATION_E2E_PROJECT` names another copy of it, and `UNIMUTATION_E2E_NOGRAPHICS=1` adds
 `--nographics` for Linux machines without a display.
+
+CI runs three workflows on Ubuntu and Windows:
+
+| Workflow | What it checks |
+|---|---|
+| `dotnet` | The worker's and the launcher's tests. |
+| `unity-bootstrap` | Unity 6000.0 and 6000.3 are installed without a license, and the entry scripts build and run the launcher with each of them. |
+| `unity` | The EditMode tests and the E2E tests in a licensed Editor. It needs the secrets `UNITY_USERNAME` and `UNITY_PASSWORD` (a Unity ID with a personal license), and is skipped without them. |
 
 ## License
 
