@@ -57,7 +57,7 @@ jobs:
         run: |
           unity="$UNITY_EDITOR_PATH"
           if command -v cygpath > /dev/null; then unity=$(cygpath -u "$unity"); fi
-          sh scripts/run-editmode-tests.sh "$unity" "$PWD" "UniMutation.Editor.Tests;UniMutation.Sample.Tests" "$PWD/Library/UniMutation/dev/ci-editmode.xml"
+          sh scripts/run-editmode-tests.sh "$unity" "$PWD" "UniMutation.Editor.Tests;UniMutation.Sample.Tests;UniMutation.Sample.ExtendedTests" "$PWD/Library/UniMutation/dev/ci-editmode.xml"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'

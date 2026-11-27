@@ -184,7 +184,7 @@ the Editor that Unity Hub installed in `/Applications/Unity/Hub/Editor/<UNITY_VE
 | `sh scripts/compile-check.sh <UNITY_VERSION> <PROJECT_ROOT>` | The project opens in batchmode without a script compile error. |
 | `sh scripts/run-editmode-tests.sh <UNITY_VERSION> <PROJECT_ROOT> "<ASSEMBLY>;<ASSEMBLY>" <RESULT_XML>` | EditMode tests in batchmode, such as `UniMutation.Editor.Tests;UniMutation.Sample.Tests`. |
 | `sh scripts/test-launcher.sh` | The launcher's tests: every way the watchdog handles an Editor, and the commands, against a fake Editor and a fake worker. |
-| `sh scripts/test-e2e.sh <UNITY_VERSION> [<FILTER>]` | Whole runs on `Assets/UniMutationSample` through the entry script: a run compared with its `expected-outcomes.tsv`, `restore` after a run is killed, and the watchdog's restore when the project does not compile. `<FILTER>` is a `dotnet test --filter`, such as `KillTests`. |
+| `sh scripts/test-e2e.sh <UNITY_VERSION> [<FILTER>]` | Whole runs on `Assets/UniMutationSample` through the entry script: a run of each target compared with its expected table (`expected-outcomes.tsv`, and `expected-outcomes-extended.tsv` with every mutator type), `restore` after a run is killed, and the watchdog's restore when the project does not compile. `<FILTER>` is a `dotnet test --filter`, such as `KillTests`. |
 
 The E2E tests open the project in batchmode, so close the Editor first. They run on this repository
 unless `UNIMUTATION_E2E_PROJECT` names another copy of it, and `UNIMUTATION_E2E_NOGRAPHICS=1` adds
