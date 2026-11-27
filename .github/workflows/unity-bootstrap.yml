@@ -52,6 +52,8 @@ jobs:
           if ($built.Count -ne 1) { Write-Host "expected one launcher build, found $($built.Count)"; exit 1 }
           $built | ForEach-Object { Write-Host $_.FullName }
           # The launcher writes its usage to stderr; under Windows PowerShell 5.1 that is the path that can stop the script.
+          # This step runs with Stop too, which would end it at the first redirected stderr line before the exit code is read.
+          $ErrorActionPreference = 'Continue'
           powershell -NoProfile -ExecutionPolicy Bypass -File Packages/src/Tools~/uni-mutation.ps1 bogus --unity $env:UNITY_EDITOR_PATH --project $t 2>&1 | Out-String | Write-Host
           if ($LASTEXITCODE -ne 64) { Write-Host "expected 64 from an unknown command, got $LASTEXITCODE"; exit 1 }
           exit 0
