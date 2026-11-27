@@ -111,6 +111,10 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     end after both copies closes them once. The array initializer mutator keeps the trivia instead, which wrote a
     directive inside the conditional, after its `?`. Each of these does not compile as text (CS1027, CS1028, CS1040).
 
+15. `Stryker.Core/Stryker.Core/Instrumentation/EndingReturnEngine.cs`: the return added at the end of a method ends
+    its line when a directive is in front of the method's closing brace. Otherwise the directive followed the return
+    on the same line, which does not compile as text (CS1040).
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.

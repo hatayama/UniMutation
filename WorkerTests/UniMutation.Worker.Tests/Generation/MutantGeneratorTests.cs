@@ -559,6 +559,34 @@ class A
         }
 
         /// <summary>
+        /// The return added at the end of a method whose last statement is switched with its mutant ends its line, so
+        /// the directive in front of the method's closing brace still starts a line.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectiveBeforeTheBraceAfterTheAddedReturn_StartsALine()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        return
+#if NEVER
+            0;
+#else
+            a += 1;
+#endif
+    }
+}"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().Status.ShouldBe(MutantRecords.Pending);
+            ShouldKeepTheDirectivesOnce(result);
+        }
+
+        /// <summary>
         /// A stackalloc array whose initializer is emptied keeps the directives in front of it once.
         /// </summary>
         [TestMethod]
