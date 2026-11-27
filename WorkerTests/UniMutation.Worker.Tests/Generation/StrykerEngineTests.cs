@@ -14,7 +14,7 @@ namespace UniMutation.Worker.Tests.Generation
     [TestClass]
     public class StrykerEngineTests
     {
-        private static readonly string[] MvpMutators = { "Arithmetic", "Equality", "Logical", "Boolean" };
+        private static readonly string[] FirstFourMutators = { "Arithmetic", "Equality", "Logical", "Boolean" };
 
         /// <summary>
         /// Only the requested mutator types produce mutants; bitwise and unary operators are left alone.
@@ -34,7 +34,7 @@ class C
     bool And(bool a, bool b) { return a && b; }
 }";
 
-            IReadOnlyCollection<Mutator> types = MutateAndGetTypes(Source, MvpMutators);
+            IReadOnlyCollection<Mutator> types = MutateAndGetTypes(Source, FirstFourMutators);
 
             types.ShouldBe(new[] { Mutator.Arithmetic, Mutator.Boolean, Mutator.Equality, Mutator.Logical }, ignoreOrder: true);
         }
@@ -67,7 +67,7 @@ class C
     int M(int a, int b) { return a + b; }
 }";
 
-            SyntaxTree mutated = Mutate(Source, MvpMutators, out _);
+            SyntaxTree mutated = Mutate(Source, FirstFourMutators, out _);
 
             string text = mutated.ToString();
             text.ShouldContain("global::UniMutation.Generated.MutantSwitch.Is(");
