@@ -16,7 +16,7 @@ namespace UniMutation.Editor.Settings
         /// <summary>
         /// The asmdefs under Assets and in embedded or local packages, in ordinal order of their names. Packages from a
         /// registry or git are left out: their files are read-only copies a run cannot mutate. UniMutation's own are left
-        /// out too.
+        /// out too, and so is an asmdef that is not JSON, which Unity cannot compile either.
         /// </summary>
         public static IReadOnlyList<AsmdefInfo> InProject()
         {
@@ -25,8 +25,8 @@ namespace UniMutation.Editor.Settings
                 .Where(IsEditable)
                 // The asset's text, not the file at the asset path: a package's assets are under Packages/<package name>,
                 // which is not the folder an embedded or local package has on disk.
-                .Select(path => AsmdefInfo.Parse(AssetDatabase.LoadAssetAtPath<AssemblyDefinitionAsset>(path).text))
-                .Where(info => info.Name != "UniMutation.Editor" && info.Name != "UniMutation.Editor.Tests")
+                .Select(path => AsmdefInfo.ParseOrNull(AssetDatabase.LoadAssetAtPath<AssemblyDefinitionAsset>(path).text))
+                .Where(info => info != null && info.Name != "UniMutation.Editor" && info.Name != "UniMutation.Editor.Tests")
                 .OrderBy(info => info.Name, StringComparer.Ordinal)
                 .ToList();
         }

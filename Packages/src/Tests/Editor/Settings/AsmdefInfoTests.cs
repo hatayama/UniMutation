@@ -6,12 +6,22 @@ namespace UniMutation.Editor.Tests.Settings
     public class AsmdefInfoTests
     {
         /// <summary>
+        /// Text that is not JSON, such as an asmdef with merge conflict markers, gives no asmdef instead of an exception.
+        /// </summary>
+        [TestCase("{ not json")]
+        [TestCase("<<<<<<< HEAD\n{ \"name\": \"A\" }\n=======\n{ \"name\": \"B\" }\n>>>>>>> other\n")]
+        public void ParseOrNull_NotJson_IsNull(string text)
+        {
+            Assert.That(AsmdefInfo.ParseOrNull(text), Is.Null);
+        }
+
+        /// <summary>
         /// The assembly's name is the asmdef's name field.
         /// </summary>
         [Test]
-        public void Parse_ReadsTheName()
+        public void ParseOrNull_ReadsTheName()
         {
-            Assert.That(AsmdefInfo.Parse("{ \"name\": \"Game.Core\" }").Name, Is.EqualTo("Game.Core"));
+            Assert.That(AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Core\" }").Name, Is.EqualTo("Game.Core"));
         }
 
         /// <summary>
@@ -21,9 +31,9 @@ namespace UniMutation.Editor.Tests.Settings
         [TestCase("UnityEditor.TestRunner")]
         [TestCase("GUID:27619889b8ba8c24980f49ee34dbb44a")]
         [TestCase("GUID:0acc523941302664db1f4e527237feb3")]
-        public void Parse_TestRunnerReference_IsTest(string reference)
+        public void ParseOrNull_TestRunnerReference_IsTest(string reference)
         {
-            AsmdefInfo info = AsmdefInfo.Parse("{ \"name\": \"Game.Tests\", \"references\": [\"Game.Core\", \"" + reference + "\"] }");
+            AsmdefInfo info = AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Tests\", \"references\": [\"Game.Core\", \"" + reference + "\"] }");
 
             Assert.That(info.IsTest, Is.True);
         }
@@ -32,9 +42,9 @@ namespace UniMutation.Editor.Tests.Settings
         /// The older way of marking a test assembly, optionalUnityReferences with TestAssemblies, makes a test assembly.
         /// </summary>
         [Test]
-        public void Parse_OptionalTestAssemblies_IsTest()
+        public void ParseOrNull_OptionalTestAssemblies_IsTest()
         {
-            AsmdefInfo info = AsmdefInfo.Parse("{ \"name\": \"Game.Tests\", \"optionalUnityReferences\": [\"TestAssemblies\"] }");
+            AsmdefInfo info = AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Tests\", \"optionalUnityReferences\": [\"TestAssemblies\"] }");
 
             Assert.That(info.IsTest, Is.True);
         }
@@ -43,9 +53,9 @@ namespace UniMutation.Editor.Tests.Settings
         /// A precompiled reference to NUnit makes a test assembly.
         /// </summary>
         [Test]
-        public void Parse_NUnitReference_IsTest()
+        public void ParseOrNull_NUnitReference_IsTest()
         {
-            AsmdefInfo info = AsmdefInfo.Parse("{ \"name\": \"Game.Tests\", \"overrideReferences\": true, \"precompiledReferences\": [\"nunit.framework.dll\"] }");
+            AsmdefInfo info = AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Tests\", \"overrideReferences\": true, \"precompiledReferences\": [\"nunit.framework.dll\"] }");
 
             Assert.That(info.IsTest, Is.True);
         }
@@ -54,9 +64,9 @@ namespace UniMutation.Editor.Tests.Settings
         /// A runtime asmdef with other references, and without the fields the test checks read, is not a test assembly.
         /// </summary>
         [Test]
-        public void Parse_RuntimeAsmdef_IsNotTest()
+        public void ParseOrNull_RuntimeAsmdef_IsNotTest()
         {
-            AsmdefInfo info = AsmdefInfo.Parse("{ \"name\": \"Game.Core\", \"references\": [\"Unity.Mathematics\"] }");
+            AsmdefInfo info = AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Core\", \"references\": [\"Unity.Mathematics\"] }");
 
             Assert.That(info.IsTest, Is.False);
         }
