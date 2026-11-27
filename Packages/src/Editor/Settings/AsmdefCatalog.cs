@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.PackageManager;
+using UnityEditorInternal;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace UniMutation.Editor.Settings
@@ -23,7 +23,9 @@ namespace UniMutation.Editor.Settings
             return AssetDatabase.FindAssets("t:AssemblyDefinitionAsset")
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .Where(IsEditable)
-                .Select(path => AsmdefInfo.Parse(File.ReadAllText(path)))
+                // The asset's text, not the file at the asset path: a package's assets are under Packages/<package name>,
+                // which is not the folder an embedded or local package has on disk.
+                .Select(path => AsmdefInfo.Parse(AssetDatabase.LoadAssetAtPath<AssemblyDefinitionAsset>(path).text))
                 .Where(info => info.Name != "UniMutation.Editor" && info.Name != "UniMutation.Editor.Tests")
                 .OrderBy(info => info.Name, StringComparer.Ordinal)
                 .ToList();
