@@ -121,5 +121,27 @@ namespace UniMutation.Launcher.Tests.Commands
             // The log has whole seconds, so the start may read up to a second before the kill.
             startedAt.ShouldBeGreaterThanOrEqualTo(killedAt.AddSeconds(-1));
         }
+
+        /// <summary>
+        /// --mutators reaches the Editor as given, and without it the Editor gets no list and uses its defaults.
+        /// </summary>
+        [TestMethod]
+        public void Run_Mutators_ArePassedToTheEditor()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-args");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"),
+                "--mutators", "Math,Arithmetic");
+
+            result.Code.ShouldBe(0, result.ToString());
+            string[] args = fixture.ReadFakeArgs();
+            args[Array.IndexOf(args, "-uniMutationMutators") + 1].ShouldBe("Math,Arithmetic");
+
+            using LauncherFixture without = new LauncherFixture();
+            without.SetEnvironment("FAKE_UNITY_CASE", "record-args");
+            without.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(without.Root, "out")).Code.ShouldBe(0);
+            without.ReadFakeArgs().ShouldNotContain("-uniMutationMutators");
+        }
     }
 }

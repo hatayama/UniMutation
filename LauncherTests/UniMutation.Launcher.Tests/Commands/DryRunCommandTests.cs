@@ -71,5 +71,22 @@ namespace UniMutation.Launcher.Tests.Commands
             args.ShouldContain(Path.Combine(output, "unity-dry-run.log"));
             args[System.Array.IndexOf(args, "-uniMutationTarget") + 1].ShouldBe("T");
         }
+
+        /// <summary>
+        /// --mutators reaches the dry run's Editor as given, so the listed mutants are the ones a run would use.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_Mutators_ArePassedToTheEditor()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-args");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"),
+                "--mutators", "Equality");
+
+            result.Code.ShouldBe(0, result.ToString());
+            string[] args = fixture.ReadFakeArgs();
+            args[System.Array.IndexOf(args, "-uniMutationMutators") + 1].ShouldBe("Equality");
+        }
     }
 }

@@ -27,6 +27,8 @@ namespace UniMutation.Launcher
 
         public string? LogLimit { get; private set; }
 
+        public string? Mutators { get; private set; }
+
         public int StaleSeconds { get; private set; } = 45;
 
         public int MemoryLimitMb { get; private set; } = 8192;
@@ -127,6 +129,10 @@ namespace UniMutation.Launcher
                     break;
                 case "--log-limit":
                     LogLimit = value;
+                    break;
+                // The Editor checks the names too, since it knows which mutator types there are.
+                case "--mutators":
+                    Mutators = value;
                     break;
                 case "--stale-seconds":
                     StaleSeconds = PositiveWhole(option, value);

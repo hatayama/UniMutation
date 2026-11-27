@@ -155,5 +155,16 @@ namespace UniMutation.Launcher.Tests
                 LauncherOptions.Parse(new[] { command }).Command.ShouldBe(command);
             }
         }
+
+        /// <summary>
+        /// The mutator list is kept as given; the Editor checks the names, since it knows which types there are.
+        /// </summary>
+        [TestMethod]
+        public void Parse_Mutators_AreKeptAsGiven()
+        {
+            LauncherOptions options = LauncherOptions.Parse(new[] { "check", "--mutators", "Math,,NoSuch" });
+
+            options.Mutators.ShouldBe("Math,,NoSuch");
+        }
     }
 }

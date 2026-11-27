@@ -29,6 +29,12 @@ namespace UniMutation.Launcher.Commands
                 "-uniMutationOutput", output,
                 "-logFile", Path.Combine(output, "unity-dry-run.log"),
             });
+            if (!string.IsNullOrEmpty(options.Mutators))
+            {
+                arguments.Add("-uniMutationMutators");
+                arguments.Add(options.Mutators);
+            }
+
             foreach (string argument in arguments)
             {
                 startInfo.ArgumentList.Add(argument);
