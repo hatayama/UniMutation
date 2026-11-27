@@ -27,6 +27,9 @@ Thumbs.db
 !/WorkerTests/**/*.csproj
 /WorkerTests/**/bin/
 /WorkerTests/**/obj/
+!/LauncherTests/**/*.csproj
+/LauncherTests/**/bin/
+/LauncherTests/**/obj/
 
 # uloop CLI cache and outputs (uloop is a dev-only tool of the host project)
 /.uloop/*
