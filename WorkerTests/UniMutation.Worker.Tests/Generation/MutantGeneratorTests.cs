@@ -499,30 +499,46 @@ class A
 
         /// <summary>
         /// An expression whose mutant is switched by a conditional keeps the directives in front of it once, in front of
-        /// the conditional.
+        /// the conditional, for each kind of expression mutant, including those whose replacement reuses a part of the
+        /// original that starts with the directives.
         /// </summary>
         [TestMethod]
-        public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreWrittenOnce()
+        [DataRow("Arithmetic", "int", "a + 1")]
+        [DataRow("Equality", "bool", "a == 1")]
+        [DataRow("Logical", "bool", "f && g")]
+        [DataRow("Boolean", "bool", "!f")]
+        [DataRow("Bitwise", "int", "a & 1")]
+        [DataRow("Unary", "int", "-a")]
+        [DataRow("Update", "int", "a++")]
+        [DataRow("String", "string", "\"x\" + s")]
+        [DataRow("NullCoalescing", "string", "s ?? t")]
+        [DataRow("Conditional", "int", "f ? 1 : 2")]
+        [DataRow("Checked", "int", "checked(a + 1)")]
+        [DataRow("Linq", "int", "items.First()")]
+        [DataRow("Math", "double", "System.Math.Floor(d)")]
+        [DataRow("StringMethod", "string", "s.ToUpper()")]
+        public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreWrittenOnce(string type, string valueType, string expression)
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Linq;
 class A
 {
-    int M(int a)
+    object M(int a, bool f, bool g, string s, string t, int[] items, double d)
     {
-        int n =
+        " + valueType + @" n =
 #if NEVER
-            0;
+            default;
 #else
-            a + 1;
+            " + expression + @";
 #endif
         return n;
     }
 }"));
-            request.MutatorTypes = new[] { "Arithmetic" };
+            request.MutatorTypes = new[] { type };
 
             GenerationResult result = MutantGenerator.Generate(request);
 
-            result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Arithmetic");
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
             ShouldKeepTheDirectivesOnce(result);
         }
 
