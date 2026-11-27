@@ -89,12 +89,20 @@ namespace UniMutation.Editor.Preparation
                 .Select(Path.GetFullPath)
                 .Distinct()
                 .ToList();
+            // Unity also compiles with the symbols of the assembly's response file (csc.rsp) and of the additional
+            // compiler arguments, but leaves them out of the assembly's defines. The mutated files hold only the code
+            // these symbols keep, so a missing one would put other code in front of the tests.
+            List<string> defines = target.defines
+                .Concat(CompilationPipeline.GetResponseFileDefinesFromAssemblyName(assemblyName) ?? new string[0])
+                .Concat(CompilerArgumentDefines.Parse(target.compilerOptions.AdditionalCompilerArguments ?? new string[0]))
+                .Distinct()
+                .ToList();
             string languageVersion = target.compilerOptions.LanguageVersion;
             return new TargetAssembly(
                 assemblyName,
                 Path.GetDirectoryName(Path.GetFullPath(Path.Combine(projectRoot, asmdefPath))),
                 target.sourceFiles.Select(file => Path.GetFullPath(Path.Combine(projectRoot, file))).ToList(),
-                target.defines.ToList(),
+                defines,
                 references,
                 string.IsNullOrEmpty(languageVersion) ? DefaultLanguageVersion : languageVersion,
                 target.compilerOptions.AllowUnsafeCode);
