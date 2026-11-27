@@ -17,16 +17,19 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
-        /// Writes the run's exit code, output folder and end time, replacing the previous run's.
+        /// Writes the run's exit code, output folder, end time and, for a run that ended before it started, the reason,
+        /// replacing the previous run's. The output folder is empty when there is none, and so is the reason when the run
+        /// started.
         /// </summary>
-        public static void Write(string projectRoot, int exitCode, string outputDirectory)
+        public static void Write(string projectRoot, int exitCode, string outputDirectory, string message)
         {
             string path = PathFor(projectRoot);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             LastRun lastRun = new LastRun(
                 exitCode,
                 outputDirectory,
-                DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+                DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+                message);
             string json = JsonSerializer.Serialize(lastRun);
             FileRetry.Run(() => File.WriteAllText(path, json));
         }
@@ -34,11 +37,12 @@ namespace UniMutation.Launcher
         // The Editor reads these names with JsonUtility, which matches fields by name.
         private sealed class LastRun
         {
-            public LastRun(int exitCode, string outputDirectory, string finishedAtUtc)
+            public LastRun(int exitCode, string outputDirectory, string finishedAtUtc, string message)
             {
                 ExitCode = exitCode;
                 OutputDirectory = outputDirectory;
                 FinishedAtUtc = finishedAtUtc;
+                Message = message;
             }
 
             [JsonPropertyName("exitCode")]
@@ -49,6 +53,9 @@ namespace UniMutation.Launcher
 
             [JsonPropertyName("finishedAtUtc")]
             public string FinishedAtUtc { get; }
+
+            [JsonPropertyName("message")]
+            public string Message { get; }
         }
     }
 }
