@@ -277,6 +277,8 @@ Each mutant ends with one of these statuses. The score is
 - EditMode tests only.
 - The run from the window has been checked by hand on macOS only; on Windows and Linux it is untested on
   real machines.
+- The `unity` workflow of this repository, and the CI example above, have not yet passed on GitHub Actions: the Unity
+  ID's sign-in from the runners was refused. The EditMode and E2E tests pass on macOS with Unity 6000.0 and 6000.3.
 - A mutant that leaves a method returning by reference (`ref T`) without a final `return` or
   `throw`, such as an emptied body, is a CompileError: there is no default value to return by
   reference.
@@ -321,7 +323,7 @@ CI runs three workflows on Ubuntu and Windows:
 |---|---|
 | `dotnet` | The worker's and the launcher's tests. |
 | `unity-bootstrap` | Unity 6000.0 and 6000.3 are installed without a license, and the entry scripts build and run the launcher with each of them. |
-| `unity` | The EditMode tests and the E2E tests in a licensed Editor. It needs the secrets `UNITY_USERNAME` and `UNITY_PASSWORD` (a Unity ID with a personal license), and is skipped without them. |
+| `unity` | The EditMode tests and the E2E tests in a licensed Editor. It needs the secrets `UNITY_USERNAME` and `UNITY_PASSWORD` (a Unity ID with a personal license), and is skipped without them. It has not passed yet (see Limitations). |
 
 ## License
 
