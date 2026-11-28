@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace UniMutation.E2E.Tests
@@ -44,7 +45,7 @@ namespace UniMutation.E2E.Tests
         }
 
         /// <summary>
-        /// A dry run shows the number of mutants of each status in the table the Editor wrote.
+        /// A dry run shows the number of mutants of each status, the same as the worker's response lists.
         /// </summary>
         [TestMethod]
         public void DryRun_ShowsTheCountsOfItsTable()
@@ -61,7 +62,7 @@ namespace UniMutation.E2E.Tests
             EntryResult result = Entry.Run(args, TimeSpan.FromMinutes(15));
 
             Assert.AreEqual(0, result.Code, "dry-run exited " + result.Code + ":\n" + result.Output);
-            StringAssert.Contains(result.Output, "uni-mutation: mutants: " + CountsOf(Path.Combine(output, "dry-run.tsv")), result.Output);
+            StringAssert.Contains(result.Output, "uni-mutation: mutants: " + CountsOf(Path.Combine(output, "dry-run.json")), result.Output);
         }
 
         private static string CleanOutput(string project, string name)
@@ -75,14 +76,15 @@ namespace UniMutation.E2E.Tests
             return output;
         }
 
-        // Counted here from the table itself, so the test fails when the launcher reads another column than the Editor writes.
-        private static string CountsOf(string table)
+        // Counted from the worker's response rather than from the table the launcher reads, so a table the launcher
+        // misreads fails the test.
+        private static string CountsOf(string response)
         {
-            string[] lines = File.ReadAllLines(table);
-            int column = Array.IndexOf(lines[0].Split('\t'), "catalogStatus");
-            Assert.IsTrue(column >= 0, "the table has no catalogStatus column");
-            List<string> statuses = lines.Skip(1).Where(line => line.Length > 0).Select(line => line.Split('\t')[column]).ToList();
-            Assert.IsTrue(statuses.Count > 0, "the table lists no mutants");
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(response));
+            List<string> statuses = document.RootElement.GetProperty("mutants").EnumerateArray()
+                .Select(mutant => mutant.GetProperty("status").GetString()!)
+                .ToList();
+            Assert.IsTrue(statuses.Count > 0, "the response lists no mutants");
             IEnumerable<string> counts = statuses
                 .GroupBy(status => status)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
