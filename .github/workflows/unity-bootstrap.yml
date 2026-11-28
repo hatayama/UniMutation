@@ -1,0 +1,33 @@
+name: unity-bootstrap
+# Installs Unity without a license, to check where each Editor keeps the C# compiler and the .NET host that the entry
+# scripts and the Editor use to build the launcher and the worker.
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: unity-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  layout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        unity: [6000.0.85f2, 6000.3.29f1]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: RageAgainstThePixel/unity-setup@v3
+        with:
+          unity-version: ${{ matrix.unity }}
+          modules: None
+          cache-installation: true
+      - name: Print where csc and dotnet are
+        shell: bash
+        run: |
+          unity="$UNITY_EDITOR_PATH"
+          if command -v cygpath > /dev/null; then unity=$(cygpath -u "$unity"); fi
+          data="$(dirname "$unity")/Data"
+          echo "unity: $unity"
+          find "$data" \( -name csc.dll -o -name dotnet -o -name dotnet.exe -o -name csc.runtimeconfig.json \) 2>/dev/null
+          find "$data" -type d -path '*shared/Microsoft.NETCore.App/*' -prune 2>/dev/null

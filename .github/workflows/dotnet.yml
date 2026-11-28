@@ -1,0 +1,23 @@
+name: dotnet
+on:
+  push:
+    branches: [main, feature/public-quality-integration]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: dotnet-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Worker tests
+        run: dotnet test WorkerTests/UniMutation.Worker.Tests -c Release
