@@ -24,7 +24,7 @@ namespace UniMutation.Launcher.Tests.Commands
             Directory.CreateDirectory(fixture.Session);
             StringWriter stdout = new StringWriter();
 
-            int code = AfterWatchdog.Handle(fixture.Context(stdout, TextWriter.Null, "run", "--output", output), 0, output);
+            int code = AfterWatchdog.Handle(fixture.Context(stdout, TextWriter.Null, "run", "--output", output), 0, output, "");
 
             code.ShouldBe(0);
             Directory.Exists(fixture.Session).ShouldBeTrue();
@@ -45,7 +45,7 @@ namespace UniMutation.Launcher.Tests.Commands
             Directory.CreateDirectory(fixture.Session);
             File.WriteAllText(Path.Combine(fixture.Session, "done"), "");
 
-            int code = AfterWatchdog.Handle(fixture.Context(TextWriter.Null, TextWriter.Null, "run", "--output", output), 0, output);
+            int code = AfterWatchdog.Handle(fixture.Context(TextWriter.Null, TextWriter.Null, "run", "--output", output), 0, output, "");
 
             code.ShouldBe(0);
             Directory.Exists(fixture.Session).ShouldBeFalse();
@@ -69,7 +69,7 @@ namespace UniMutation.Launcher.Tests.Commands
             Directory.CreateDirectory(output);
             Directory.CreateDirectory(fixture.Session);
 
-            int code = AfterWatchdog.Handle(fixture.Context(TextWriter.Null, TextWriter.Null, "run", "--output", output), watchdogCode, output);
+            int code = AfterWatchdog.Handle(fixture.Context(TextWriter.Null, TextWriter.Null, "run", "--output", output), watchdogCode, output, "");
 
             code.ShouldBe(watchdogCode);
             Directory.Exists(fixture.Session).ShouldBeFalse();
@@ -89,12 +89,53 @@ namespace UniMutation.Launcher.Tests.Commands
             fixture.MutatedSession();
             StringWriter stderr = new StringWriter();
 
-            int code = AfterWatchdog.Handle(fixture.Context(TextWriter.Null, stderr, "run", "--output", output), 7, output);
+            int code = AfterWatchdog.Handle(fixture.Context(TextWriter.Null, stderr, "run", "--output", output), 7, output, "");
 
             code.ShouldBe(7);
             File.Exists(Path.Combine(fixture.Session, "manifest.json")).ShouldBeTrue();
             stderr.ToString().ShouldContain("restore --unity \"" + fixture.Unity + "\"");
             AssertLastRun(fixture, 7, output);
+        }
+
+        /// <summary>
+        /// A run that stopped on a fatal error and then could not restore the files still shows the Editor's reason,
+        /// next to how to restore them, and records it for the window.
+        /// </summary>
+        [TestMethod]
+        public void AfterWatchdog_NotRestoredAfterAFatalError_ShowsTheReason()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = Path.Combine(fixture.Root, "out");
+            Directory.CreateDirectory(output);
+            fixture.MutatedSession();
+            string log = Path.Combine(output, "unity-attempt2.log");
+            File.WriteAllText(log, "[UniMutation] fatal: <REASON>\n");
+            StringWriter stderr = new StringWriter();
+
+            AfterWatchdog.Handle(fixture.Context(TextWriter.Null, stderr, "run", "--output", output), 7, output, log);
+
+            stderr.ToString().ShouldContain("uni-mutation: the run stopped: <REASON>");
+            LastRunMessage(fixture).ShouldBe("<REASON>");
+        }
+
+        /// <summary>
+        /// A run that could not restore the files without a reason from the Editor points at the Editor's log.
+        /// </summary>
+        [TestMethod]
+        public void AfterWatchdog_NotRestoredWithoutAReason_PointsAtTheLog()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = Path.Combine(fixture.Root, "out");
+            Directory.CreateDirectory(output);
+            fixture.MutatedSession();
+            string log = Path.Combine(output, "unity-attempt1.log");
+            File.WriteAllText(log, "fake unity\n");
+            StringWriter stderr = new StringWriter();
+
+            AfterWatchdog.Handle(fixture.Context(TextWriter.Null, stderr, "run", "--output", output), 7, output, log);
+
+            stderr.ToString().ShouldContain("uni-mutation: see the Editor's log: " + log);
+            LastRunMessage(fixture).ShouldBe("See the Editor's log: " + log);
         }
 
         /// <summary>
@@ -109,7 +150,7 @@ namespace UniMutation.Launcher.Tests.Commands
             Directory.CreateDirectory(fixture.Session);
             File.WriteAllText(Path.Combine(fixture.Session, "done"), "");
 
-            AfterWatchdog.Handle(fixture.Context(TextWriter.Null, TextWriter.Null, "run", "--output", output, "--reopen-editor"), 0, output);
+            AfterWatchdog.Handle(fixture.Context(TextWriter.Null, TextWriter.Null, "run", "--output", output, "--reopen-editor"), 0, output, "");
 
             DateTime deadline = DateTime.UtcNow.AddSeconds(10);
             while (!File.Exists(fixture.FakeReopened) && DateTime.UtcNow < deadline)
@@ -118,6 +159,12 @@ namespace UniMutation.Launcher.Tests.Commands
             }
 
             File.Exists(fixture.FakeReopened).ShouldBeTrue();
+        }
+
+        private static string LastRunMessage(LauncherFixture fixture)
+        {
+            using JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun));
+            return lastRun.RootElement.GetProperty("message").GetString()!;
         }
 
         private static void AssertLastRun(LauncherFixture fixture, int exitCode, string output)

@@ -53,15 +53,18 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
-        /// A limit must be a whole number of at least 1.
+        /// A limit must be a whole number of at least 1. The message names the launcher's option, which the user typed,
+        /// since the launcher shows it.
         /// </summary>
-        [TestCase("-uniMutationGuardSeconds", "0")]
-        [TestCase("-uniMutationRunSeconds", "-5")]
-        [TestCase("-uniMutationLogLimit", "ten")]
-        [TestCase("-uniMutationGuardSeconds", "1.5")]
-        public void Parse_LimitNotPositiveWholeNumber_Throws(string name, string value)
+        [TestCase("-uniMutationGuardSeconds", "0", "--guard-seconds")]
+        [TestCase("-uniMutationRunSeconds", "-5", "--run-seconds")]
+        [TestCase("-uniMutationLogLimit", "ten", "--log-limit")]
+        [TestCase("-uniMutationGuardSeconds", "1.5", "--guard-seconds")]
+        public void Parse_LimitNotPositiveWholeNumber_Throws(string name, string value, string launcherName)
         {
-            Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(new[] { name, value }));
+            ArgumentException error = Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(new[] { name, value }));
+
+            Assert.That(error.Message, Is.EqualTo(launcherName + " must be a whole number of at least 1: '" + value + "'."));
         }
 
         /// <summary>
@@ -160,7 +163,7 @@ namespace UniMutation.Editor.Tests.Cli
             ArgumentException error = Assert.Throws<ArgumentException>(
                 () => CommandLineOptions.Parse(new[] { "-uniMutationMutators", list }));
 
-            Assert.That(error.Message, Does.Contain("-uniMutationMutators has an empty name"));
+            Assert.That(error.Message, Does.Contain("--mutators has an empty name"));
         }
 
         /// <summary>

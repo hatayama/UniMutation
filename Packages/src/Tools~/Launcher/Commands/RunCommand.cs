@@ -19,6 +19,7 @@ namespace UniMutation.Launcher.Commands
             }
 
             string output = context.PrepareOutput(true);
+            LastRunFile.Forget(context.ProjectRoot);
             context.WaitForPid();
             List<string> arguments = context.BatchArguments();
             arguments.AddRange(new[]
@@ -42,8 +43,9 @@ namespace UniMutation.Launcher.Commands
                 options.MemoryLimitMb,
                 options.PrepareOnly,
                 arguments);
-            int code = new Watchdog(settings, context.Errors).Run();
-            return AfterWatchdog.Handle(context, code, output);
+            Watchdog watchdog = new Watchdog(settings, context.Errors);
+            int code = watchdog.Run();
+            return AfterWatchdog.Handle(context, code, output, watchdog.LastLog);
         }
 
         private static void AddIfGiven(List<string> arguments, string name, string? value)

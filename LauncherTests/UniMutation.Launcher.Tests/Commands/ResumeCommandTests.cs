@@ -45,6 +45,48 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// When the Editor cannot be launched at all, the logs an earlier run left in the same output folder are not
+        /// shown as this run's: they say nothing about why this one did not start.
+        /// </summary>
+        [TestMethod]
+        public void Resume_EditorCouldNotBeLaunched_DoesNotShowAnEarlierRunsLog()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = Path.Combine(fixture.Root, "out");
+            Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output, "unity-attempt1.log"), "[UniMutation] fatal: <EARLIER_REASON>\n");
+            Directory.CreateDirectory(fixture.Session);
+            File.WriteAllText(Path.Combine(fixture.Session, "state.json"), JsonSerializer.Serialize(new { schemaVersion = 1, outputDirectory = output }));
+
+            LauncherResult result = fixture.RunRaw("resume", "--unity", Path.Combine(fixture.Root, "no-unity"), "--project", fixture.Project);
+
+            result.Code.ShouldBe(6, result.ToString());
+            result.Errors.ShouldNotContain("unity-attempt1.log");
+            result.Errors.ShouldNotContain("<EARLIER_REASON>");
+            using (JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun)))
+            {
+                lastRun.RootElement.GetProperty("message").GetString().ShouldBe("");
+            }
+        }
+
+        /// <summary>
+        /// While a resumed run is going, the previous run's record is gone, as for run.
+        /// </summary>
+        [TestMethod]
+        public void Resume_WhileRunning_HasForgottenThePreviousRun()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-last-run");
+            fixture.PreviousRunRecord();
+            Directory.CreateDirectory(fixture.Session);
+
+            LauncherResult result = fixture.Run("resume");
+
+            result.Code.ShouldBe(0, result.ToString());
+            File.ReadAllText(fixture.FakeLastRunSeen).ShouldBe("no");
+        }
+
+        /// <summary>
         /// A session without a state still gets an output folder for the Editor's logs, under the project's reports.
         /// </summary>
         [TestMethod]

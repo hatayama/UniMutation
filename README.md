@@ -54,7 +54,8 @@ Editor without changing the project and shows how many there are of each status;
 **Run** offers to save the modified scenes, saves the assets, then checks the run with the launcher's `check` while
 the Editor is still open, so a bad setting or an output folder that is not empty is shown in the window. After you
 confirm, Unity closes, the launcher runs the mutants in batchmode, and the project opens again when the run ends. The
-window then opens with the result of the last run, and the HTML report opens when the run finished. On macOS and Linux
+window then opens with the result of the last run, and why it did not finish when the Editor gave a reason, and the
+HTML report opens when the run finished. On macOS and Linux
 the launcher's output goes to `Library/UniMutation/window-run.log`.
 
 While a run that did not finish has left its session in `Library/UniMutation/session`, the window shows the `restore`
@@ -118,7 +119,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
 sh "$UNIMUTATION" resume --unity "$UNITY" --project <PROJECT_ROOT>
 
-# Check that run would start with the same arguments, without launching Unity or creating the output folder.
+# Check the launcher's options, the output folder and the session as run would, without launching Unity or creating
+# the output folder. The assembly names and the options the Editor reads are checked when run starts.
 sh "$UNIMUTATION" check --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
@@ -128,7 +130,8 @@ sh "$UNIMUTATION" restore --unity "$UNITY" --project <PROJECT_ROOT>
 
 The reports go to `<PROJECT_ROOT>/Library/UniMutation/reports/<YYYYMMDD-HHMMSS>/` unless you pass
 `--output <DIR>`. The output folder has to be empty or missing. `dry-run` writes `dry-run.tsv` there,
-with the same columns as `outcomes.tsv` and the columns of the run left empty.
+with the same columns as `outcomes.tsv` and the columns of the run left empty, and prints how many mutants there are
+of each status.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -153,9 +156,9 @@ error with the restore command the next time you open the project.
 | 0 | Finished. Also after `--prepare-only`, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
 | 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
-| 4 | A fatal error stopped the run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a failing test before any mutant ran, or a failed dry run. The files were restored. |
-| 6 | The Editor did not start the run, for example because the project does not compile. The files were restored. |
-| 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. |
+| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a test assembly that does not exist, or a failing test before any mutant ran. The launcher prints the Editor's reason. The files were restored. |
+| 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
+| 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
 | 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
@@ -298,9 +301,10 @@ Each mutant ends with one of these statuses. The score is
 ## Development
 
 The worker, which generates the mutants, rewrites and restores the files and writes the reports,
-is developed with the .NET SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
+is developed with the .NET 10 SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
 when a run starts. The launcher, which the entry scripts build and run, is developed in
-`LauncherTests/` and tested against a fake Editor. The scripts that take a `<UNITY_VERSION>` use
+`LauncherTests/` and tested against a fake Editor. `test-worker.sh`, `test-launcher.sh` and `test-e2e.sh` need the
+.NET 10 SDK. The scripts that take a `<UNITY_VERSION>` use
 the Editor that Unity Hub installed for that version on this OS, or take the path of a Unity binary instead. On
 Windows, run them in Git Bash.
 

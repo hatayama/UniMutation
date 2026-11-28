@@ -27,6 +27,7 @@ namespace UniMutation.Launcher.Commands
             }
 
             Directory.CreateDirectory(output);
+            LastRunFile.Forget(context.ProjectRoot);
             context.WaitForPid();
             List<string> arguments = context.BatchArguments();
             arguments.Add("-executeMethod");
@@ -41,8 +42,9 @@ namespace UniMutation.Launcher.Commands
                 options.MemoryLimitMb,
                 false,
                 arguments);
-            int code = new Watchdog(settings, context.Errors).Run();
-            return AfterWatchdog.Handle(context, code, output);
+            Watchdog watchdog = new Watchdog(settings, context.Errors);
+            int code = watchdog.Run();
+            return AfterWatchdog.Handle(context, code, output, watchdog.LastLog);
         }
     }
 }

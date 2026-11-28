@@ -11,6 +11,8 @@ namespace UniMutation.Launcher.Commands
     /// </summary>
     internal static class DryRunCommand
     {
+        private const string LogFileName = "unity-dry-run.log";
+
         public static int Execute(CommandContext context)
         {
             LauncherOptions options = context.Options;
@@ -27,7 +29,7 @@ namespace UniMutation.Launcher.Commands
                 "-uniMutationTarget", options.Target!,
                 "-uniMutationTests", options.Tests!,
                 "-uniMutationOutput", output,
-                "-logFile", Path.Combine(output, "unity-dry-run.log"),
+                "-logFile", Path.Combine(output, LogFileName),
             });
             if (!string.IsNullOrEmpty(options.Mutators))
             {
@@ -54,7 +56,32 @@ namespace UniMutation.Launcher.Commands
             }
 
             context.Out.WriteLine("uni-mutation: output: " + output);
-            return code;
+            string log = Path.Combine(output, LogFileName);
+            if (code == ExitCodes.Done)
+            {
+                context.Out.WriteLine("uni-mutation: mutants: " + DryRunTable.Describe(Path.Combine(output, DryRunTable.FileName)));
+                return code;
+            }
+
+            if (code == ExitCodes.Fatal)
+            {
+                string reason = EditorLog.FatalReason(log);
+                if (reason != "")
+                {
+                    context.Errors.WriteLine("uni-mutation: the dry run stopped: " + reason);
+                }
+
+                return code;
+            }
+
+            // The dry run ends with 0 or 4 once it runs, so any other code is Unity's own, from an Editor that exited
+            // before it, such as on a compile error in the project. It means the same as 6 does for run.
+            if (File.Exists(log))
+            {
+                context.Errors.WriteLine("uni-mutation: see the Editor's log: " + log);
+            }
+
+            return ExitCodes.NotStarted;
         }
     }
 }

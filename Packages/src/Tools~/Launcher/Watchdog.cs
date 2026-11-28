@@ -48,6 +48,13 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
+        /// The log of the last Editor this watchdog launched, or empty when it launched none or the last launch failed.
+        /// The output folder can also hold the logs of an earlier watchdog or launch, which say nothing about why the run
+        /// ended.
+        /// </summary>
+        public string LastLog { get; private set; } = "";
+
+        /// <summary>
         /// Watches Editors until the session ends and returns the exit code described on the class.
         /// </summary>
         public int Run()
@@ -78,9 +85,12 @@ namespace UniMutation.Launcher
                 Process? editor = Launch(attemptLog);
                 if (editor == null)
                 {
+                    LastLog = "";
                     log.Line("the runner did not start");
                     return Finish(NotStarted);
                 }
+
+                LastLog = attemptLog;
 
                 int code;
                 string reason;
@@ -166,7 +176,7 @@ namespace UniMutation.Launcher
 
         private string AttemptLogPath(int attempt)
         {
-            return Path.Combine(settings.OutputDirectory, "unity-attempt" + attempt + ".log");
+            return EditorLog.AttemptPath(settings.OutputDirectory, attempt);
         }
 
         private Process? Launch(string attemptLog)

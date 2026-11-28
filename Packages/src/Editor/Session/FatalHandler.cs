@@ -19,7 +19,7 @@ namespace UniMutation.Editor.Session
         {
             try
             {
-                Debug.LogError("[UniMutation] fatal: " + message);
+                FatalLog.Write(message);
                 // Separate attempts, so a state that cannot be saved does not keep the files from being restored.
                 Attempt(() => MarkFailed(paths, message));
                 Attempt(() => RestoreIfMutated(paths));

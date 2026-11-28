@@ -37,6 +37,7 @@ namespace UniMutation.Editor
                 // Without the options it is unknown whether this is a dry run, which must never touch a session, so
                 // nothing is restored here. For a real run the watchdog restores the files when it sees the exit code.
                 Debug.LogException(exception);
+                FatalLog.Write(exception.Message);
                 EditorApplication.Exit(RunnerExitCodes.Fatal);
                 return;
             }
@@ -69,6 +70,7 @@ namespace UniMutation.Editor
             catch (Exception exception)
             {
                 Debug.LogException(exception);
+                FatalLog.Write(exception.Message);
                 EditorApplication.Exit(RunnerExitCodes.Fatal);
                 return;
             }
