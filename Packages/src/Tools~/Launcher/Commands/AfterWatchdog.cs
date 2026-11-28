@@ -14,8 +14,9 @@ namespace UniMutation.Launcher.Commands
     {
         /// <summary>
         /// Handles the watchdog's exit code and returns the launcher's exit code, which is the same.
+        /// <paramref name="editorLog"/> is the log of the last Editor the watchdog launched, or empty when it launched none.
         /// </summary>
-        public static int Handle(CommandContext context, int code, string output)
+        public static int Handle(CommandContext context, int code, string output, string editorLog)
         {
             if (code == ExitCodes.Done && !File.Exists(context.Session.DonePath))
             {
@@ -44,7 +45,7 @@ namespace UniMutation.Launcher.Commands
                 context.Out.WriteLine("uni-mutation: summary: " + summary);
             }
 
-            string reason = Explain(context, code, output);
+            string reason = Explain(context, code, editorLog);
             LastRunFile.Write(context.ProjectRoot, code, output, reason);
             ReopenEditorIfAsked(context);
             return code;
@@ -52,22 +53,21 @@ namespace UniMutation.Launcher.Commands
 
         // Tells the user why a run stopped before it finished, and returns the same for the window, which has no
         // terminal: the Editor's own reason for a fatal error, or where the log of an Editor that never started the run
-        // is, since Unity writes why there, such as a compile error in the project.
-        private static string Explain(CommandContext context, int code, string output)
+        // is, since Unity writes why there, such as a compile error in the project. A run that then could not restore
+        // the files ends with 7 instead, and still has the same reason.
+        private static string Explain(CommandContext context, int code, string log)
         {
-            string log = EditorLog.LastAttemptPath(output);
-            if (code == ExitCodes.Fatal)
+            if (code == ExitCodes.Fatal || code == ExitCodes.NotRestored)
             {
                 string reason = EditorLog.FatalReason(log);
                 if (reason != "")
                 {
                     context.Errors.WriteLine("uni-mutation: the run stopped: " + reason);
+                    return reason;
                 }
-
-                return reason;
             }
 
-            if (code == ExitCodes.NotStarted && log != "")
+            if ((code == ExitCodes.NotStarted || code == ExitCodes.NotRestored) && log != "")
             {
                 context.Errors.WriteLine("uni-mutation: see the Editor's log: " + log);
                 return "See the Editor's log: " + log;

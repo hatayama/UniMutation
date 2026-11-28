@@ -155,7 +155,27 @@ namespace UniMutation.Launcher.Tests.Commands
             LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", output);
 
             result.Code.ShouldBe(6, result.ToString());
-            result.Errors.ShouldContain("uni-mutation: see the Editor's log: " + Path.Combine(output, "unity-attempt1.log"));
+            string log = Path.Combine(output, "unity-attempt1.log");
+            result.Errors.ShouldContain("uni-mutation: see the Editor's log: " + log);
+            using (JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun)))
+            {
+                lastRun.RootElement.GetProperty("message").GetString().ShouldBe("See the Editor's log: " + log);
+            }
+        }
+
+        /// <summary>
+        /// The reason is read from the log of the launch that stopped, not from the one that prepared the run.
+        /// </summary>
+        [TestMethod]
+        public void Run_FatalErrorAfterPreparing_ShowsTheReasonOfThatLaunch()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "fatal-after-prepare");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Code.ShouldBe(4, result.ToString());
+            result.Errors.ShouldContain("uni-mutation: the run stopped: test assembly not found: NoSuchTests");
         }
 
         /// <summary>

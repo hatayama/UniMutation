@@ -88,9 +88,10 @@ namespace FakeUnity
                     Heartbeat(session);
                     return 4;
                 case "fatal-with-reason":
-                    // The line the Editor logs when it stops, followed by the stack trace Unity adds to an error.
-                    File.AppendAllText(logFile, "[UniMutation] fatal: " + FatalReason + "\nUnityEngine.Debug:LogError (object)\n");
-                    return 4;
+                    return Fatal(logFile);
+                case "fatal-after-prepare":
+                    // As a failing test stops a real run: after the launch that prepared it.
+                    return count == 1 ? 5 : Fatal(logFile);
                 case "dry-run-table":
                     WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
                     return 0;
@@ -179,6 +180,13 @@ namespace FakeUnity
 
         /// <summary>The reason the fatal-with-reason case logs.</summary>
         private const string FatalReason = "test assembly not found: NoSuchTests";
+
+        // The line the Editor logs when it stops, followed by the stack trace Unity adds to an error.
+        private static int Fatal(string logFile)
+        {
+            File.AppendAllText(logFile, "[UniMutation] fatal: " + FatalReason + "\nUnityEngine.Debug:LogError (object)\n");
+            return 4;
+        }
 
         // The columns of the table the dry run writes, with the statuses Pending twice, CompileError and Ignored.
         private static void WriteDryRunTable(string output)

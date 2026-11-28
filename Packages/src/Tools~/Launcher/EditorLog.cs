@@ -23,21 +23,6 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
-        /// The log of the last Editor the watchdog launched into <paramref name="outputDirectory"/>, or empty when it
-        /// launched none.
-        /// </summary>
-        public static string LastAttemptPath(string outputDirectory)
-        {
-            int attempt = 0;
-            while (File.Exists(AttemptPath(outputDirectory, attempt + 1)))
-            {
-                attempt++;
-            }
-
-            return attempt == 0 ? "" : AttemptPath(outputDirectory, attempt);
-        }
-
-        /// <summary>
         /// The reason on the last fatal line of the log at <paramref name="logPath"/>, or empty when there is no such
         /// line or the log cannot be read. The stack trace Unity writes after the line is left out.
         /// </summary>
