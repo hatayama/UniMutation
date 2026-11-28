@@ -27,7 +27,7 @@ failures=0
 cleanup() {
     rm -f "$breaker" "$breaker.meta"
     if [ -f "$session/manifest.json" ]; then
-        sh "$entry" restore --project "$project" > /dev/null 2>&1
+        sh "$entry" restore --unity "$unity" --project "$project" > /dev/null 2>&1
     fi
 
     if [ -d "$work/sample" ] && ! checksums | diff -q "$work/before" - > /dev/null; then

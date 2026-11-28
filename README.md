@@ -43,6 +43,12 @@ UNITY=/Applications/Unity/Hub/Editor/<UNITY_VERSION>/Unity.app/Contents/MacOS/Un
 UNIMUTATION="$(ls -d <PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh"
 ```
 
+The script builds a small launcher with the C# compiler of the Unity Editor given by `--unity` the
+first time, keeps it in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it. On Windows, run
+`Tools~/uni-mutation.ps1` the same way with Windows PowerShell:
+`powershell -NoProfile -ExecutionPolicy Bypass -File <PACKAGE_ROOT>/Tools~/uni-mutation.ps1 <command> ...`,
+with `--unity` pointing at `Unity.exe`.
+
 ### Run
 
 ```sh
@@ -59,8 +65,12 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
 sh "$UNIMUTATION" resume --unity "$UNITY" --project <PROJECT_ROOT>
 
+# Check that run would start with the same arguments, without launching Unity or creating the output folder.
+sh "$UNIMUTATION" check --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+
 # Put back the files of a run that could not restore them, for example after a crash or kill -9.
-sh "$UNIMUTATION" restore --project <PROJECT_ROOT>
+sh "$UNIMUTATION" restore --unity "$UNITY" --project <PROJECT_ROOT>
 ```
 
 The reports go to `<PROJECT_ROOT>/Library/UniMutation/reports/<YYYYMMDD-HHMMSS>/` unless you pass
@@ -77,6 +87,7 @@ with the same columns as `outcomes.tsv` and the columns of the run left empty.
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--prepare-only` | off | Stop after mutating the target. |
+| `--nographics` | off | Launch Unity with `-nographics`, for Linux machines without a display. |
 
 A watchdog launches the Editor and relaunches it when a mutant freezes it, crashes it or uses too
 much memory. The run continues where it stopped, and the mutant that brought the Editor down is
@@ -87,11 +98,12 @@ error with the restore command the next time you open the project.
 |---|---|
 | 0 | Finished. Also after `--prepare-only`, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
+| 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
 | 4 | A fatal error stopped the run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a failing test before any mutant ran, or a failed dry run. The files were restored. |
 | 6 | The Editor did not start the run, for example because the project does not compile. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. |
-| 8 | `run` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The shell rejected the arguments: an unknown option, an option without a value, a missing required option, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
 ### Output
 
@@ -161,8 +173,9 @@ Each mutant ends with one of these statuses. The score is
 
 The worker, which generates the mutants, rewrites and restores the files and writes the reports,
 is developed with the .NET SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
-when a run starts. The scripts that take a `<UNITY_VERSION>` use the Editor that Unity Hub installed
-in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
+when a run starts. The launcher, which the entry scripts build and run, is developed in
+`LauncherTests/` and tested against a fake Editor. The scripts that take a `<UNITY_VERSION>` use
+the Editor that Unity Hub installed in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
 
 | Script | What it checks |
 |---|---|
@@ -170,7 +183,7 @@ in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
 | `sh scripts/build-worker-unity.sh <UNITY_VERSION> <OUT_DIR>` | The worker builds with the C# compiler bundled in that Unity, as a run builds it. |
 | `sh scripts/compile-check.sh <UNITY_VERSION> <PROJECT_ROOT>` | The project opens in batchmode without a script compile error. |
 | `sh scripts/run-editmode-tests.sh <UNITY_VERSION> <PROJECT_ROOT> "<ASSEMBLY>;<ASSEMBLY>" <RESULT_XML>` | EditMode tests in batchmode, such as `UniMutation.Editor.Tests;UniMutation.Sample.Tests`. |
-| `sh scripts/test-watchdog.sh` | Every way the watchdog handles an Editor, against a fake Editor and a fake worker. |
+| `sh scripts/test-launcher.sh` | The launcher's tests: every way the watchdog handles an Editor, and the commands, against a fake Editor and a fake worker. |
 | `sh scripts/e2e.sh <UNITY_VERSION> <PROJECT_ROOT>` | A whole run on `Assets/UniMutationSample`, compared with its `expected-outcomes.tsv`. |
 | `sh scripts/e2e-kill.sh <UNITY_VERSION> <PROJECT_ROOT>` | `restore` after a run is killed with SIGKILL. |
 | `sh scripts/e2e-compile-failure.sh <UNITY_VERSION> <PROJECT_ROOT>` | The watchdog's restore when the project does not compile. |
