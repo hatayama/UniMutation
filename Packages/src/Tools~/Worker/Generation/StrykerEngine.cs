@@ -16,9 +16,16 @@ namespace UniMutation.Worker.Generation
     /// </summary>
     internal static class StrykerEngine
     {
-        /// <summary>The mutator types UniMutation supports.</summary>
-        public static readonly IReadOnlyCollection<Mutator> SupportedTypes =
-            new[] { Mutator.Arithmetic, Mutator.Equality, Mutator.Logical, Mutator.Boolean };
+        /// <summary>
+        /// The mutator types UniMutation supports: every type of the ported mutators. Regex and CollectionExpression are
+        /// left out because their mutators were not ported.
+        /// </summary>
+        public static readonly IReadOnlyCollection<Mutator> SupportedTypes = new[]
+        {
+            Mutator.Arithmetic, Mutator.Equality, Mutator.Logical, Mutator.Boolean, Mutator.Bitwise, Mutator.Assignment,
+            Mutator.Unary, Mutator.Update, Mutator.String, Mutator.NullCoalescing, Mutator.Conditional, Mutator.Checked,
+            Mutator.Linq, Mutator.Initializer, Mutator.Statement, Mutator.Block, Mutator.Math, Mutator.StringMethod,
+        };
 
         // The generated switch defines MutantContext in this namespace. global:: keeps a namespace or type named
         // UniMutation in the user's code from capturing the lookup, as in the selector.
@@ -43,12 +50,36 @@ namespace UniMutation.Worker.Generation
                 MutationLevel = MutationLevel.Complete,
                 OptimizationMode = OptimizationModes.None,
             };
-            IMutator[] mutators =
+            // Stryker's own default list, in its order, without the two mutators that were not ported. The filter goes by
+            // the type of each mutation, not by the mutator, so a mutator can add mutants to another requested type: the
+            // negated if and while conditions are Boolean, and the pattern mutators are Equality and Logical.
+            IMutator[] mutators = new IMutator[]
             {
-                new TypeFilteringMutator(new BinaryExpressionMutator(), allowedTypes),
-                new TypeFilteringMutator(new BooleanMutator(), allowedTypes),
-                new TypeFilteringMutator(new PrefixUnaryMutator(), allowedTypes),
-            };
+                new BinaryExpressionMutator(),
+                new RelationalPatternMutator(),
+                new BinaryPatternMutator(),
+                new StringMethodMutator(),
+                new StringMethodToConstantMutator(),
+                new BlockMutator(),
+                new BooleanMutator(),
+                new ConditionalExpressionMutator(),
+                new AssignmentExpressionMutator(),
+                new PrefixUnaryMutator(),
+                new PostfixUnaryMutator(),
+                new CheckedMutator(),
+                new LinqMutator(),
+                new StringMutator(),
+                new StringEmptyMutator(),
+                new InterpolatedStringMutator(),
+                new NegateConditionMutator(),
+                new InitializerMutator(),
+                new ObjectCreationMutator(),
+                new ArrayCreationMutator(),
+                new StatementMutator(),
+                new NullCoalescingExpressionMutator(),
+                new MathMutator(),
+                new IsPatternExpressionMutator(),
+            }.Select(mutator => (IMutator)new TypeFilteringMutator(mutator, allowedTypes)).ToArray();
             return new CsharpMutantOrchestrator(new MutantPlacer(injection), mutators, options);
         }
 

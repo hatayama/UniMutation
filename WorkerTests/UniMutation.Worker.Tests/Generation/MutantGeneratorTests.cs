@@ -469,7 +469,7 @@ class A
         public void Generate_UnsupportedMutatorType_Throws()
         {
             PrepareRequest request = Request(WriteSource("A.cs", "class A { }"));
-            request.MutatorTypes = new[] { "Bitwise" };
+            request.MutatorTypes = new[] { "Regex" };
 
             Should.Throw<ArgumentException>(() => MutantGenerator.Generate(request));
         }

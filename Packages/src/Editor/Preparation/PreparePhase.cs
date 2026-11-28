@@ -24,8 +24,6 @@ namespace UniMutation.Editor.Preparation
         // The worker's exit code when the target has no mutant that can run.
         private const int NoMutantsExitCode = 6;
 
-        private static readonly string[] MutatorTypes = { "Arithmetic", "Equality", "Logical", "Boolean" };
-
         /// <summary>
         /// Lists the mutants of the target without changing the project: writes the request, the worker's response
         /// and its mutant table into the output folder. Nothing is written to the session folder.
@@ -108,7 +106,7 @@ namespace UniMutation.Editor.Preparation
                 references = target.References.ToArray(),
                 languageVersion = target.LanguageVersion,
                 allowUnsafeCode = target.AllowUnsafeCode,
-                mutatorTypes = MutatorTypes,
+                mutatorTypes = options.Mutators.ToArray(),
                 dryRun = dryRun,
                 sessionDirectory = paths.SessionDirectory,
             };

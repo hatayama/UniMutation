@@ -74,8 +74,7 @@ namespace UniMutation.E2E.Tests
                 EntryResult restore = Entry.Run(new[] { "restore", "--unity", unity, "--project", project }, TimeSpan.FromMinutes(5));
                 Assert.AreEqual(0, restore.Code, "restore exited " + restore.Code + ":\n" + restore.Output);
                 Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample's sources were not restored");
-                string mutantSwitch = SampleFiles.MutantSwitch(project);
-                Assert.IsFalse(File.Exists(mutantSwitch) || File.Exists(mutantSwitch + ".meta"), "the mutant switch is still in the sample");
+                Assert.IsFalse(SampleFiles.HasMutantSwitch(project), "the mutant switch is still in the sample");
                 Assert.IsFalse(Directory.Exists(SampleFiles.Session(project)), "the session is still there after restore");
             }
             finally

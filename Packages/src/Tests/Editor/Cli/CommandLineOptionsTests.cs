@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UniMutation.Editor.Cli;
+using UniMutation.Editor.Preparation;
 
 namespace UniMutation.Editor.Tests.Cli
 {
@@ -111,6 +112,67 @@ namespace UniMutation.Editor.Tests.Cli
             Assert.Throws<ArgumentException>(() => options.RequireTarget());
             Assert.Throws<ArgumentException>(() => options.RequireTests());
             Assert.Throws<ArgumentException>(() => options.RequireOutput());
+        }
+
+        /// <summary>
+        /// Without -uniMutationMutators a run uses the default types, which leave out Math and StringMethod.
+        /// </summary>
+        [Test]
+        public void Parse_NoMutators_UsesTheDefaults()
+        {
+            CommandLineOptions options = CommandLineOptions.Parse(new[] { "-uniMutationTarget", "Game.Core" });
+
+            Assert.That(options.Mutators, Is.EqualTo(MutatorNames.Default));
+            Assert.That(options.Mutators.Count, Is.EqualTo(16));
+            Assert.That(options.Mutators, Has.No.Member("Math").And.No.Member("StringMethod"));
+        }
+
+        /// <summary>
+        /// -uniMutationMutators names the types to use, split at commas, in the order given.
+        /// </summary>
+        [Test]
+        public void Parse_Mutators_AreSplitOnCommas()
+        {
+            CommandLineOptions options = CommandLineOptions.Parse(new[] { "-uniMutationMutators", "Math,Arithmetic" });
+
+            Assert.That(options.Mutators, Is.EqualTo(new[] { "Math", "Arithmetic" }));
+        }
+
+        /// <summary>
+        /// A type the worker does not accept is rejected with the list of the ones it does.
+        /// </summary>
+        [Test]
+        public void Parse_UnknownMutator_Throws()
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => CommandLineOptions.Parse(new[] { "-uniMutationMutators", "Arithmetic,Regex" }));
+
+            Assert.That(error.Message, Does.Contain("Unknown mutator type 'Regex'. Supported: Arithmetic, Equality,"));
+        }
+
+        /// <summary>
+        /// An empty entry, such as a doubled or trailing comma, is rejected rather than skipped.
+        /// </summary>
+        [TestCase("Arithmetic,,Boolean")]
+        [TestCase("Arithmetic,")]
+        public void Parse_EmptyMutatorEntry_Throws(string list)
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => CommandLineOptions.Parse(new[] { "-uniMutationMutators", list }));
+
+            Assert.That(error.Message, Does.Contain("-uniMutationMutators has an empty name"));
+        }
+
+        /// <summary>
+        /// A type named twice is rejected, since it most likely stands for another type that was meant.
+        /// </summary>
+        [Test]
+        public void Parse_RepeatedMutator_Throws()
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => CommandLineOptions.Parse(new[] { "-uniMutationMutators", "Arithmetic,Boolean,Arithmetic" }));
+
+            Assert.That(error.Message, Does.Contain("names 'Arithmetic' more than once"));
         }
     }
 }

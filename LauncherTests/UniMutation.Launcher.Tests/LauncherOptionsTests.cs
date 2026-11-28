@@ -155,5 +155,27 @@ namespace UniMutation.Launcher.Tests
                 LauncherOptions.Parse(new[] { command }).Command.ShouldBe(command);
             }
         }
+
+        /// <summary>
+        /// The mutator list is kept as given; the Editor checks the names, since it knows which types there are.
+        /// </summary>
+        [TestMethod]
+        public void Parse_Mutators_AreKeptAsGiven()
+        {
+            LauncherOptions options = LauncherOptions.Parse(new[] { "check", "--mutators", "Math,,NoSuch" });
+
+            options.Mutators.ShouldBe("Math,,NoSuch");
+        }
+
+        /// <summary>
+        /// An empty mutator list, such as an unset shell variable, is a usage error rather than a run with the defaults.
+        /// </summary>
+        [TestMethod]
+        public void Parse_EmptyMutators_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--mutators", "" }));
+
+            error.Message.ShouldContain("--mutators");
+        }
     }
 }

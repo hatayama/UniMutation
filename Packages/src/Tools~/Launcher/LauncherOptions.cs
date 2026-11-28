@@ -27,6 +27,8 @@ namespace UniMutation.Launcher
 
         public string? LogLimit { get; private set; }
 
+        public string? Mutators { get; private set; }
+
         public int StaleSeconds { get; private set; } = 45;
 
         public int MemoryLimitMb { get; private set; } = 8192;
@@ -127,6 +129,16 @@ namespace UniMutation.Launcher
                     break;
                 case "--log-limit":
                     LogLimit = value;
+                    break;
+                // The Editor checks the names, since it knows which mutator types there are. An empty list is refused here:
+                // the commands pass on only a value that is there, so it would run with the defaults without a word.
+                case "--mutators":
+                    if (value.Length == 0)
+                    {
+                        throw new UsageException("--mutators needs at least one mutator type");
+                    }
+
+                    Mutators = value;
                     break;
                 case "--stale-seconds":
                     StaleSeconds = PositiveWhole(option, value);
