@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -15,6 +16,134 @@ namespace UniMutation.Launcher.Tests.Commands
     [DoNotParallelize]
     public sealed class RunCommandTests
     {
+        /// <summary>
+        /// run refuses an output folder that cannot be created because a file is in its path, without launching Unity.
+        /// </summary>
+        [TestMethod]
+        public void Run_OutputUnderAFile_Exits64WithoutLaunchingUnity()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-args");
+            string file = Path.Combine(fixture.Root, "file.txt");
+            File.WriteAllText(file, "");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(file, "out"));
+
+            result.Code.ShouldBe(64, result.ToString());
+            result.Errors.ShouldContain("cannot be created");
+            File.Exists(fixture.FakeArgs).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// run refuses an output folder that the file system does not let it create, such as one in a read-only folder,
+        /// as a usage error instead of failing with the file system's exception.
+        /// </summary>
+        [TestMethod]
+        public void Run_OutputInAReadOnlyFolder_Exits64()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Windows has no Unix permissions to make a folder read-only for its owner");
+            }
+
+            using LauncherFixture fixture = new LauncherFixture();
+            string folder = Path.Combine(fixture.Root, "read-only");
+            Directory.CreateDirectory(folder);
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(folder, "out"));
+
+                result.Code.ShouldBe(64, result.ToString());
+                result.Errors.ShouldContain("the output folder cannot be created");
+            }
+            finally
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        /// <summary>
+        /// A run from the Editor window (--reopen-editor) that ends before it launches the Editor records how it ended,
+        /// with the reason, and opens the Editor again, so the window shows the failure instead of nothing.
+        /// </summary>
+        [TestMethod]
+        [DataRow("output under a file", 64, "cannot be created")]
+        [DataRow("session exists", 8, "a session is already in")]
+        public void Run_EndsEarlyFromTheWindow_RecordsItAndReopensTheEditor(string cause, int code, string reason)
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = EarlyFailure(fixture, cause);
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", output, "--reopen-editor");
+
+            result.Code.ShouldBe(code, result.ToString());
+            using (JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun)))
+            {
+                lastRun.RootElement.GetProperty("exitCode").GetInt32().ShouldBe(code);
+                lastRun.RootElement.GetProperty("message").GetString()!.ShouldContain(reason);
+                lastRun.RootElement.GetProperty("finishedAtUtc").GetString().ShouldNotBeNullOrEmpty();
+            }
+
+            WaitFor(fixture.FakeReopened).ShouldBeTrue();
+        }
+
+        /// <summary>
+        /// A run from the Editor window that ends before it launches the Editor still waits for the window's Editor to
+        /// close before it records the end and opens the project again, so no second Editor opens the project.
+        /// </summary>
+        [TestMethod]
+        [DataRow("output under a file", 64)]
+        [DataRow("session exists", 8)]
+        public void Run_EndsEarlyFromTheWindow_WaitsForTheEditorToClose(string cause, int code)
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = EarlyFailure(fixture, cause);
+            using Process sleeper = Process.Start(fixture.Unity, "sleep");
+            DateTime killedAt = DateTime.MaxValue;
+            Task killer = Task.Run(() =>
+            {
+                Thread.Sleep(3000);
+                killedAt = DateTime.UtcNow;
+                sleeper.Kill(true);
+            });
+
+            LauncherResult result = fixture.Run(
+                "run", "--target", "T", "--tests", "U", "--output", output, "--reopen-editor",
+                "--wait-for-pid", sleeper.Id.ToString(CultureInfo.InvariantCulture));
+            DateTime returnedAt = DateTime.UtcNow;
+            killer.Wait();
+
+            result.Code.ShouldBe(code, result.ToString());
+            returnedAt.ShouldBeGreaterThanOrEqualTo(killedAt);
+            using (JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun)))
+            {
+                DateTime finishedAt = DateTime.ParseExact(
+                    lastRun.RootElement.GetProperty("finishedAtUtc").GetString()!, "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                    CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+                // The file has whole seconds, so the end may read up to a second before the kill.
+                finishedAt.ShouldBeGreaterThanOrEqualTo(killedAt.AddSeconds(-1));
+            }
+
+            WaitFor(fixture.FakeReopened).ShouldBeTrue();
+        }
+
+        /// <summary>
+        /// A run from a terminal that ends before it launches the Editor leaves the last run as it was: the terminal
+        /// shows the reason.
+        /// </summary>
+        [TestMethod]
+        public void Run_EndsEarlyFromATerminal_LeavesTheLastRun()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string output = EarlyFailure(fixture, "output under a file");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", output);
+
+            result.Code.ShouldBe(64, result.ToString());
+            File.Exists(fixture.LastRun).ShouldBeFalse();
+        }
+
         /// <summary>
         /// run refuses to start over a session that is already there, and says how to restore it with the same Unity.
         /// </summary>
@@ -142,6 +271,32 @@ namespace UniMutation.Launcher.Tests.Commands
             without.SetEnvironment("FAKE_UNITY_CASE", "record-args");
             without.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(without.Root, "out")).Code.ShouldBe(0);
             without.ReadFakeArgs().ShouldNotContain("-uniMutationMutators");
+        }
+
+        // Sets up what makes run end before it launches the Editor, and returns the output folder to pass.
+        private static string EarlyFailure(LauncherFixture fixture, string cause)
+        {
+            if (cause == "session exists")
+            {
+                Directory.CreateDirectory(fixture.Session);
+                return Path.Combine(fixture.Root, "out");
+            }
+
+            string file = Path.Combine(fixture.Root, "file.txt");
+            File.WriteAllText(file, "");
+            return Path.Combine(file, "out");
+        }
+
+        // The Editor is reopened without waiting for it, so its fake writes the file a moment later.
+        private static bool WaitFor(string path)
+        {
+            DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!File.Exists(path) && DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(100);
+            }
+
+            return File.Exists(path);
         }
     }
 }

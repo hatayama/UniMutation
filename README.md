@@ -49,6 +49,33 @@ first time, keeps it in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs
 `powershell -NoProfile -ExecutionPolicy Bypass -File <PACKAGE_ROOT>/Tools~/uni-mutation.ps1 <command> ...`,
 with `--unity` pointing at `Unity.exe`.
 
+### Use the window
+
+Open **Window > UniMutation** in the Editor. The window keeps its settings in
+`ProjectSettings/UniMutationSettings.json`, which you can commit to share them with the project.
+
+- **Target**: the assembly to mutate, from the project's own assembly definitions (those under `Assets` and in
+  embedded or local packages).
+- **Tests**: the test assemblies that test the target. Only their EditMode tests run.
+- **Mutators**: the mutator types to use. **Use defaults** picks the standard ones (all but Math and StringMethod).
+- **Options**: the output folder (empty uses a new folder under `Library/UniMutation/reports`) and the numbers of
+  [the options of `run`](#run). A number left at 0 uses the default.
+
+**Save** writes the settings, or lists what keeps them from starting a run. **Dry run** lists the mutants in this
+Editor without changing the project and shows how many there are of each status; the table goes to a new folder under
+`Library/UniMutation/dry-runs`.
+
+**Run** offers to save the modified scenes, saves the assets, then checks the run with the launcher's `check` while
+the Editor is still open, so a bad setting or an output folder that is not empty is shown in the window. After you
+confirm, Unity closes, the launcher runs the mutants in batchmode, and the project opens again when the run ends. The
+window then opens with the result of the last run, and the HTML report opens when the run finished. On macOS and Linux
+the launcher's output goes to `Library/UniMutation/window-run.log`.
+
+While a run that did not finish has left its session in `Library/UniMutation/session`, the window shows the `restore`
+and `resume` commands and does not list or run mutants.
+
+The run from the window has been checked by hand on macOS only; on Windows and Linux it is untested on real machines.
+
 ### Run
 
 ```sh

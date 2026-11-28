@@ -58,6 +58,22 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// check refuses an output folder that cannot be created because a file is in its path, as run would.
+        /// </summary>
+        [TestMethod]
+        public void Check_OutputUnderAFile_Exits64()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            string file = Path.Combine(fixture.Root, "file.txt");
+            File.WriteAllText(file, "");
+
+            LauncherResult result = fixture.Run("check", "--target", "T", "--tests", "U", "--output", Path.Combine(file, "out"));
+
+            result.Code.ShouldBe(64, result.ToString());
+            result.Errors.ShouldContain("cannot be created");
+        }
+
+        /// <summary>
         /// check without --target is a usage error, as run would be.
         /// </summary>
         [TestMethod]

@@ -126,6 +126,7 @@ namespace UniMutation.Launcher.Tests.Commands
             lastRun.RootElement.GetProperty("exitCode").GetInt32().ShouldBe(exitCode);
             lastRun.RootElement.GetProperty("outputDirectory").GetString().ShouldBe(output);
             lastRun.RootElement.GetProperty("finishedAtUtc").GetString().ShouldNotBeNullOrEmpty();
+            lastRun.RootElement.GetProperty("message").GetString().ShouldBe("");
         }
     }
 }

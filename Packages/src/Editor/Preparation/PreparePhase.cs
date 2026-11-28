@@ -18,7 +18,11 @@ namespace UniMutation.Editor.Preparation
     internal static class PreparePhase
     {
         private const string DryRunRequestFileName = "dry-run-request.json";
-        private const string DryRunResponseFileName = "dry-run.json";
+        /// <summary>
+        /// The file in the output folder that a dry run writes its mutant table to.
+        /// </summary>
+        public const string DryRunResponseFileName = "dry-run.json";
+
         private const string PendingStatus = "Pending";
 
         // The worker's exit code when the target has no mutant that can run.
