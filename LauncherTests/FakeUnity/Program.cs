@@ -143,6 +143,11 @@ namespace FakeUnity
                     }
 
                     return FinishDone(session);
+                case "record-last-run":
+                    // Whether the previous run's record was still there while this run was going.
+                    string lastRun = Path.Combine(project, "Library", "UniMutation", "last-run.json");
+                    File.WriteAllText(Path.Combine(project, "Library", "UniMutation", "fake-last-run-seen"), File.Exists(lastRun) ? "yes" : "no");
+                    return FinishDone(session);
                 case "record-args":
                     // Outside the session folder, so the arguments stay after the session moves to the output.
                     File.WriteAllLines(Path.Combine(project, "Library", "UniMutation", "fake-args"), args);

@@ -45,6 +45,23 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// While a resumed run is going, the previous run's record is gone, as for run.
+        /// </summary>
+        [TestMethod]
+        public void Resume_WhileRunning_HasForgottenThePreviousRun()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-last-run");
+            fixture.PreviousRunRecord();
+            Directory.CreateDirectory(fixture.Session);
+
+            LauncherResult result = fixture.Run("resume");
+
+            result.Code.ShouldBe(0, result.ToString());
+            File.ReadAllText(fixture.FakeLastRunSeen).ShouldBe("no");
+        }
+
+        /// <summary>
         /// A session without a state still gets an output folder for the Editor's logs, under the project's reports.
         /// </summary>
         [TestMethod]

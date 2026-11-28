@@ -89,6 +89,23 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// While a run is going, the previous run's record is gone, so a run whose launcher is killed does not leave the
+        /// window showing the previous run as its result.
+        /// </summary>
+        [TestMethod]
+        public void Run_WhileRunning_HasForgottenThePreviousRun()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-last-run");
+            fixture.PreviousRunRecord();
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Code.ShouldBe(0, result.ToString());
+            File.ReadAllText(fixture.FakeLastRunSeen).ShouldBe("no");
+        }
+
+        /// <summary>
         /// A run the Editor stopped with a fatal error shows the reason the Editor logged, without its stack trace.
         /// </summary>
         [TestMethod]

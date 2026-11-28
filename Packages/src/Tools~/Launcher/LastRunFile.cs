@@ -17,6 +17,19 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
+        /// Removes the previous run's record when a run starts. A run whose launcher is killed writes no record, and the
+        /// window would otherwise show the previous run as its result.
+        /// </summary>
+        public static void Forget(string projectRoot)
+        {
+            string path = PathFor(projectRoot);
+            if (File.Exists(path))
+            {
+                FileRetry.Run(() => File.Delete(path));
+            }
+        }
+
+        /// <summary>
         /// Writes the run's exit code, output folder, end time and why it did not finish, replacing the previous run's.
         /// The output folder is empty when there is none, and the reason is empty when the run finished or no reason is
         /// known.

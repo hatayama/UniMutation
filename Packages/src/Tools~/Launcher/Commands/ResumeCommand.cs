@@ -27,6 +27,7 @@ namespace UniMutation.Launcher.Commands
             }
 
             Directory.CreateDirectory(output);
+            LastRunFile.Forget(context.ProjectRoot);
             context.WaitForPid();
             List<string> arguments = context.BatchArguments();
             arguments.Add("-executeMethod");

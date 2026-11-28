@@ -38,6 +38,18 @@ namespace UniMutation.Launcher.Tests.TestSupport
 
         public string FakeReopened => Path.Combine(Project, "Library", "UniMutation", "fake-reopened");
 
+        /// <summary>"yes" or "no": whether the record-last-run case saw the previous run's record while it ran.</summary>
+        public string FakeLastRunSeen => Path.Combine(Project, "Library", "UniMutation", "fake-last-run-seen");
+
+        /// <summary>
+        /// Leaves the record of a run that finished earlier, which the window would show as the last run.
+        /// </summary>
+        public void PreviousRunRecord()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LastRun)!);
+            File.WriteAllText(LastRun, "{\"exitCode\":0,\"outputDirectory\":\"<EARLIER>\",\"finishedAtUtc\":\"\",\"message\":\"\"}");
+        }
+
         /// <summary>
         /// Sets a variable for the test process and the processes it starts, and puts the old value back on dispose.
         /// </summary>

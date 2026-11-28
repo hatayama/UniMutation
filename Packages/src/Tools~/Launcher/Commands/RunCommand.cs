@@ -19,6 +19,7 @@ namespace UniMutation.Launcher.Commands
             }
 
             string output = context.PrepareOutput(true);
+            LastRunFile.Forget(context.ProjectRoot);
             context.WaitForPid();
             List<string> arguments = context.BatchArguments();
             arguments.AddRange(new[]
