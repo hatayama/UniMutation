@@ -12,7 +12,8 @@ namespace UniMutation.Launcher
     {
         public const string FileName = "dry-run.tsv";
 
-        private const string StatusColumn = "catalogStatus";
+        /// <summary>The column of the table with the status of each mutant, which the worker names.</summary>
+        public const string StatusColumn = "catalogStatus";
 
         /// <summary>
         /// The number of mutants in the table at <paramref name="path"/> and how many have each status, in the window's
