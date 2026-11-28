@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UniMutation.Editor.Settings;
@@ -40,7 +41,7 @@ namespace UniMutation.Editor.Entry
             };
             if (settings.outputDirectory.Length > 0)
             {
-                args.AddRange(new[] { "--output", settings.outputDirectory });
+                args.AddRange(new[] { "--output", WithoutTrailingSeparators(settings.outputDirectory) });
             }
 
             AddIfSet(args, "--guard-seconds", settings.guardSeconds);
@@ -52,6 +53,15 @@ namespace UniMutation.Editor.Entry
             // Always passed: without it the launcher would use its own defaults, which the window's choice may differ from.
             args.AddRange(new[] { "--mutators", string.Join(",", settings.mutators) });
             return args;
+        }
+
+        // Windows PowerShell 5.1 quotes an argument with a space when the entry script passes it on to the launcher, without
+        // doubling the backslashes in front of the closing quote, so "C:\My Reports\" would swallow the arguments after it.
+        // A root keeps its separator, since "C:" alone means the current folder of that drive.
+        private static string WithoutTrailingSeparators(string path)
+        {
+            string trimmed = path.TrimEnd('\\', '/');
+            return trimmed.Length == 0 || trimmed.EndsWith(":", StringComparison.Ordinal) ? path : trimmed;
         }
 
         // 0 leaves the default of the Editor or the launcher.

@@ -24,6 +24,25 @@ namespace UniMutation.Editor.Tests.Entry
         }
 
         /// <summary>
+        /// A chosen output folder is passed without the separators at its end, which Windows PowerShell 5.1 would turn
+        /// into an escaped quote that swallows the arguments after it. A root keeps its separator.
+        /// </summary>
+        [TestCase(@"C:\Mutation reports\", @"C:\Mutation reports")]
+        [TestCase(@"C:\Mutation reports\\", @"C:\Mutation reports")]
+        [TestCase("/var/mutation reports/", "/var/mutation reports")]
+        [TestCase(@"C:\", @"C:\")]
+        [TestCase("/", "/")]
+        public void ForRun_OutputDirectoryEndingWithASeparator_IsPassedWithoutIt(string outputDirectory, string passed)
+        {
+            UniMutationSettings settings = Settings();
+            settings.outputDirectory = outputDirectory;
+
+            IReadOnlyList<string> args = LauncherArguments.ForRun(settings, "<UNITY>", "<PROJECT_ROOT>", 42);
+
+            Assert.That(ValueOf(args, "--output"), Is.EqualTo(passed));
+        }
+
+        /// <summary>
         /// Each number of the options is passed only when it is set: 0 leaves the default of the Editor or the launcher.
         /// </summary>
         [TestCase("guardSeconds", "--guard-seconds", 0)]
