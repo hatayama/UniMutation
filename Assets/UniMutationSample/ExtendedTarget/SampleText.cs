@@ -64,3 +64,13 @@ namespace UniMutationSample
         public static string StringMethod(string text) => text.ToUpper();
     }
 }
+
+// The run writes this file with only the code its define symbols keep, so the worker has to get every symbol Unity
+// compiles it with. These two come from the csc.rsp next to the asmdef and from the additional compiler arguments of the
+// Player settings, which Unity leaves out of the assembly's defines; without them the run stops here.
+#if !UNIMUTATION_SAMPLE_RSP
+#error The define of the csc.rsp next to the asmdef is missing.
+#endif
+#if !UNIMUTATION_SAMPLE_ARGUMENT
+#error The define of the additional compiler arguments in the Player settings is missing.
+#endif

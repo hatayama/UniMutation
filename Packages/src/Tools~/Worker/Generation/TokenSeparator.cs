@@ -53,7 +53,7 @@ namespace UniMutation.Worker.Generation
                     continue;
                 }
 
-                if (token.HasTrailingTrivia || next.HasLeadingTrivia || InsideStringText(token) || InsideStringText(next))
+                if (KeepsApart(token.TrailingTrivia) || KeepsApart(next.LeadingTrivia) || InsideStringText(token) || InsideStringText(next))
                 {
                     continue;
                 }
@@ -67,6 +67,13 @@ namespace UniMutation.Worker.Generation
             }
 
             return touching;
+        }
+
+        // Only trivia that reaches the written text keeps two tokens apart. The elastic marker of a token the syntax
+        // factory built is empty, and the directives the written text resolves go with the code they leave out.
+        private static bool KeepsApart(SyntaxTriviaList trivia)
+        {
+            return trivia.Any(item => item.FullSpan.Length > 0 && DirectiveResolver.IsWritten(item));
         }
 
         // The parts of an interpolated string touch by design and are not separate tokens to the lexer.

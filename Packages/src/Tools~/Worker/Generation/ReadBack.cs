@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace UniMutation.Worker.Generation
 {
@@ -35,7 +36,7 @@ namespace UniMutation.Worker.Generation
             {
                 SyntaxNodeOrToken left = expected[index];
                 SyntaxNodeOrToken right = actual[index];
-                if (left.Kind() != right.Kind() || left.IsMissing != right.IsMissing)
+                if (Kind(left) != Kind(right) || left.IsMissing != right.IsMissing)
                 {
                     return false;
                 }
@@ -58,6 +59,16 @@ namespace UniMutation.Worker.Generation
             }
 
             return true;
+        }
+
+        // The parser reads an empty "{}" after "new T" as an object initializer, so the emptied collection initializer of
+        // an initializer mutant counts as one: with nothing in it, both create the object and add or set nothing.
+        private static SyntaxKind Kind(SyntaxNodeOrToken item)
+        {
+            return item.AsNode() is InitializerExpressionSyntax initializer &&
+                   initializer.IsKind(SyntaxKind.CollectionInitializerExpression) && initializer.Expressions.Count == 0
+                ? SyntaxKind.ObjectInitializerExpression
+                : item.Kind();
         }
 
         // A parent comes before its children in document order, so its position is already known.

@@ -65,7 +65,7 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
                 yield return new Mutation()
                 {
                     OriginalNode = node,
-                    ReplacementNode = replacementNode,
+                    ReplacementNode = GroupedInParent(node, replacementNode),
                     DisplayName = $"{mutationData.Mutator} mutation",
                     Type = mutationData.Mutator
                 };
@@ -117,6 +117,22 @@ public class BinaryExpressionMutator : MutatorBase<BinaryExpressionSyntax>
         var groupedLeft = Precedence(left.Kind()) < precedence ? Parenthesize(left) : left;
         var groupedRight = Precedence(right.Kind()) <= precedence ? Parenthesize(right) : right;
         return SyntaxFactory.BinaryExpression(kind, groupedLeft, groupedRight);
+    }
+
+    // UniMutation: a replacement that binds looser than the original, such as || for && or | for &, can group with
+    // the operator around it once written as text. A mutant switched inside the expression is in parentheses anyway,
+    // but one switched at the statement level (its operands declare a variable) is not, so it gets them here.
+    private static ExpressionSyntax GroupedInParent(BinaryExpressionSyntax original, BinaryExpressionSyntax replacement)
+    {
+        if (original.Parent is not BinaryExpressionSyntax parent)
+        {
+            return replacement;
+        }
+
+        var precedence = Precedence(replacement.Kind());
+        var parentPrecedence = Precedence(parent.Kind());
+        var groups = parent.Left == original ? precedence < parentPrecedence : precedence <= parentPrecedence;
+        return groups ? Parenthesize(replacement) : replacement;
     }
 
     // The operand's surrounding whitespace goes outside the parentheses, so "a || b " becomes "(a || b) ".

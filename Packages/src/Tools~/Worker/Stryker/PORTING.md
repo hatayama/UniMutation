@@ -78,6 +78,20 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     under `using static System.Math;` were. The upstream tests of member calls pass no semantic model, which takes
     the text-based branch, so they did not show it.
 
+11. `Stryker.Core/Stryker.Core/Mutators/IsPatternExpressionMutator.cs` and
+    `Stryker.Core/Stryker.Core/Mutators/BinaryPatternMutator.cs`: a pattern mutant is built so that its text reads
+    back as the same tree, for the same reason as change 9. `x is not T` without `not` is parsed again, because the
+    parser reads `x is T` as the older is-type check, not as a pattern. A `not` put in front of an `and`/`or`
+    pattern gets parentheses, since `not A or B` reads as `(not A) or B`. An `and`/`or` pattern whose operator is
+    changed puts an operand that is itself an `and`/`or` pattern in parentheses, and itself too when its parent is
+    one: a pattern mutant is switched with the whole `is` expression, so nothing else keeps it apart.
+
+12. `Stryker.Core/Stryker.Core/Mutators/BinaryExpressionMutator.cs`: besides its operands (change 9), a replacement
+    that binds looser than the operator around it, such as `||` for `&&` or `|` for `&`, is put in parentheses. A
+    mutant switched inside the expression is in the parentheses of the conditional anyway, but one switched at the
+    statement level, because its operands declare a variable, is written in place, where `a || b && c` with `&&`
+    replaced would read as `(a || b) || c`.
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.
@@ -121,6 +135,8 @@ After the changes below, 448 test cases remain (447 run; 1 is ignored upstream).
 - `CsharpMutantOrchestratorTests.ShouldControlLocalDeclarationMutationAtTheBlockLevel`: the expected output now
   mutates `Math.Log(value, 1024)` to `Math.Exp` and `Math.Pow`, and the later mutants are numbered two higher. Upstream
   expected no mutant there only because of the `MathMutator` check fixed in change 10.
+- `CsharpMutantOrchestratorTests.ShouldMutateChainedMutations`: the expected output has the replacement
+  `value != null || !flag1` of mutant 5 in parentheses, which change 12 adds because it sits under `&&`.
 
 ### Tests not ported
 
