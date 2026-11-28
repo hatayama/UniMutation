@@ -166,7 +166,7 @@ namespace UniMutation.Launcher
 
         private string AttemptLogPath(int attempt)
         {
-            return Path.Combine(settings.OutputDirectory, "unity-attempt" + attempt + ".log");
+            return EditorLog.AttemptPath(settings.OutputDirectory, attempt);
         }
 
         private Process? Launch(string attemptLog)

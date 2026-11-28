@@ -17,9 +17,9 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
-        /// Writes the run's exit code, output folder, end time and, for a run that ended before it started, the reason,
-        /// replacing the previous run's. The output folder is empty when there is none, and so is the reason when the run
-        /// started.
+        /// Writes the run's exit code, output folder, end time and why it did not finish, replacing the previous run's.
+        /// The output folder is empty when there is none, and the reason is empty when the run finished or no reason is
+        /// known.
         /// </summary>
         public static void Write(string projectRoot, int exitCode, string outputDirectory, string message)
         {

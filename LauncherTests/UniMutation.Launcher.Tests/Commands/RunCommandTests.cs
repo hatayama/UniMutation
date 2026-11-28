@@ -89,6 +89,59 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// A run the Editor stopped with a fatal error shows the reason the Editor logged, without its stack trace.
+        /// </summary>
+        [TestMethod]
+        public void Run_FatalError_ShowsTheReason()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "fatal-with-reason");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Code.ShouldBe(4, result.ToString());
+            result.Errors.ShouldContain("uni-mutation: the run stopped: test assembly not found: NoSuchTests");
+            result.Errors.ShouldNotContain("UnityEngine.Debug");
+        }
+
+        /// <summary>
+        /// A run from the Editor window that the Editor stopped with a fatal error records the reason for the window,
+        /// which has no terminal to show it.
+        /// </summary>
+        [TestMethod]
+        public void Run_FatalErrorFromTheWindow_RecordsTheReason()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "fatal-with-reason");
+
+            LauncherResult result = fixture.Run(
+                "run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"), "--reopen-editor");
+
+            result.Code.ShouldBe(4, result.ToString());
+            using (JsonDocument lastRun = JsonDocument.Parse(File.ReadAllText(fixture.LastRun)))
+            {
+                lastRun.RootElement.GetProperty("message").GetString().ShouldBe("test assembly not found: NoSuchTests");
+            }
+        }
+
+        /// <summary>
+        /// A run whose Editor never started it points at that Editor's log, where Unity wrote why, such as a compile
+        /// error in the project.
+        /// </summary>
+        [TestMethod]
+        public void Run_EditorDidNotStartTheRun_PointsAtItsLog()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "no-heartbeat");
+            string output = Path.Combine(fixture.Root, "out");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U", "--output", output);
+
+            result.Code.ShouldBe(6, result.ToString());
+            result.Errors.ShouldContain("uni-mutation: see the Editor's log: " + Path.Combine(output, "unity-attempt1.log"));
+        }
+
+        /// <summary>
         /// A run from the Editor window that ends before it launches the Editor still waits for the window's Editor to
         /// close before it records the end and opens the project again, so no second Editor opens the project.
         /// </summary>

@@ -87,6 +87,13 @@ namespace FakeUnity
                 case "runner-error":
                     Heartbeat(session);
                     return 4;
+                case "fatal-with-reason":
+                    // The line the Editor logs when it stops, followed by the stack trace Unity adds to an error.
+                    File.AppendAllText(logFile, "[UniMutation] fatal: " + FatalReason + "\nUnityEngine.Debug:LogError (object)\n");
+                    return 4;
+                case "dry-run-table":
+                    WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+                    return 0;
                 case "stale":
                     if (count == 1)
                     {
@@ -163,6 +170,23 @@ namespace FakeUnity
                     Console.Error.WriteLine("fake-unity: unknown FAKE_UNITY_CASE '" + fakeCase + "'");
                     return 70;
             }
+        }
+
+        /// <summary>The reason the fatal-with-reason case logs.</summary>
+        private const string FatalReason = "test assembly not found: NoSuchTests";
+
+        // The columns of the table the dry run writes, with the statuses Pending twice, CompileError and Ignored.
+        private static void WriteDryRunTable(string output)
+        {
+            Directory.CreateDirectory(output);
+            File.WriteAllLines(Path.Combine(output, "dry-run.tsv"), new[]
+            {
+                "id\trelativePath\tstartLine\tstartColumn\tmutatorName\toriginalText\treplacement\tcatalogStatus\toutcome\treportStatus\tstatusReason\tkilledByCount",
+                "0\tAssets/A.cs\t1\t1\tArithmetic\ta + b\ta - b\tPending\t\t\t\t",
+                "1\tAssets/A.cs\t2\t1\tEquality\ta < b\ta <= b\tPending\t\t\t\t",
+                "2\tAssets/A.cs\t3\t1\tBlock\t{ }\t{}\tCompileError\t\t\tref return\t",
+                "3\tAssets/A.cs\t4\t1\tString\t\"a\"\t\"\"\tIgnored\t\t\tstatic\t",
+            });
         }
 
         private static string ValueAfter(string[] args, string name)

@@ -17,7 +17,10 @@ namespace UniMutation.Editor.Window
 
         public string finishedAtUtc = "";
 
-        /// <summary>Why the run ended before it started; empty when it started.</summary>
+        /// <summary>
+        /// Why the run did not finish: why it ended before it started, the reason the Editor gave when it stopped the run,
+        /// or where the log of an Editor that never started it is. Empty when the run finished or no reason is known.
+        /// </summary>
         public string message = "";
     }
 

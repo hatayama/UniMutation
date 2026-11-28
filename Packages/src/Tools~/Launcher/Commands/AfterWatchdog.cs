@@ -44,9 +44,36 @@ namespace UniMutation.Launcher.Commands
                 context.Out.WriteLine("uni-mutation: summary: " + summary);
             }
 
-            LastRunFile.Write(context.ProjectRoot, code, output, "");
+            string reason = Explain(context, code, output);
+            LastRunFile.Write(context.ProjectRoot, code, output, reason);
             ReopenEditorIfAsked(context);
             return code;
+        }
+
+        // Tells the user why a run stopped before it finished, and returns the same for the window, which has no
+        // terminal: the Editor's own reason for a fatal error, or where the log of an Editor that never started the run
+        // is, since Unity writes why there, such as a compile error in the project.
+        private static string Explain(CommandContext context, int code, string output)
+        {
+            string log = EditorLog.LastAttemptPath(output);
+            if (code == ExitCodes.Fatal)
+            {
+                string reason = EditorLog.FatalReason(log);
+                if (reason != "")
+                {
+                    context.Errors.WriteLine("uni-mutation: the run stopped: " + reason);
+                }
+
+                return reason;
+            }
+
+            if (code == ExitCodes.NotStarted && log != "")
+            {
+                context.Errors.WriteLine("uni-mutation: see the Editor's log: " + log);
+                return "See the Editor's log: " + log;
+            }
+
+            return "";
         }
 
         /// <summary>
