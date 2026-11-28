@@ -57,22 +57,22 @@ namespace UniMutation.Editor.Worker
             File.WriteAllText(path, Host + "\n" + Dll + "\n");
         }
 
-        public int Prepare(string requestPath, string responsePath)
+        public WorkerProcessResult Prepare(string requestPath, string responsePath)
         {
             return Run("prepare", requestPath, responsePath);
         }
 
         public int Restore(string manifestPath)
         {
-            return Run("restore", manifestPath);
+            return Run("restore", manifestPath).ExitCode;
         }
 
         public int Report(string reportInputPath, string manifestPath, string outputDirectory)
         {
-            return Run("report", reportInputPath, manifestPath, outputDirectory);
+            return Run("report", reportInputPath, manifestPath, outputDirectory).ExitCode;
         }
 
-        private int Run(params string[] arguments)
+        private WorkerProcessResult Run(params string[] arguments)
         {
             WorkerProcessResult result = WorkerProcess.Run(Host, new[] { Dll }.Concat(arguments).ToList(), TimeoutSeconds);
             if (result.StandardOutput.Length > 0)
@@ -93,7 +93,7 @@ namespace UniMutation.Editor.Worker
                 }
             }
 
-            return result.ExitCode;
+            return result;
         }
     }
 }
