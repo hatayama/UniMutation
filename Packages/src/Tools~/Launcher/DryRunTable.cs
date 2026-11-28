@@ -19,18 +19,20 @@ namespace UniMutation.Launcher
         /// The number of mutants in the table at <paramref name="path"/> and how many have each status, in the window's
         /// order (by status name), such as "34 (CompileError 2, Ignored 1, Pending 31)".
         /// </summary>
-        /// <exception cref="InvalidDataException">The table has no status column.</exception>
+        /// <exception cref="InvalidDataException">
+        /// The table is missing, empty or has no status column, which a dry run that ended with 0 never leaves.
+        /// </exception>
         public static string Describe(string path)
         {
             if (!File.Exists(path))
             {
-                return "unknown, " + path + " is missing";
+                throw new InvalidDataException("the dry run ended with 0 but wrote no " + path);
             }
 
             string[] lines = File.ReadAllLines(path);
             if (lines.Length == 0)
             {
-                return "unknown, " + path + " is empty";
+                throw new InvalidDataException("the dry run ended with 0 but " + path + " is empty");
             }
 
             int column = Array.IndexOf(lines[0].Split('\t'), StatusColumn);

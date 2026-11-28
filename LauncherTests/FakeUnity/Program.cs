@@ -152,6 +152,13 @@ namespace FakeUnity
                 case "record-args":
                     // Outside the session folder, so the arguments stay after the session moves to the output.
                     File.WriteAllLines(Path.Combine(project, "Library", "UniMutation", "fake-args"), args);
+                    if (Array.IndexOf(args, "-uniMutationDryRun") >= 0)
+                    {
+                        // A dry run that ends with 0 has written its table.
+                        WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+                        return 0;
+                    }
+
                     return FinishDone(session);
                 case "startup-hang":
                     StartChild(session);

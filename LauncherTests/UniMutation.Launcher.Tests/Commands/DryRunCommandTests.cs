@@ -102,6 +102,20 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// An Editor that ends the dry run with 0 has written the table; one that has not broke that promise, and the
+        /// dry run must not pass for a finished one.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_FinishedWithoutATable_Throws()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "done-marker");
+
+            Should.Throw<InvalidDataException>(
+                () => fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out")));
+        }
+
+        /// <summary>
         /// The dry run's single Editor gets the dry-run flag and writes its log into the output folder.
         /// </summary>
         [TestMethod]
