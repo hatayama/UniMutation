@@ -89,6 +89,11 @@ namespace FakeUnity
                     return 4;
                 case "fatal-with-reason":
                     return Fatal(logFile);
+                case "vanish-after-prepare":
+                    // Renamed rather than deleted, which Windows refuses for a running executable, so that the next
+                    // launch cannot find it.
+                    File.Move(Environment.ProcessPath!, Environment.ProcessPath + ".gone");
+                    return 5;
                 case "fatal-after-prepare":
                     // As a failing test stops a real run: after the launch that prepared it.
                     return count == 1 ? 5 : Fatal(logFile);

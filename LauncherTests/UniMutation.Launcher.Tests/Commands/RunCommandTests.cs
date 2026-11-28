@@ -164,6 +164,25 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// When the Editor cannot be launched again after it prepared the run, the log of the launch that prepared it is
+        /// not shown as the reason: it says nothing about why the next launch did not start.
+        /// </summary>
+        [TestMethod]
+        public void Run_EditorCouldNotBeLaunchedAgain_DoesNotPointAtTheEarlierLaunchsLog()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "vanish-after-prepare");
+            string unity = fixture.CopyOfUnity();
+
+            LauncherResult result = fixture.RunRaw(
+                "run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"), "--unity", unity, "--project", fixture.Project);
+
+            result.Code.ShouldBe(6, result.ToString());
+            result.Errors.ShouldContain("could not launch");
+            result.Errors.ShouldNotContain("see the Editor's log");
+        }
+
+        /// <summary>
         /// The reason is read from the log of the launch that stopped, not from the one that prepared the run.
         /// </summary>
         [TestMethod]

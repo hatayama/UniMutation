@@ -42,6 +42,21 @@ namespace UniMutation.Launcher.Tests.TestSupport
         public string FakeLastRunSeen => Path.Combine(Project, "Library", "UniMutation", "fake-last-run-seen");
 
         /// <summary>
+        /// A copy of the fake Unity of this fixture's own, for a case that renames its executable.
+        /// </summary>
+        public string CopyOfUnity()
+        {
+            string folder = Path.Combine(Root, "unity-copy");
+            Directory.CreateDirectory(folder);
+            foreach (string file in Directory.GetFiles(Path.GetDirectoryName(Unity)!))
+            {
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            }
+
+            return Path.Combine(folder, Path.GetFileName(Unity));
+        }
+
+        /// <summary>
         /// Leaves the record of a run that finished earlier, which the window would show as the last run.
         /// </summary>
         public void PreviousRunRecord()
