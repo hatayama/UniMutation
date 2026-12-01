@@ -18,13 +18,15 @@ namespace UniMutation.Editor.Preparation
     internal static class PreparePhase
     {
         private const string DryRunRequestFileName = "dry-run-request.json";
-        private const string DryRunResponseFileName = "dry-run.json";
+        /// <summary>
+        /// The file in the output folder that a dry run writes its mutant table to.
+        /// </summary>
+        public const string DryRunResponseFileName = "dry-run.json";
+
         private const string PendingStatus = "Pending";
 
         // The worker's exit code when the target has no mutant that can run.
         private const int NoMutantsExitCode = 6;
-
-        private static readonly string[] MutatorTypes = { "Arithmetic", "Equality", "Logical", "Boolean" };
 
         /// <summary>
         /// Lists the mutants of the target without changing the project: writes the request, the worker's response
@@ -39,10 +41,10 @@ namespace UniMutation.Editor.Preparation
             Directory.CreateDirectory(output);
             string requestPath = Path.Combine(output, DryRunRequestFileName);
             File.WriteAllText(requestPath, JsonUtility.ToJson(request, true));
-            int exitCode = worker.Prepare(requestPath, Path.Combine(output, DryRunResponseFileName));
-            if (exitCode != 0)
+            WorkerProcessResult result = worker.Prepare(requestPath, Path.Combine(output, DryRunResponseFileName));
+            if (result.ExitCode != 0)
             {
-                throw new PrepareFailedException("worker prepare exited " + exitCode);
+                throw new PrepareFailedException(WorkerFailure.Describe("prepare", result));
             }
         }
 
@@ -60,15 +62,15 @@ namespace UniMutation.Editor.Preparation
             // Written before the worker changes any file: the shell needs it to restore them if this Editor dies.
             worker.WriteCommandFile(paths.WorkerCommandPath);
             File.WriteAllText(paths.PrepareRequestPath, JsonUtility.ToJson(request, true));
-            int exitCode = worker.Prepare(paths.PrepareRequestPath, paths.PrepareResponsePath);
-            if (exitCode == NoMutantsExitCode)
+            WorkerProcessResult result = worker.Prepare(paths.PrepareRequestPath, paths.PrepareResponsePath);
+            if (result.ExitCode == NoMutantsExitCode)
             {
                 throw new PrepareFailedException("no mutants to run in " + request.assemblyName);
             }
 
-            if (exitCode != 0)
+            if (result.ExitCode != 0)
             {
-                throw new PrepareFailedException("worker prepare exited " + exitCode);
+                throw new PrepareFailedException(WorkerFailure.Describe("prepare", result));
             }
 
             PrepareResponseData response = JsonUtility.FromJson<PrepareResponseData>(File.ReadAllText(paths.PrepareResponsePath));
@@ -108,7 +110,7 @@ namespace UniMutation.Editor.Preparation
                 references = target.References.ToArray(),
                 languageVersion = target.LanguageVersion,
                 allowUnsafeCode = target.AllowUnsafeCode,
-                mutatorTypes = MutatorTypes,
+                mutatorTypes = options.Mutators.ToArray(),
                 dryRun = dryRun,
                 sessionDirectory = paths.SessionDirectory,
             };

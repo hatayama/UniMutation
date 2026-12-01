@@ -1,0 +1,29 @@
+relativePath	startLine	startColumn	mutatorName	replacement	catalogStatus	outcome
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	12	59	Bitwise	flags | mask	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	15	9	Block	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	16	13	Assignment	total -= step	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	20	47	Unary	+value	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	23	9	Block	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	24	13	Statement	;	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	24	13	Update	count--	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	28	53	String	""	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	28	72	String	""	Pending	Survived
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	30	61	NullCoalescing	"anonymous"	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	30	69	String	""	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	32	53	Conditional	(false?10 :1)	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	32	53	Conditional	(true?10 :1)	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	34	52	Checked	a + b	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	34	60	Arithmetic	a - b	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	36	49	Linq	values.OrderBy(value => value).FirstOrDefault	Pending	Survived
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	36	49	Linq	values.OrderByDescending	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	39	9	Block	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	40	28	Initializer	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	45	9	Block	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	47	13	Statement	;	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	52	9	Block	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	53	17	Equality	value != 0	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	54	13	Block	{}	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	55	24	String	""	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	58	20	String	""	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	62	52	Math	System.Math.Ceiling(value)	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleText.cs	64	59	StringMethod	text.ToLower	Pending	Killed

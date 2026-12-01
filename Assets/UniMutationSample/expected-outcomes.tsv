@@ -5,6 +5,7 @@ Assets/UniMutationSample/Target/SampleLoops.cs	13	41	Arithmetic	i - 1	Pending	Ti
 Assets/UniMutationSample/Target/SampleLoops.cs	15	25	Arithmetic	count - 1	Pending	Killed
 Assets/UniMutationSample/Target/SampleLoops.cs	23	17	Equality	n > 0	Pending	Killed
 Assets/UniMutationSample/Target/SampleLoops.cs	23	17	Equality	n < 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleLoops.cs	23	17	Boolean	!(n <= 0)	Pending	Killed
 Assets/UniMutationSample/Target/SampleLoops.cs	28	20	Arithmetic	Depth(n - 1) - 1	Pending	Killed
 Assets/UniMutationSample/Target/SampleLoops.cs	28	26	Arithmetic	n + 1	Pending	TimeoutGuard
 Assets/UniMutationSample/Target/SampleLoops.cs	33	20	Arithmetic	value - 1	Pending	TimeoutGuard
@@ -20,6 +21,7 @@ Assets/UniMutationSample/Target/SampleMath.cs	18	48	Equality	age < 18	Pending	Ki
 Assets/UniMutationSample/Target/SampleMath.cs	18	48	Equality	age > 18	Pending	Survived
 Assets/UniMutationSample/Target/SampleMath.cs	22	17	Equality	a < b	Pending	Killed
 Assets/UniMutationSample/Target/SampleMath.cs	22	17	Equality	a >= b	Pending	Survived
+Assets/UniMutationSample/Target/SampleMath.cs	22	17	Boolean	!(a > b)	Pending	Killed
 Assets/UniMutationSample/Target/SampleMath.cs	32	20	Logical	a > 0 || b > 0	Pending	Killed
 Assets/UniMutationSample/Target/SampleMath.cs	32	20	Equality	a < 0	Pending	Killed
 Assets/UniMutationSample/Target/SampleMath.cs	32	20	Equality	a >= 0	Pending	Killed

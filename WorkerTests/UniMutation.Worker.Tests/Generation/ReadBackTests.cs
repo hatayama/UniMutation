@@ -63,5 +63,33 @@ class A
             rewritten.IsEquivalentTo(parsed, false).ShouldBeFalse("the parser no longer stores this body as a list of one");
             ReadBack.ReadsBackAs(rewritten, CSharpSyntaxTree.ParseText(rewritten.ToFullString()).GetRoot()).ShouldBeTrue();
         }
+
+        /// <summary>
+        /// An emptied collection initializer, as the initializer mutant writes it, reads back: the parser takes "{}" for an
+        /// empty object initializer, which is the same code, since neither adds or sets anything.
+        /// </summary>
+        [TestMethod]
+        public void ReadsBackAs_EmptiedCollectionInitializer_IsTrue()
+        {
+            ObjectCreationExpressionSyntax parsed = (ObjectCreationExpressionSyntax)SyntaxFactory.ParseExpression("new List<int> { 1, 2 }");
+            ExpressionSyntax written = parsed.WithInitializer(SyntaxFactory.InitializerExpression(SyntaxKind.CollectionInitializerExpression));
+
+            ReadBack.ReadsBackAs(written, SyntaxFactory.ParseExpression(written.ToFullString())).ShouldBeTrue(written.ToFullString());
+        }
+
+        /// <summary>
+        /// A collection initializer that still holds elements is not taken for an object initializer.
+        /// </summary>
+        [TestMethod]
+        public void ReadsBackAs_CollectionInitializerWithElementsAgainstObjectInitializer_IsFalse()
+        {
+            ExpressionSyntax written = SyntaxFactory.ParseExpression("new C { A }");
+            ExpressionSyntax readBack = ((ObjectCreationExpressionSyntax)written).WithInitializer(
+                SyntaxFactory.InitializerExpression(
+                    SyntaxKind.ObjectInitializerExpression,
+                    SyntaxFactory.SingletonSeparatedList<ExpressionSyntax>(SyntaxFactory.IdentifierName("A"))));
+
+            ReadBack.ReadsBackAs(written, readBack).ShouldBeFalse();
+        }
     }
 }

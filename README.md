@@ -8,20 +8,20 @@ missing assertion or a test gap; a test that kills no mutant is a candidate for 
 
 ## Status
 
-Early development (MVP). macOS only, EditMode tests only.
+Early development. Runs on macOS, Linux and Windows, with EditMode tests only.
 
-## Usage (macOS)
+## Requirements
 
-### Requirements
-
-- Unity 6000.0 or later, with the Test Framework package (`com.unity.test-framework`).
+- Unity 6000.0 or later, on macOS, Linux or Windows.
+- The Test Framework package (`com.unity.test-framework`) 1.6.0 or later. If `Packages/manifest.json` names an older
+  version, raise it: the version there wins over the one this package asks for.
 - The code to mutate is an assembly with its own assembly definition (`.asmdef`). The assembly is
   under `Assets/`, or in an embedded or local package.
 - Its tests are EditMode tests in one or more test assemblies.
 - The Unity Editor is closed while a run goes on. The run opens the project in batchmode, and Unity
-  does not open a project twice.
+  does not open a project twice. The window closes the Editor for you.
 
-### Install
+## Install
 
 In the Package Manager, choose **Add package from git URL** and enter:
 
@@ -35,15 +35,75 @@ Or add it to `Packages/manifest.json`:
 "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src"
 ```
 
-Everything runs from the shell script that comes with the package. After Unity has resolved the
-package, the script is in the package cache:
+## Use the window
+
+Open **Window > UniMutation** in the Editor. The window keeps its settings in
+`ProjectSettings/UniMutationSettings.json`, which you can commit to share them with the project.
+
+- **Target**: the assembly to mutate, from the project's own assembly definitions (those under `Assets` and in
+  embedded or local packages).
+- **Tests**: the test assemblies that test the target. Only their EditMode tests run.
+- **Mutators**: the mutator types to use. **Use defaults** picks the standard ones (all but Math and StringMethod).
+- **Options**: the output folder (empty uses a new folder under `Library/UniMutation/reports`) and the numbers of
+  [the options of `run`](#commands). A number left at 0 uses the default.
+
+**Save** writes the settings, or lists what keeps them from starting a run. **Dry run** lists the mutants in this
+Editor without changing the project and shows how many there are of each status; the table goes to a new folder under
+`Library/UniMutation/dry-runs`.
+
+**Run** offers to save the modified scenes, saves the assets, then checks the run with the launcher's `check` while
+the Editor is still open, so a bad setting or an output folder that is not empty is shown in the window. After you
+confirm, Unity closes, the launcher runs the mutants in batchmode, and the project opens again when the run ends. The
+window then opens with the result of the last run, and why it did not finish when the Editor gave a reason, and the
+HTML report opens when the run finished. On macOS and Linux
+the launcher's output goes to `Library/UniMutation/window-run.log`.
+
+While a run that did not finish has left its session in `Library/UniMutation/session`, the window shows the `restore`
+and `resume` commands and does not list or run mutants.
+
+The run from the window has been checked by hand on macOS only; on Windows and Linux it is untested on real machines.
+
+## Use a terminal
+
+The window runs the scripts that come with the package, and you can run them yourself: `uni-mutation.sh` on macOS and
+Linux, `uni-mutation.ps1` on Windows. After Unity has resolved the package, they are in the package cache, in
+`<PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@<HASH>/Tools~/`.
+
+The script builds a small launcher with the C# compiler of the Unity Editor given by `--unity` the first time, keeps it
+in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it.
+
+### macOS and Linux
 
 ```sh
+# macOS
 UNITY=/Applications/Unity/Hub/Editor/<UNITY_VERSION>/Unity.app/Contents/MacOS/Unity
+# Linux
+UNITY=~/Unity/Hub/Editor/<UNITY_VERSION>/Editor/Unity
+
 UNIMUTATION="$(ls -d <PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh"
+sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 ```
 
-### Run
+On a Linux machine without a display, add `--nographics` to `run`, `resume` and `dry-run`.
+
+### Windows
+
+Run the script with Windows PowerShell, with `--unity` pointing at `Unity.exe`:
+
+```powershell
+$Unity = 'C:\Program Files\Unity\Hub\Editor\<UNITY_VERSION>\Editor\Unity.exe'
+$UniMutation = (Resolve-Path '<PROJECT_ROOT>\Library\PackageCache\io.github.hatayama.unimutation@*\Tools~\uni-mutation.ps1').Path
+powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation dry-run --unity $Unity --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+```
+
+Windows PowerShell 5.1 drops an empty string argument when it starts a program, so leave an option out instead of
+passing `""` to it.
+
+### Commands
+
+The commands are the same on every OS. The examples use the macOS and Linux form. On Windows, put
+`powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation` in place of `sh "$UNIMUTATION"`, and end a
+continued line with a backtick (`` ` ``) instead of `\`, which PowerShell would pass on as an argument.
 
 ```sh
 # List the mutants without changing the project.
@@ -59,13 +119,19 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
 sh "$UNIMUTATION" resume --unity "$UNITY" --project <PROJECT_ROOT>
 
+# Check the launcher's options, the output folder and the session as run would, without launching Unity or creating
+# the output folder. The assembly names and the options the Editor reads are checked when run starts.
+sh "$UNIMUTATION" check --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+
 # Put back the files of a run that could not restore them, for example after a crash or kill -9.
-sh "$UNIMUTATION" restore --project <PROJECT_ROOT>
+sh "$UNIMUTATION" restore --unity "$UNITY" --project <PROJECT_ROOT>
 ```
 
 The reports go to `<PROJECT_ROOT>/Library/UniMutation/reports/<YYYYMMDD-HHMMSS>/` unless you pass
 `--output <DIR>`. The output folder has to be empty or missing. `dry-run` writes `dry-run.tsv` there,
-with the same columns as `outcomes.tsv` and the columns of the run left empty.
+with the same columns as `outcomes.tsv` and the columns of the run left empty, and prints how many mutants there are
+of each status.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -76,7 +142,9 @@ with the same columns as `outcomes.tsv` and the columns of the run left empty.
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. |
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
+| `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
 | `--prepare-only` | off | Stop after mutating the target. |
+| `--nographics` | off | Launch Unity with `-nographics`, for Linux machines without a display. |
 
 A watchdog launches the Editor and relaunches it when a mutant freezes it, crashes it or uses too
 much memory. The run continues where it stopped, and the mutant that brought the Editor down is
@@ -87,13 +155,58 @@ error with the restore command the next time you open the project.
 |---|---|
 | 0 | Finished. Also after `--prepare-only`, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
-| 4 | A fatal error stopped the run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a failing test before any mutant ran, or a failed dry run. The files were restored. |
-| 6 | The Editor did not start the run, for example because the project does not compile. The files were restored. |
-| 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. |
-| 8 | `run` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The shell rejected the arguments: an unknown option, an option without a value, a missing required option, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
+| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a test assembly that does not exist, or a failing test before any mutant ran. The launcher prints the Editor's reason. The files were restored. |
+| 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
+| 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
+| 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
-### Output
+## Use in CI
+
+A run needs a licensed Unity Editor. On GitHub Actions,
+[unity-setup](https://github.com/RageAgainstThePixel/unity-setup) installs the Editor and
+[activate-unity-license](https://github.com/RageAgainstThePixel/activate-unity-license) activates it. Put the Unity ID
+in the repository secrets `UNITY_USERNAME` and `UNITY_PASSWORD`.
+
+```yaml
+name: mutation
+on: workflow_dispatch
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: RageAgainstThePixel/unity-setup@v3
+        with:
+          version-file: ProjectSettings/ProjectVersion.txt
+          modules: None
+      - uses: RageAgainstThePixel/activate-unity-license@v3
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      # Opens the project once, so that Unity resolves the packages into Library/PackageCache.
+      - run: '"$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -logFile -'
+      - run: |
+          sh "$(ls -d Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh" run \
+            --unity "$UNITY_EDITOR_PATH" --project "$PWD" \
+            --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> \
+            --output "$PWD/mutation-report" --nographics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: mutation-report/
+```
+
+With its default settings, activate-unity-license does not return a personal license on GitHub-hosted Linux runners,
+because they share one machine identity with Unity.
+
+On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before the Editor starts, for example with
+`choco install vcredist2010 -y`. Without it, `Unity.exe` stops with "Unity.dll failed to load".
+
+## Output
 
 | File | Contents |
 |---|---|
@@ -104,16 +217,36 @@ error with the restore command the next time you open the project.
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |
 
-### Mutations
+## Mutations
 
-| Kind | Changes |
-|---|---|
-| Arithmetic | `+` ↔ `-`, `*` ↔ `/`, `%` → `*` (string `+` is left alone) |
-| Equality | `<` → `>` or `<=`, `>` → `<` or `>=`, `<=` → `>` or `<`, `>=` → `<` or `>`, `==` ↔ `!=` |
-| Logical | `&&` ↔ `\|\|`, `^` → `==` |
-| Boolean | `true` ↔ `false`, `!x` → `x` |
+`--mutators` picks the kinds by name, separated by commas, for `run` and `dry-run`; the window has a list of them.
+Without it a run uses every kind except Math and StringMethod, which are used only when named.
 
-### Results
+| Kind | Changes | Default |
+|---|---|---|
+| Arithmetic | `+` ↔ `-`, `*` ↔ `/`, `%` → `*` (string `+` is left alone) | yes |
+| Equality | `<` → `>` or `<=`, `>` → `<` or `>=`, `<=` → `>` or `<`, `>=` → `<` or `>`, `==` ↔ `!=`; the same in relational patterns (`is > 5`), and `x is P` ↔ `x is not P` | yes |
+| Logical | `&&` ↔ `\|\|`, `^` → `==`; `and` ↔ `or` in patterns | yes |
+| Boolean | `true` ↔ `false`, `!x` → `x`, and the condition of an `if` or a `while` → `!(...)` unless it is a `==` or `!=` | yes |
+| Bitwise | `&` ↔ `\|`, `<<` ↔ `>>`, `x ^ y` → `~(x ^ y)` | yes |
+| Assignment | `+=` ↔ `-=`, `*=` ↔ `/=`, `%=` → `*=`, `&=` → `\|=` or `^=`, `\|=` → `&=` or `^=`, `^=` → `\|=` or `&=`, `<<=` ↔ `>>=`, `??=` → `=` | yes |
+| Unary | `-x` ↔ `+x`, `~x` → `x` | yes |
+| Update | `x++` ↔ `x--`, `++x` ↔ `--x` | yes |
+| String | a string literal → `""`, and `""` → `"Stryker was here!"`; an interpolated string → `$""`; `string.Empty` → `"Stryker was here!"`; `string.IsNullOrEmpty(x)` → `(x != null)` or `(x != "")`, and the same for `IsNullOrWhiteSpace` | yes |
+| NullCoalescing | `a ?? b` → `b`; when `b` can be null, also → `a` and `b ?? a` | yes |
+| Conditional | `c ? a : b` → `true ? a : b` or `false ? a : b` | yes |
+| Checked | `checked(x)` → `x` | yes |
+| Linq | `First` ↔ `FirstOrDefault`, `Single` ↔ `SingleOrDefault`, `Last` → `First`, `Any` ↔ `All`, `Skip` ↔ `Take`, `Min` ↔ `Max`, `Sum` → `Max`, `Count` → `Sum`, `OrderBy` ↔ `OrderByDescending`, `Concat` ↔ `Except`, `Union` ↔ `Intersect`, and other pairs | yes |
+| Initializer | an array, collection or object initializer → `{}` | yes |
+| Statement | removes an expression statement such as a call or `i++;` (not an assignment), or a `return;`, `break;`, `continue;`, `goto`, `throw` or `yield` statement | yes |
+| Block | removes the body of a method or a block; a method that returns a value then returns `default` | yes |
+| Math | `Math.Floor` ↔ `Math.Ceiling`, `Exp` → `Log`, `Log` → `Exp` or `Pow`, `Sin` → `Sinh`, `Cos` or `Tan`, and the other trigonometric and hyperbolic functions alike | no |
+| StringMethod | `ToUpper` ↔ `ToLower`, `StartsWith` ↔ `EndsWith`, `TrimStart` ↔ `TrimEnd`, `PadLeft` ↔ `PadRight`, `IndexOf` ↔ `LastIndexOf`; `Trim()` and `Substring(...)` → `""` | no |
+
+A replacement that does not compile, such as `>>>` in a project on C# 9, is left out of the run and reported as a
+compile error.
+
+## Results
 
 Each mutant ends with one of these statuses. The score is
 (Killed + Timeout) / (Killed + Timeout + Survived) × 100.
@@ -145,12 +278,21 @@ Each mutant ends with one of these statuses. The score is
 | (not run, static context) | Ignored | `static context: evaluated once` |
 | (not run) | Pending | `not run` |
 
-### Limitations
+## Limitations
 
-- EditMode tests only, and macOS only.
-- Members with an expression body (`=>`) get no entry guard. A mutant that makes such a member
-  recurse forever is stopped by the run deadline or the watchdog instead.
+- EditMode tests only.
+- The run from the window has been checked by hand on macOS only; on Windows and Linux it is untested on
+  real machines.
+- A mutant that leaves a method returning by reference (`ref T`) without a final `return` or
+  `throw`, such as an emptied body, is a CompileError: there is no default value to return by
+  reference.
 - Mutants in a static context are Ignored (see above).
+- Burst compilation is off in the Editor of a run (`--burst-disable-compilation`), because Burst cannot compile the
+  switch that turns a mutant on. Burst jobs run as managed code, so a test that depends on Burst's own behaviour can act
+  differently in a run.
+- During a run, a file with mutants holds only the code that the target's define symbols keep, without its `#if`,
+  `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines. The file is put back as it was when the run ends, and
+  by `restore`.
 - Code that depends on source generators cannot be mutated. The mutants are compiled outside Unity,
   without its source generators and analyzers, and a target that does not compile there stops the
   run.
@@ -160,9 +302,12 @@ Each mutant ends with one of these statuses. The score is
 ## Development
 
 The worker, which generates the mutants, rewrites and restores the files and writes the reports,
-is developed with the .NET SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
-when a run starts. The scripts that take a `<UNITY_VERSION>` use the Editor that Unity Hub installed
-in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
+is developed with the .NET 10 SDK in `WorkerTests/`. Unity builds it from `Packages/src/Tools~/Worker/`
+when a run starts. The launcher, which the entry scripts build and run, is developed in
+`LauncherTests/` and tested against a fake Editor. `test-worker.sh`, `test-launcher.sh` and `test-e2e.sh` need the
+.NET 10 SDK. The scripts that take a `<UNITY_VERSION>` use
+the Editor that Unity Hub installed for that version on this OS, or take the path of a Unity binary instead. On
+Windows, run them in Git Bash.
 
 | Script | What it checks |
 |---|---|
@@ -170,12 +315,20 @@ in `/Applications/Unity/Hub/Editor/<UNITY_VERSION>/`.
 | `sh scripts/build-worker-unity.sh <UNITY_VERSION> <OUT_DIR>` | The worker builds with the C# compiler bundled in that Unity, as a run builds it. |
 | `sh scripts/compile-check.sh <UNITY_VERSION> <PROJECT_ROOT>` | The project opens in batchmode without a script compile error. |
 | `sh scripts/run-editmode-tests.sh <UNITY_VERSION> <PROJECT_ROOT> "<ASSEMBLY>;<ASSEMBLY>" <RESULT_XML>` | EditMode tests in batchmode, such as `UniMutation.Editor.Tests;UniMutation.Sample.Tests`. |
-| `sh scripts/test-watchdog.sh` | Every way the watchdog handles an Editor, against a fake Editor and a fake worker. |
-| `sh scripts/e2e.sh <UNITY_VERSION> <PROJECT_ROOT>` | A whole run on `Assets/UniMutationSample`, compared with its `expected-outcomes.tsv`. |
-| `sh scripts/e2e-kill.sh <UNITY_VERSION> <PROJECT_ROOT>` | `restore` after a run is killed with SIGKILL. |
-| `sh scripts/e2e-compile-failure.sh <UNITY_VERSION> <PROJECT_ROOT>` | The watchdog's restore when the project does not compile. |
+| `sh scripts/test-launcher.sh` | The launcher's tests: every way the watchdog handles an Editor, and the commands, against a fake Editor and a fake worker. |
+| `sh scripts/test-e2e.sh <UNITY_VERSION> [<FILTER>]` | Whole runs on `Assets/UniMutationSample` through the entry script: a run of each target compared with its expected table (`expected-outcomes.tsv`, and `expected-outcomes-extended.tsv` with every mutator type), `restore` after a run is killed, and the watchdog's restore when the project does not compile. `<FILTER>` is a `dotnet test --filter`, such as `KillTests`. |
 
-The E2E scripts open the project in batchmode, so close the Editor first.
+The E2E tests open the project in batchmode, so close the Editor first. They run on this repository
+unless `UNIMUTATION_E2E_PROJECT` names another copy of it, and `UNIMUTATION_E2E_NOGRAPHICS=1` adds
+`--nographics` for Linux machines without a display.
+
+CI runs three workflows on Ubuntu and Windows:
+
+| Workflow | What it checks |
+|---|---|
+| `dotnet` | The worker's and the launcher's tests. |
+| `unity-bootstrap` | Unity 6000.0 and 6000.3 are installed without a license, and the entry scripts build and run the launcher with each of them. |
+| `unity` | The EditMode tests and the E2E tests in a licensed Editor. It needs the secrets `UNITY_USERNAME` and `UNITY_PASSWORD` (a Unity ID with a personal license), and is skipped without them. |
 
 ## License
 

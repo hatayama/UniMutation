@@ -224,11 +224,11 @@ namespace UniMutation.Worker.Tests.Commands
         public void Prepare_UnsupportedMutatorType_IsInvalidInput()
         {
             PrepareRequest request = Request(true);
-            request.MutatorTypes = new[] { "Bitwise" };
+            request.MutatorTypes = new[] { "Regex" };
             ProtocolJson.Write(requestPath, request);
 
             Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.InvalidInput);
-            error.ToString().ShouldContain("Bitwise");
+            error.ToString().ShouldContain("Regex");
         }
 
         /// <summary>

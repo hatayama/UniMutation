@@ -14,7 +14,7 @@ namespace UniMutation.Worker.Tests.Generation
     [TestClass]
     public class StrykerEngineTests
     {
-        private static readonly string[] MvpMutators = { "Arithmetic", "Equality", "Logical", "Boolean" };
+        private static readonly string[] FirstFourMutators = { "Arithmetic", "Equality", "Logical", "Boolean" };
 
         /// <summary>
         /// Only the requested mutator types produce mutants; bitwise and unary operators are left alone.
@@ -34,7 +34,7 @@ class C
     bool And(bool a, bool b) { return a && b; }
 }";
 
-            IReadOnlyCollection<Mutator> types = MutateAndGetTypes(Source, MvpMutators);
+            IReadOnlyCollection<Mutator> types = MutateAndGetTypes(Source, FirstFourMutators);
 
             types.ShouldBe(new[] { Mutator.Arithmetic, Mutator.Boolean, Mutator.Equality, Mutator.Logical }, ignoreOrder: true);
         }
@@ -67,12 +67,42 @@ class C
     int M(int a, int b) { return a + b; }
 }";
 
-            SyntaxTree mutated = Mutate(Source, MvpMutators, out _);
+            SyntaxTree mutated = Mutate(Source, FirstFourMutators, out _);
 
             string text = mutated.ToString();
             text.ShouldContain("global::UniMutation.Generated.MutantSwitch.Is(");
             text.ShouldContain("UniMutation.Generated.MutantContext.TrackValue(");
             TestCompilation.Errors(text, SwitchSource.Text).ShouldBeEmpty();
+            CompileTrees(mutated).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// Each mutator type added after the first four produces mutants of that type alone when it is the only one
+        /// requested, and the mutated code compiles with the switch, as text and as the trees the rollback works on.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Bitwise", "class C { int M(int a, int b) { return a & b; } }")]
+        [DataRow("Assignment", "class C { void M(ref int a) { a += 2; } }")]
+        [DataRow("Unary", "class C { int M(int a) { return -a; } }")]
+        [DataRow("Update", "class C { void M(ref int a) { a++; } }")]
+        [DataRow("String", "class C { string M() { return \"x\"; } }")]
+        [DataRow("NullCoalescing", "class C { string M(string a) { return a ?? \"b\"; } }")]
+        [DataRow("Conditional", "class C { int M(bool c) { return c ? 1 : 2; } }")]
+        [DataRow("Checked", "class C { int M(int a) { return checked(a + 1); } }")]
+        [DataRow("Linq", "using System.Linq; class C { int M(int[] a) { return a.First(); } }")]
+        [DataRow("Initializer", "class C { int[] M() { int[] a = { 1, 2 }; return a; } }")]
+        [DataRow("Statement", "class C { void M(System.Collections.Generic.List<int> l) { l.Add(1); } }")]
+        [DataRow("Block", "class C { int M(int a) { if (a > 0) { return 1; } return 0; } }")]
+        [DataRow("Math", "using static System.Math; class C { double M(double a) { return Floor(a); } }")]
+        [DataRow("Math", "using System; class C { double M(double a) { return Math.Floor(a); } }")]
+        [DataRow("Math", "class C { double M(double a) { return System.Math.Floor(a); } }")]
+        [DataRow("StringMethod", "class C { string M(string a) { return a.ToUpper(); } }")]
+        public void Mutate_EachNewType_ProducesOnlyThatTypeAndCompiles(string type, string source)
+        {
+            SyntaxTree mutated = Mutate(source, new[] { type }, out CsharpMutantOrchestrator orchestrator);
+
+            orchestrator.Mutants.Select(mutant => mutant.Mutation.Type.ToString()).Distinct().ShouldBe(new[] { type });
+            TestCompilation.Errors(mutated.ToString(), SwitchSource.Text).ShouldBeEmpty();
             CompileTrees(mutated).ShouldBeEmpty();
         }
 
@@ -95,12 +125,12 @@ class C
         }
 
         /// <summary>
-        /// A real Stryker mutator outside the supported four is a caller error, not silently ignored.
+        /// A real Stryker mutator that was not ported, such as the regex mutator, is a caller error, not silently ignored.
         /// </summary>
         [TestMethod]
         public void CreateOrchestrator_UnsupportedType_Throws()
         {
-            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(new[] { "Bitwise" }));
+            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(new[] { "Regex" }));
         }
 
         private static IReadOnlyCollection<Mutator> MutateAndGetTypes(string source, string[] mutatorTypes)

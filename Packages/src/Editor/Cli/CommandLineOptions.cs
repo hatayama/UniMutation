@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using UniMutation.Editor.Preparation;
 
 namespace UniMutation.Editor.Cli
 {
@@ -23,13 +25,15 @@ namespace UniMutation.Editor.Cli
         private const string RunSecondsName = "-uniMutationRunSeconds";
         private const string LogLimitName = "-uniMutationLogLimit";
         private const string DryRunName = "-uniMutationDryRun";
+        private const string MutatorsName = "-uniMutationMutators";
 
         private readonly string target;
         private readonly IReadOnlyList<string> tests;
         private readonly string output;
 
         private CommandLineOptions(
-            string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun)
+            string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
+            IReadOnlyList<string> mutators)
         {
             this.target = target;
             this.tests = tests;
@@ -38,6 +42,7 @@ namespace UniMutation.Editor.Cli
             RunSeconds = runSeconds;
             LogLimit = logLimit;
             DryRun = dryRun;
+            Mutators = mutators;
         }
 
         /// <summary>Seconds a mutant may loop or recurse in one test before its guard stops it.</summary>
@@ -51,6 +56,9 @@ namespace UniMutation.Editor.Cli
 
         /// <summary>True when only the mutants are listed, without changing the project or running tests.</summary>
         public bool DryRun { get; }
+
+        /// <summary>The mutator types to use, by their Stryker names: the given ones, or the defaults.</summary>
+        public IReadOnlyList<string> Mutators { get; }
 
         /// <summary>
         /// Reads UniMutation's options from <paramref name="args"/>, the Editor's whole command line. Arguments that do
@@ -78,14 +86,15 @@ namespace UniMutation.Editor.Cli
 
                 if (!IsValueOption(name))
                 {
-                    throw new ArgumentException("Unknown option " + name + ".");
+                    throw new ArgumentException("Unknown option " + LauncherName(name) + ".");
                 }
 
                 RejectRepeated(values.ContainsKey(name), name);
-                // A value never starts with '-', so a following option is not swallowed when the value is forgotten.
-                if (index + 1 >= args.Length || args[index + 1].StartsWith("-", StringComparison.Ordinal))
+                // A value never starts with '-' unless it is a negative number, so a following option is not swallowed when the
+                // value is forgotten, and a negative number is still rejected as a number rather than as a missing value.
+                if (index + 1 >= args.Length || LooksLikeOption(args[index + 1]))
                 {
-                    throw new ArgumentException(name + " needs a value.");
+                    throw new ArgumentException(LauncherName(name) + " needs a value.");
                 }
 
                 index++;
@@ -99,7 +108,8 @@ namespace UniMutation.Editor.Cli
                 PositiveOrDefault(values, GuardSecondsName, DefaultGuardSeconds),
                 PositiveOrDefault(values, RunSecondsName, DefaultRunSeconds),
                 PositiveOrDefault(values, LogLimitName, DefaultLogLimit),
-                dryRun);
+                dryRun,
+                values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default);
         }
 
         /// <summary>The name of the assembly to mutate.</summary>
@@ -115,7 +125,7 @@ namespace UniMutation.Editor.Cli
         {
             if (tests.Count == 0)
             {
-                throw new ArgumentException(TestsName + " is required.");
+                throw new ArgumentException(LauncherName(TestsName) + " is required.");
             }
 
             return tests;
@@ -131,14 +141,14 @@ namespace UniMutation.Editor.Cli
         private static bool IsValueOption(string name)
         {
             return name == TargetName || name == TestsName || name == OutputName || name == GuardSecondsName
-                   || name == RunSecondsName || name == LogLimitName;
+                   || name == RunSecondsName || name == LogLimitName || name == MutatorsName;
         }
 
         private static void RejectRepeated(bool alreadyGiven, string name)
         {
             if (alreadyGiven)
             {
-                throw new ArgumentException(name + " is given more than once.");
+                throw new ArgumentException(LauncherName(name) + " is given more than once.");
             }
         }
 
@@ -152,17 +162,72 @@ namespace UniMutation.Editor.Cli
             string[] names = list.Split(',').Select(name => name.Trim()).ToArray();
             if (names.Any(name => name.Length == 0))
             {
-                throw new ArgumentException(TestsName + " has an empty name: '" + list + "'.");
+                throw new ArgumentException(LauncherName(TestsName) + " has an empty name: '" + list + "'.");
             }
 
             return names;
+        }
+
+        private static IReadOnlyList<string> SplitMutators(string list)
+        {
+            string[] names = list.Split(',').Select(name => name.Trim()).ToArray();
+            if (names.Any(name => name.Length == 0))
+            {
+                throw new ArgumentException(LauncherName(MutatorsName) + " has an empty name: '" + list + "'.");
+            }
+
+            string unknown = names.FirstOrDefault(name => !MutatorNames.All.Contains(name));
+            if (unknown != null)
+            {
+                throw new ArgumentException(
+                    "Unknown mutator type '" + unknown + "'. Supported: " + string.Join(", ", MutatorNames.All) + ".");
+            }
+
+            // A name given twice is most likely a typo for another type, which would then be left out without a word.
+            string repeated = names.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key).FirstOrDefault();
+            if (repeated != null)
+            {
+                throw new ArgumentException(LauncherName(MutatorsName) + " names '" + repeated + "' more than once: '" + list + "'.");
+            }
+
+            return names;
+        }
+
+        private static bool LooksLikeOption(string arg)
+        {
+            return arg.StartsWith("-", StringComparison.Ordinal) && !(arg.Length > 1 && char.IsDigit(arg[1]));
+        }
+
+        // The launcher's name for an Editor option, such as --guard-seconds for -uniMutationGuardSeconds. The messages
+        // reach the user through the launcher, and the user typed the launcher's names.
+        private static string LauncherName(string editorName)
+        {
+            if (!editorName.StartsWith(Prefix, StringComparison.Ordinal))
+            {
+                return editorName;
+            }
+
+            StringBuilder name = new StringBuilder("-");
+            foreach (char character in editorName.Substring(Prefix.Length))
+            {
+                if (char.IsUpper(character))
+                {
+                    name.Append('-').Append(char.ToLowerInvariant(character));
+                }
+                else
+                {
+                    name.Append(character);
+                }
+            }
+
+            return name.ToString();
         }
 
         private static string AbsolutePath(string path)
         {
             if (!Path.IsPathRooted(path))
             {
-                throw new ArgumentException(OutputName + " must be an absolute path: '" + path + "'.");
+                throw new ArgumentException(LauncherName(OutputName) + " must be an absolute path: '" + path + "'.");
             }
 
             return path;
@@ -177,7 +242,7 @@ namespace UniMutation.Editor.Cli
 
             if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value < 1)
             {
-                throw new ArgumentException(name + " must be a whole number of at least 1: '" + text + "'.");
+                throw new ArgumentException(LauncherName(name) + " must be a whole number of at least 1: '" + text + "'.");
             }
 
             return value;
@@ -187,7 +252,7 @@ namespace UniMutation.Editor.Cli
         {
             if (value.Length == 0)
             {
-                throw new ArgumentException(name + " is required.");
+                throw new ArgumentException(LauncherName(name) + " is required.");
             }
 
             return value;

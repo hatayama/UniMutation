@@ -1,0 +1,266 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+namespace FakeUnity
+{
+    /// <summary>
+    /// Stands in for the Unity Editor and the worker in the launcher's tests. As the Editor it reads only -projectPath,
+    /// to find the session folder, and -logFile, where Unity writes its log, and acts out the case named by
+    /// FAKE_UNITY_CASE. It counts its launches in the session folder's fake-count file.
+    /// </summary>
+    internal static class Program
+    {
+        private static readonly TimeSpan Hang = TimeSpan.FromSeconds(600);
+
+        private static int Main(string[] args)
+        {
+            if (args.Length > 0 && args[0] == "sleep")
+            {
+                // The process an Editor starts, like the worker, which has to stop when the watchdog kills the Editor.
+                Thread.Sleep(Hang);
+                return 0;
+            }
+
+            if (args.Length > 0 && args[0] == "worker")
+            {
+                return FakeWorker(args);
+            }
+
+            return FakeEditor(args);
+        }
+
+        /// <summary>
+        /// Acts as the worker's restore command: "worker restore &lt;manifest&gt;".
+        /// </summary>
+        private static int FakeWorker(string[] args)
+        {
+            if (Environment.GetEnvironmentVariable("FAKE_WORKER_RESULT") == "conflict")
+            {
+                return 5;
+            }
+
+            string manifest = args[2];
+            File.AppendAllText(Path.Combine(Path.GetDirectoryName(manifest)!, "fake-restored"), "restored\n");
+            File.Delete(manifest);
+            return 0;
+        }
+
+        private static int FakeEditor(string[] args)
+        {
+            string project = ValueAfter(args, "-projectPath");
+            string logFile = ValueAfter(args, "-logFile");
+            if (logFile != "")
+            {
+                // Like Unity, every launch leaves its log; the watchdog numbers its attempts by these files.
+                File.WriteAllText(logFile, "fake unity\n");
+            }
+
+            if (Array.IndexOf(args, "-uniMutationShowLastRun") >= 0)
+            {
+                // The Editor the launcher reopens after a run.
+                string library = Path.Combine(project, "Library", "UniMutation");
+                Directory.CreateDirectory(library);
+                File.WriteAllText(Path.Combine(library, "fake-reopened"), "");
+                return 0;
+            }
+
+            string session = Path.Combine(project, "Library", "UniMutation", "session");
+            Directory.CreateDirectory(session);
+            string countFile = Path.Combine(session, "fake-count");
+            int count = (File.Exists(countFile) ? int.Parse(File.ReadAllText(countFile).Trim()) : 0) + 1;
+            File.WriteAllText(countFile, count + "\n");
+
+            string? fakeCase = Environment.GetEnvironmentVariable("FAKE_UNITY_CASE");
+            switch (fakeCase)
+            {
+                case "done-marker":
+                    return FinishDone(session);
+                case "prepared":
+                    if (count == 1)
+                    {
+                        return 5;
+                    }
+
+                    return FinishDone(session);
+                case "runner-error":
+                    Heartbeat(session);
+                    return 4;
+                case "fatal-with-reason":
+                    return Fatal(logFile);
+                case "vanish-after-prepare":
+                    // Renamed rather than deleted, which Windows refuses for a running executable, so that the next
+                    // launch cannot find it.
+                    File.Move(Environment.ProcessPath!, Environment.ProcessPath + ".gone");
+                    return 5;
+                case "fatal-after-prepare":
+                    // As a failing test stops a real run: after the launch that prepared it.
+                    return count == 1 ? 5 : Fatal(logFile);
+                case "dry-run-table":
+                    WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+                    return 0;
+                case "stale":
+                    if (count == 1)
+                    {
+                        Heartbeat(session);
+                        StartChild(session);
+                        Thread.Sleep(Hang);
+                    }
+
+                    return FinishDone(session);
+                case "memory":
+                    if (count == 1)
+                    {
+                        Heartbeat(session);
+                        HoldMemory();
+                    }
+
+                    return FinishDone(session);
+                case "crash":
+                    if (count == 1)
+                    {
+                        Heartbeat(session);
+                        return 139;
+                    }
+
+                    return FinishDone(session);
+                case "locked":
+                    if (count == 1)
+                    {
+                        LockMessage(logFile);
+                        return 1;
+                    }
+
+                    return FinishDone(session);
+                case "locked-twice":
+                    LockMessage(logFile);
+                    return 1;
+                case "no-heartbeat":
+                    return 1;
+                case "fatal-before-heartbeat":
+                    // The Editor rejected an option before the runner started.
+                    return 4;
+                case "prepared-after-heartbeat":
+                    if (count == 1)
+                    {
+                        Heartbeat(session);
+                        return 5;
+                    }
+
+                    return FinishDone(session);
+                case "record-last-run":
+                    // Whether the previous run's record was still there while this run was going.
+                    string lastRun = Path.Combine(project, "Library", "UniMutation", "last-run.json");
+                    File.WriteAllText(Path.Combine(project, "Library", "UniMutation", "fake-last-run-seen"), File.Exists(lastRun) ? "yes" : "no");
+                    return FinishDone(session);
+                case "record-args":
+                    // Outside the session folder, so the arguments stay after the session moves to the output.
+                    File.WriteAllLines(Path.Combine(project, "Library", "UniMutation", "fake-args"), args);
+                    if (Array.IndexOf(args, "-uniMutationDryRun") >= 0)
+                    {
+                        // A dry run that ends with 0 has written its table.
+                        WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+                        return 0;
+                    }
+
+                    return FinishDone(session);
+                case "startup-hang":
+                    StartChild(session);
+                    Thread.Sleep(Hang);
+                    return 0;
+                case "always-crash":
+                    Heartbeat(session);
+                    return 139;
+                case "progress-crash":
+                    if (count >= 13)
+                    {
+                        return FinishDone(session);
+                    }
+
+                    // The same shape SessionStore writes: one line, no space after the colons.
+                    File.WriteAllText(
+                        Path.Combine(session, "state.json"),
+                        "{\"schemaVersion\":1,\"phase\":\"Running\",\"nextIndex\":" + count + ",\"currentId\":-2}");
+                    Heartbeat(session);
+                    return 139;
+                default:
+                    Console.Error.WriteLine("fake-unity: unknown FAKE_UNITY_CASE '" + fakeCase + "'");
+                    return 70;
+            }
+        }
+
+        /// <summary>The reason the fatal-with-reason case logs.</summary>
+        private const string FatalReason = "test assembly not found: NoSuchTests";
+
+        // The line the Editor logs when it stops, followed by the stack trace Unity adds to an error.
+        private static int Fatal(string logFile)
+        {
+            File.AppendAllText(logFile, "[UniMutation] fatal: " + FatalReason + "\nUnityEngine.Debug:LogError (object)\n");
+            return 4;
+        }
+
+        // The columns of the table the dry run writes, with the statuses Pending twice, CompileError and Ignored.
+        private static void WriteDryRunTable(string output)
+        {
+            Directory.CreateDirectory(output);
+            File.WriteAllLines(Path.Combine(output, "dry-run.tsv"), new[]
+            {
+                "id\trelativePath\tstartLine\tstartColumn\tmutatorName\toriginalText\treplacement\tcatalogStatus\toutcome\treportStatus\tstatusReason\tkilledByCount",
+                "0\tAssets/A.cs\t1\t1\tArithmetic\ta + b\ta - b\tPending\t\t\t\t",
+                "1\tAssets/A.cs\t2\t1\tEquality\ta < b\ta <= b\tPending\t\t\t\t",
+                "2\tAssets/A.cs\t3\t1\tBlock\t{ }\t{}\tCompileError\t\t\tref return\t",
+                "3\tAssets/A.cs\t4\t1\tString\t\"a\"\t\"\"\tIgnored\t\t\tstatic\t",
+            });
+        }
+
+        private static string ValueAfter(string[] args, string name)
+        {
+            int index = Array.IndexOf(args, name);
+            if (index < 0 || index + 1 >= args.Length)
+            {
+                return "";
+            }
+
+            return args[index + 1];
+        }
+
+        private static void Heartbeat(string session)
+        {
+            File.WriteAllText(Path.Combine(session, "heartbeat"), DateTime.UtcNow.ToString("O"));
+        }
+
+        private static int FinishDone(string session)
+        {
+            Heartbeat(session);
+            File.WriteAllText(Path.Combine(session, "done"), "");
+            return 0;
+        }
+
+        private static void StartChild(string session)
+        {
+            using Process child = Process.Start(Environment.ProcessPath!, "sleep");
+            File.WriteAllText(Path.Combine(session, "child-pid"), child.Id + "\n");
+        }
+
+        private static void HoldMemory()
+        {
+            // Every page is written, or the memory is reserved without counting in the resident set the watchdog reads.
+            byte[] block = new byte[512 * 1024 * 1024];
+            for (int i = 0; i < block.Length; i += 4096)
+            {
+                block[i] = 1;
+            }
+
+            Thread.Sleep(Hang);
+            GC.KeepAlive(block);
+        }
+
+        private static void LockMessage(string logFile)
+        {
+            File.WriteAllText(
+                logFile,
+                "Aborting batchmode due to fatal error: It looks like another Unity instance is running with this project open.\n");
+        }
+    }
+}

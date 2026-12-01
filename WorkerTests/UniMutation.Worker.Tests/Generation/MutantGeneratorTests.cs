@@ -115,8 +115,8 @@ class A
         }
 
         /// <summary>
-        /// Directives and comments in front of the first statement of a guarded body or loop stay where they are, so
-        /// the generated text, parsed again the way Unity reads it, still compiles.
+        /// Directives in front of the first statement of a guarded body or loop are resolved and the comments stay where
+        /// they are, so the generated text, parsed again the way Unity reads it, still compiles.
         /// </summary>
         [TestMethod]
         public void Generate_DirectivesBeforeFirstStatement_GeneratedTextCompiles()
@@ -153,7 +153,8 @@ class A
             string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
             string text = result.ModifiedFiles.Single().NewText;
-            CountOf(text, "#region body").ShouldBe(1);
+            CountOf(text, "#region body").ShouldBe(0);
+            CountOf(text, "#if FEATURE").ShouldBe(0);
             CountOf(text, "// first comment").ShouldBe(1);
         }
 
@@ -189,7 +190,8 @@ class A
         /// A mutated operator that binds differently from the original keeps the operands it had: the operand that
         /// would otherwise be read with the new operator's precedence is put in parentheses, both in the recorded
         /// replacement and in the generated source, so the text means the recorded mutant. Operands that bind tighter
-        /// than the new operator get no parentheses.
+        /// than the new operator get no parentheses. A new operator that binds looser than the one around it is put in
+        /// parentheses itself.
         /// </summary>
         [TestMethod]
         [DataRow("a || b || c", "a || b || c", "(a || b) && c")]
@@ -198,8 +200,8 @@ class A
         [DataRow("a ^ b & c", "a ^ b & c", "a == (b & c)")]
         [DataRow("a && b || c", "a && b || c", "a && b && c")]
         [DataRow("a && b && c", "a && b && c", "a && b || c")]
-        [DataRow("a && b && c", "a && b", "a || b")]
-        [DataRow("a || b && c", "b && c", "b || c")]
+        [DataRow("a && b && c", "a && b", "(a || b)")]
+        [DataRow("a || b && c", "b && c", "(b || c)")]
         public void Generate_OperandBindingLooserThanNewOperator_IsParenthesized(string source, string original, string replacement)
         {
             PrepareRequest request = Request(WriteSource("A.cs", "class A { bool M(bool a, bool b, bool c) { return " + source + "; } }"));
@@ -463,13 +465,491 @@ class A
         }
 
         /// <summary>
+        /// The directives in front of a statement whose mutant is switched by an if are resolved, so the generated text
+        /// compiles.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeAStatementSwitchedByAnIf_AreResolved()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int[] items)
+    {
+        int n =
+#if NEVER
+            0;
+#else
+            1;
+#endif
+        for (int i = 0; i < items.Length; i++)
+        {
+            n = items[i];
+        }
+
+        return n;
+    }
+}"));
+            request.MutatorTypes = new[] { "Update" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Update");
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// The directives that cut a declaration whose mutant is switched with the whole block, because the mutated code
+        /// assigns or declares a variable, are resolved, so the generated text compiles.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Assignment", "int", "a += 1")]
+        [DataRow("Logical", "bool", "d.TryGetValue(1, out int v) && f")]
+        public void Generate_DirectivesInsideADeclarationSwitchedWithItsBlock_AreResolved(string type, string valueType, string expression)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    object M(int a, bool f, System.Collections.Generic.Dictionary<int, int> d)
+    {
+        " + valueType + @" n =
+#if NEVER
+            default;
+#else
+            " + expression + @";
+#endif
+        return n;
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// The directives that cut a statement or an expression switched with its mutant and end after it are resolved,
+        /// wherever in the statement or the expression they start, so the generated text compiles.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Assignment", "n =\n#if NEVER\n        0;\n#else\n        a += 1;\n#endif\n        return n;")]
+        [DataRow("Assignment", "n =\n#if NEVER\n        0;\n#else\n        1 + (a += 1);\n#endif\n        return n;")]
+        [DataRow("String", "bool r = s is\n#if NEVER\n        \"x\";\n#else\n        \"abc\";\n#endif\n        return r;")]
+        [DataRow("String", "bool r = s is\n#if NEVER\n        \"x\";\n#else\n        \"abc\" or \"abd\";\n#endif\n        return r;")]
+        public void Generate_DirectivesEndingAfterASwitchedStatementOrExpression_AreResolved(string type, string body)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    object M(int a, int n, string s)
+    {
+        " + body + @"
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// The directives of a method whose last statement is switched with its mutant, and which gets a return added at
+        /// its end, are resolved, so the generated text compiles.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectiveBeforeTheBraceAfterTheAddedReturn_IsResolved()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        return
+#if NEVER
+            0;
+#else
+            a += 1;
+#endif
+    }
+}"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().Status.ShouldBe(MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// A file with mutants is written with the code its define symbols keep: the branch of #if, #elif or #else whose
+        /// condition holds, and not the others.
+        /// </summary>
+        [TestMethod]
+        public void Generate_ResolvedDirectives_KeepTheBranchOfTheDefines()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        int n =
+#if ON
+            a + 111;
+#elif NEVER
+            a + 222;
+#else
+            a + 333;
+#endif
+        int m =
+#if NEVER
+            a * 444;
+#elif ON
+            a * 555;
+#else
+            a * 666;
+#endif
+        return n + m;
+    }
+}"));
+            request.Defines = new[] { "ON" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldResolveTheDirectives(result);
+            string text = result.ModifiedFiles.Single().NewText;
+            text.ShouldContain("111");
+            text.ShouldContain("555");
+            foreach (string leftOut in new[] { "222", "333", "444", "666" })
+            {
+                text.ShouldNotContain(leftOut);
+            }
+        }
+
+        /// <summary>
+        /// The directives that cut the expression body of a method whose mutant stays at the member level, where the
+        /// body becomes a return statement, are resolved.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesInAnExpressionBodyWithAMemberLevelMutant_AreResolved()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a) =>
+#if NEVER
+        0;
+#else
+        a += 1;
+#endif
+}"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Assignment" && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// An expression body that starts its line is written with a space after the return that the mutant's copy gets,
+        /// with or without directives in front of it, so the text reads back as the mutated code.
+        /// </summary>
+        [TestMethod]
+        [DataRow("    int M(int a) =>\na += 1;\n")]
+        [DataRow("    int M(int a) =>\n#if NEVER\n0;\n#else\na += 1;\n#endif\n")]
+        public void Generate_ExpressionBodyAtTheStartOfALine_ReadsBack(string member)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "class A\n{\n" + member + "}\n"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Assignment" && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// A file without mutants is not written, so its directives stay as they are.
+        /// </summary>
+        [TestMethod]
+        public void Generate_FileWithoutMutants_IsNotWritten()
+        {
+            string mutated = WriteSource("A.cs", "class A\n{\n    int M(int a)\n    {\n        return a + 1;\n    }\n}\n");
+            string untouched = WriteSource("B.cs", "#if NEVER\nclass B0\n{\n}\n#else\nclass B\n{\n}\n#endif\n");
+            PrepareRequest request = Request(mutated, untouched);
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.ModifiedFiles.ShouldHaveSingleItem().Path.ShouldBe(mutated);
+        }
+
+        /// <summary>
+        /// Directives in a section that the define symbols leave out, such as an #error or a #pragma, are left out with
+        /// it.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesInALeftOutSection_AreLeftOut()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+#if NEVER
+#error never
+#pragma warning disable CS0219
+#endif
+        return a + 1;
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldResolveTheDirectives(result);
+            string text = result.ModifiedFiles.Single().NewText;
+            text.ShouldNotContain("#error");
+            text.ShouldNotContain("#pragma");
+        }
+
+        /// <summary>
+        /// A directive that stays, such as #pragma, starts a line wherever the copies of a mutant put it: in front of a
+        /// statement switched by an if, in front of an expression switched by a conditional, and in front of the brace
+        /// after an added return.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Update", "int n = 1;\n#pragma warning disable CS0219\n        n++;\n        return n;")]
+        [DataRow("Arithmetic", "int n =\n#pragma warning disable CS0219\n            a + 1;\n        return n;")]
+        [DataRow("Assignment", "return\n#pragma warning disable CS0219\n            a += 1;\n#pragma warning restore CS0219\n")]
+        public void Generate_DirectivesThatStay_StartALine(string type, string body)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        " + body + @"
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+            string text = result.ModifiedFiles.Single().NewText;
+            text.ShouldContain("#pragma");
+            foreach (string line in text.Split('\n').Where(line => line.Contains("#pragma")))
+            {
+                line.TrimStart().StartsWith("#pragma", StringComparison.Ordinal).ShouldBeTrue(text);
+            }
+        }
+
+        /// <summary>
+        /// The directives in front of a stackalloc array whose initializer is emptied are resolved.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeAStackallocSwitchedByAConditional_AreResolved()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M()
+    {
+        System.Span<int> n =
+#if NEVER
+            default;
+#else
+            stackalloc int[] { 1, 2 };
+#endif
+        return n.Length;
+    }
+}"));
+            request.MutatorTypes = new[] { "Initializer" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Initializer" && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// The directives in front of an expression whose mutant is switched by a conditional are resolved, for each kind
+        /// of expression mutant, including those whose replacement reuses a part of the original that starts with the
+        /// directives.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Arithmetic", "int", "a + 1")]
+        [DataRow("Equality", "bool", "a == 1")]
+        [DataRow("Logical", "bool", "f && g")]
+        [DataRow("Boolean", "bool", "!f")]
+        [DataRow("Bitwise", "int", "a & 1")]
+        [DataRow("Bitwise", "int", "a ^ 1")]
+        [DataRow("Unary", "int", "-a")]
+        [DataRow("Update", "int", "a++")]
+        [DataRow("String", "string", "\"x\" + s")]
+        [DataRow("NullCoalescing", "string", "s ?? t")]
+        [DataRow("Conditional", "int", "f ? 1 : 2")]
+        [DataRow("Checked", "int", "checked(a + 1)")]
+        [DataRow("Linq", "int", "items.First()")]
+        [DataRow("Math", "double", "System.Math.Floor(d)")]
+        [DataRow("StringMethod", "string", "s.ToUpper()")]
+        [DataRow("Initializer", "int[]", "new int[] { 1, 2 }")]
+        [DataRow("Initializer", "object", "new System.Collections.Generic.List<int> { 1, 2 }")]
+        public void Generate_DirectivesBeforeAnExpressionSwitchedByAConditional_AreResolved(string type, string valueType, string expression)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Linq;
+class A
+{
+    object M(int a, bool f, bool g, string s, string t, int[] items, double d)
+    {
+        " + valueType + @" n =
+#if NEVER
+            default;
+#else
+            " + expression + @";
+#endif
+        return n;
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// The directives in front of a block whose mutant is switched by an if are resolved.
+        /// </summary>
+        [TestMethod]
+        public void Generate_DirectivesBeforeABlockSwitchedByAnIf_AreResolved()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Collections.Generic;
+class A
+{
+    void M(List<int> items)
+    {
+#if NEVER
+        items.Clear();
+#else
+        items.Add(0);
+#endif
+        {
+            items.Add(1);
+        }
+    }
+}"));
+            request.MutatorTypes = new[] { "Block" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldContain(mutant => mutant.MutatorName == "Block" && mutant.OriginalText.StartsWith("{"));
+            ShouldResolveTheDirectives(result);
+        }
+
+        /// <summary>
+        /// A binary mutant whose operator binds looser than the original, switched at the statement level because its
+        /// operands declare a variable, is written in parentheses, so its text does not group with the operator around
+        /// it and reads back as the recorded mutant.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a || d.TryGetValue(1, out int v) && b", "Logical", "(d.TryGetValue(1, out int v) || b)")]
+        [DataRow("(i ^ (d.TryGetValue(1, out int v) ? 1 : 0) & j) == 0", "Bitwise", "((d.TryGetValue(1, out int v) ? 1 : 0) | j)")]
+        [DataRow("((d.TryGetValue(1, out int v) ? 1 : 0) & j ^ i) == 0", "Bitwise", "((d.TryGetValue(1, out int v) ? 1 : 0) | j)")]
+        public void Generate_LooserBinaryMutantSwitchedAsAStatement_ReadsBackAsRecorded(string condition, string type, string replacement)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Collections.Generic;
+class A
+{
+    bool M(Dictionary<int, int> d, bool a, bool b, int i, int j)
+    {
+        if (" + condition + @")
+        {
+            return true;
+        }
+
+        return false;
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.Replacement).ShouldContain(replacement);
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// A pattern mutant is written so that its text reads back as the recorded mutant: a removed "not" in front of a
+        /// type reads as the older "is" check, and an added "not" or a changed "and"/"or" keeps its operands together,
+        /// where the parser would otherwise group them with their neighbours.
+        /// </summary>
+        [TestMethod]
+        [DataRow("o is not string", "Equality", "o is string")]
+        [DataRow("c is ' ' or '\\t'", "Equality", "c is not (' ' or '\\t')")]
+        [DataRow("v is < 0 or > 10 and < 20", "Logical", "(> 10 or < 20)")]
+        [DataRow("v is > 5 or < 0 or 10", "Logical", "(> 5 or < 0) and 10")]
+        public void Generate_PatternMutant_ReadsBackAsRecorded(string condition, string type, string replacement)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    bool M(object o, char c, int v)
+    {
+        return " + condition + @";
+    }
+}"));
+            request.MutatorTypes = new[] { type };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.Replacement).ShouldContain(replacement);
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// A collection initializer that the initializer mutant empties is generated: the text the parser reads back for
+        /// it is the same code, so the run does not stop as if the generated text had changed meaning.
+        /// </summary>
+        [TestMethod]
+        public void Generate_EmptiedCollectionInitializer_IsGenerated()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System.Collections.Generic;
+class A
+{
+    List<int> M()
+    {
+        return new List<int> { 1, 2 };
+    }
+}"));
+            request.MutatorTypes = new[] { "Initializer" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Initializer");
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// An unsupported mutator type is rejected as an argument error.
         /// </summary>
         [TestMethod]
         public void Generate_UnsupportedMutatorType_Throws()
         {
             PrepareRequest request = Request(WriteSource("A.cs", "class A { }"));
-            request.MutatorTypes = new[] { "Bitwise" };
+            request.MutatorTypes = new[] { "Regex" };
 
             Should.Throw<ArgumentException>(() => MutantGenerator.Generate(request));
         }
@@ -495,6 +975,18 @@ class A
                 DryRun = true,
                 SessionDirectory = Path.Combine(projectRoot, "Library", "UniMutation", "session"),
             };
+        }
+
+        // The generated text compiles with the switch and holds none of the source's conditional or region directives.
+        private static void ShouldResolveTheDirectives(GenerationResult result)
+        {
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+            string text = result.ModifiedFiles.Single().NewText;
+            foreach (string directive in new[] { "#if", "#elif", "#else", "#endif", "#region", "#endregion" })
+            {
+                CountOf(text, directive).ShouldBe(0, text);
+            }
         }
 
         // Cuts the record's span out of the file with its 1-based, end-exclusive line and column.

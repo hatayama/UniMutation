@@ -71,7 +71,9 @@ public class MathMutator : MutatorBase<InvocationExpressionSyntax>
         }
         else
         {
-            var symbol = semanticModel.GetSymbolInfo(memberAccessExpressionSyntax.Expression).Symbol;
+            // The called method's type, not the receiver's: the receiver Math is the type itself, whose containing type is
+            // null, so checking the receiver left every Math.X call unmutated.
+            var symbol = semanticModel.GetSymbolInfo(memberAccessExpressionSyntax).Symbol;
             if (symbol?.ContainingType?.ToString() != "System.Math")
             {
                 yield break;

@@ -1,4 +1,5 @@
 using System.IO;
+using UniMutation.Editor.Entry;
 using UniMutation.Editor.Session;
 using UnityEditor;
 using UnityEngine;
@@ -28,7 +29,7 @@ namespace UniMutation.Editor.Startup
         }
 
         // It never restores by itself: a run stopped with --prepare-only is waiting to be resumed, and only the
-        // shell's restore checks that nobody changed the files since they were mutated.
+        // launcher's restore checks that nobody changed the files since they were mutated.
         private static void WarnIfMutated()
         {
             if (EditorSessionState.GetBool(WarnedKey, false))
@@ -43,11 +44,13 @@ namespace UniMutation.Editor.Startup
             }
 
             EditorSessionState.SetBool(WarnedKey, true);
-            string script = Path.Combine(PackageInfo.FindForAssembly(typeof(LeftoverWarning).Assembly).resolvedPath, "Tools~", "uni-mutation.sh");
+            string tools = Path.Combine(PackageInfo.FindForAssembly(typeof(LeftoverWarning).Assembly).resolvedPath, "Tools~");
+            RuntimePlatform platform = Application.platform;
+            string unity = EntryCommandLine.UnityBinary(platform, EditorApplication.applicationPath);
             Debug.LogError(
-                "[UniMutation] Mutated source files from an interrupted run remain. Close Unity and run: sh \"" + script
-                + "\" restore --project \"" + projectRoot + "\" (or continue the run with: sh \"" + script
-                + "\" resume --unity <Unity binary> --project \"" + projectRoot + "\")");
+                "[UniMutation] Mutated source files from an interrupted run remain. Close Unity and run: "
+                + EntryCommandLine.Format(platform, tools, "restore", unity, projectRoot)
+                + " (or continue the run with: " + EntryCommandLine.Format(platform, tools, "resume", unity, projectRoot) + ")");
         }
     }
 }

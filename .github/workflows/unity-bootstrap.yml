@@ -1,0 +1,59 @@
+name: unity-bootstrap
+# Installs Unity without a license, to check where each Editor keeps the C# compiler and the .NET host that the entry
+# scripts and the Editor use to build the launcher and the worker.
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: unity-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  layout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        unity: [6000.0.85f2, 6000.3.29f1]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: RageAgainstThePixel/unity-setup@v3
+        with:
+          unity-version: ${{ matrix.unity }}
+          modules: None
+          cache-installation: true
+      - name: Print where csc and dotnet are
+        shell: bash
+        run: |
+          unity="$UNITY_EDITOR_PATH"
+          if command -v cygpath > /dev/null; then unity=$(cygpath -u "$unity"); fi
+          data="$(dirname "$unity")/Data"
+          echo "unity: $unity"
+          find "$data" \( -name csc.dll -o -name dotnet -o -name dotnet.exe -o -name csc.runtimeconfig.json \) 2>/dev/null
+          find "$data" -type d -path '*shared/Microsoft.NETCore.App/*' -prune 2>/dev/null
+      - name: Build and run the launcher through uni-mutation.sh
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          unity="$UNITY_EDITOR_PATH"
+          t=$(mktemp -d)
+          sh Packages/src/Tools~/uni-mutation.sh restore --unity "$unity" --project "$t"
+          ls "$t/Library/UniMutation/launcher"/*/UniMutation.Launcher.dll
+      - name: Build and run the launcher through uni-mutation.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP 'bootstrap'
+          New-Item -ItemType Directory $t | Out-Null
+          powershell -NoProfile -ExecutionPolicy Bypass -File Packages/src/Tools~/uni-mutation.ps1 restore --unity $env:UNITY_EDITOR_PATH --project $t
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A wildcard that matches nothing is not an error, so the build is checked by the count.
+          $built = @(Get-ChildItem "$t\Library\UniMutation\launcher\*\UniMutation.Launcher.dll")
+          if ($built.Count -ne 1) { Write-Host "expected one launcher build, found $($built.Count)"; exit 1 }
+          $built | ForEach-Object { Write-Host $_.FullName }
+          # The launcher writes its usage to stderr; under Windows PowerShell 5.1 that is the path that can stop the script.
+          # This step runs with Stop too, which would end it at the first redirected stderr line before the exit code is read.
+          $ErrorActionPreference = 'Continue'
+          powershell -NoProfile -ExecutionPolicy Bypass -File Packages/src/Tools~/uni-mutation.ps1 bogus --unity $env:UNITY_EDITOR_PATH --project $t 2>&1 | Out-String | Write-Host
+          if ($LASTEXITCODE -ne 64) { Write-Host "expected 64 from an unknown command, got $LASTEXITCODE"; exit 1 }
+          exit 0

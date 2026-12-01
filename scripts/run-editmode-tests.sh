@@ -1,9 +1,10 @@
 #!/bin/sh
 # Runs EditMode tests of the given assemblies in batchmode and fails unless at least one test ran and none failed.
-# usage: run-editmode-tests.sh <version> <projectPath> <assemblyNames> <resultsXml>
+# usage: run-editmode-tests.sh <unity version or binary path> <projectPath> <assemblyNames> <resultsXml>
+# UNITY_EXTRA_ARGS holds extra Unity arguments separated by spaces, such as -nographics on a Linux runner.
 set -eu
 if [ "$#" -ne 4 ]; then
-    echo "usage: $0 <version> <projectPath> <assemblyNames> <resultsXml>" >&2
+    echo "usage: $0 <unity version or binary path> <projectPath> <assemblyNames> <resultsXml>" >&2
     exit 64
 fi
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -15,7 +16,7 @@ mkdir -p "$(dirname "$xml")"
 rm -f "$xml"
 
 code=0
-"$unity" -batchmode -projectPath "$project" -runTests -testPlatform EditMode -assemblyNames "$names" \
+"$unity" -batchmode ${UNITY_EXTRA_ARGS:-} -projectPath "$project" -runTests -testPlatform EditMode -assemblyNames "$names" \
     -testResults "$xml" -logFile "${xml%.xml}.log" || code=$?
 if [ ! -f "$xml" ]; then
     echo "No test results were written (Unity exit $code). See ${xml%.xml}.log" >&2
