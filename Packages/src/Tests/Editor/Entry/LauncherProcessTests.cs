@@ -9,6 +9,9 @@ namespace UniMutation.Editor.Tests.Entry
 {
     public class LauncherProcessTests
     {
+        // Windows refuses < and > in a path, so the made-up folder has neither.
+        private const string ToolsDirectory = "TOOLS_DIR";
+
         /// <summary>
         /// On Windows each argument is put in double quotes, so a path with spaces stays one argument.
         /// </summary>
@@ -58,10 +61,10 @@ namespace UniMutation.Editor.Tests.Entry
         [Test]
         public void Command_Windows_UsesPowerShell()
         {
-            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.Command(RuntimePlatform.WindowsEditor, "<TOOLS>", new[] { "check" });
+            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.Command(RuntimePlatform.WindowsEditor, ToolsDirectory, new[] { "check" });
 
             Assert.That(fileName, Is.EqualTo("powershell.exe"));
-            Assert.That(arguments, Is.EqualTo(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine("<TOOLS>", "uni-mutation.ps1"), "check" }));
+            Assert.That(arguments, Is.EqualTo(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(ToolsDirectory, "uni-mutation.ps1"), "check" }));
         }
 
         /// <summary>
@@ -70,10 +73,10 @@ namespace UniMutation.Editor.Tests.Entry
         [Test]
         public void Command_Unix_UsesSh()
         {
-            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.Command(RuntimePlatform.LinuxEditor, "<TOOLS>", new[] { "check" });
+            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.Command(RuntimePlatform.LinuxEditor, ToolsDirectory, new[] { "check" });
 
             Assert.That(fileName, Is.EqualTo("/bin/sh"));
-            Assert.That(arguments, Is.EqualTo(new[] { Path.Combine("<TOOLS>", "uni-mutation.sh"), "check" }));
+            Assert.That(arguments, Is.EqualTo(new[] { Path.Combine(ToolsDirectory, "uni-mutation.sh"), "check" }));
         }
 
         /// <summary>
@@ -84,12 +87,12 @@ namespace UniMutation.Editor.Tests.Entry
         [TestCase(RuntimePlatform.LinuxEditor)]
         public void DetachedCommand_Unix_RunsInTheBackgroundWithALog(RuntimePlatform platform)
         {
-            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.DetachedCommand(platform, "<TOOLS>", new[] { "run" });
+            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.DetachedCommand(platform, ToolsDirectory, new[] { "run" });
 
             Assert.That(fileName, Is.EqualTo("/bin/sh"));
             Assert.That(arguments, Is.EqualTo(new[]
             {
-                "-c", "nohup /bin/sh \"$0\" \"$@\" > \"$UNIMUTATION_WINDOW_LOG\" 2>&1 < /dev/null &", Path.Combine("<TOOLS>", "uni-mutation.sh"), "run",
+                "-c", "nohup /bin/sh \"$0\" \"$@\" > \"$UNIMUTATION_WINDOW_LOG\" 2>&1 < /dev/null &", Path.Combine(ToolsDirectory, "uni-mutation.sh"), "run",
             }));
         }
 
@@ -99,10 +102,10 @@ namespace UniMutation.Editor.Tests.Entry
         [Test]
         public void DetachedCommand_Windows_IsTheCommand()
         {
-            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.DetachedCommand(RuntimePlatform.WindowsEditor, "<TOOLS>", new[] { "run" });
+            (string fileName, IReadOnlyList<string> arguments) = LauncherProcess.DetachedCommand(RuntimePlatform.WindowsEditor, ToolsDirectory, new[] { "run" });
 
             Assert.That(fileName, Is.EqualTo("powershell.exe"));
-            Assert.That(arguments, Is.EqualTo(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine("<TOOLS>", "uni-mutation.ps1"), "run" }));
+            Assert.That(arguments, Is.EqualTo(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(ToolsDirectory, "uni-mutation.ps1"), "run" }));
         }
     }
 }

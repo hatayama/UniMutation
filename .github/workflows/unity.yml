@@ -45,6 +45,12 @@ jobs:
           version-file: ProjectSettings/ProjectVersion.txt
           modules: None
           cache-installation: true
+      # Unity.exe stops with "Unity.dll failed to load" without the Visual C++ 2010 runtime (msvcr100.dll and
+      # msvcp100.dll), which a DLL the Editor ships links against and the Windows runner image does not have.
+      - name: Visual C++ 2010 runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install vcredist2010 -y --no-progress
       - uses: RageAgainstThePixel/activate-unity-license@v3
         with:
           license: personal
