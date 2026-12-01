@@ -7,6 +7,9 @@ namespace UniMutation.Editor.Tests.Entry
 {
     public class EntryCommandLineTests
     {
+        // Windows refuses < and > in a path, so the made-up folder has neither.
+        private const string ToolsDirectory = "TOOLS_DIR";
+
         /// <summary>
         /// On macOS the Editor's application path is the app bundle, so the binary the entry script needs is inside it.
         /// </summary>
@@ -34,9 +37,9 @@ namespace UniMutation.Editor.Tests.Entry
         [Test]
         public void Format_Windows_UsesPowerShell()
         {
-            string line = EntryCommandLine.Format(RuntimePlatform.WindowsEditor, "<TOOLS>", "restore", "<UNITY>", "<PROJECT_ROOT>");
+            string line = EntryCommandLine.Format(RuntimePlatform.WindowsEditor, ToolsDirectory, "restore", "<UNITY>", "<PROJECT_ROOT>");
 
-            Assert.That(line, Is.EqualTo("powershell -NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine("<TOOLS>", "uni-mutation.ps1")
+            Assert.That(line, Is.EqualTo("powershell -NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(ToolsDirectory, "uni-mutation.ps1")
                 + "\" restore --unity \"<UNITY>\" --project \"<PROJECT_ROOT>\""));
         }
 
@@ -47,9 +50,9 @@ namespace UniMutation.Editor.Tests.Entry
         [TestCase(RuntimePlatform.LinuxEditor)]
         public void Format_MacAndLinux_UsesSh(RuntimePlatform platform)
         {
-            string line = EntryCommandLine.Format(platform, "<TOOLS>", "resume", "<UNITY>", "<PROJECT_ROOT>");
+            string line = EntryCommandLine.Format(platform, ToolsDirectory, "resume", "<UNITY>", "<PROJECT_ROOT>");
 
-            Assert.That(line, Is.EqualTo("sh \"" + Path.Combine("<TOOLS>", "uni-mutation.sh")
+            Assert.That(line, Is.EqualTo("sh \"" + Path.Combine(ToolsDirectory, "uni-mutation.sh")
                 + "\" resume --unity \"<UNITY>\" --project \"<PROJECT_ROOT>\""));
         }
     }
