@@ -46,11 +46,28 @@ jobs:
           modules: None
           cache-installation: true
       # Unity.exe stops with "Unity.dll failed to load" without the Visual C++ 2010 runtime (msvcr100.dll and
-      # msvcp100.dll), which a DLL the Editor ships links against and the Windows runner image does not have.
+      # msvcp100.dll), which a DLL the Editor ships links against and the Windows runner image does not have. The
+      # installer comes straight from Microsoft, so the job does not depend on a package repository being up, and its
+      # SHA-256 is checked because the download is run with administrator rights.
       - name: Visual C++ 2010 runtime
         if: runner.os == 'Windows'
         shell: pwsh
-        run: choco install vcredist2010 -y --no-progress
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'vcredist2010_x64.exe'
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x64.exe' -OutFile $installer
+          $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
+          if ($hash -ne 'F3B7A76D84D23F91957AA18456A14B4E90609E4CE8194C5653384ED38DADA6F3') {
+            throw "The Visual C++ 2010 runtime installer has the SHA-256 $hash, not the expected one."
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList '/q', '/norestart' -Wait -PassThru
+          # 1638 means a newer version is already installed, and 3010 that a restart is asked for, which the Editor
+          # does not need.
+          if ($process.ExitCode -notin 0, 1638, 3010) {
+            throw "The Visual C++ 2010 runtime installer exited with $($process.ExitCode)."
+          }
+          foreach ($dll in 'msvcr100.dll', 'msvcp100.dll') {
+            if (-not (Test-Path (Join-Path $env:SystemRoot "System32\$dll"))) { throw "$dll is missing after the install." }
+          }
       - uses: RageAgainstThePixel/activate-unity-license@v3
         with:
           license: personal
