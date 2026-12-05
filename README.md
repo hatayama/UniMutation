@@ -327,7 +327,7 @@ CI runs three workflows on Ubuntu and Windows:
 | Workflow | What it checks |
 |---|---|
 | `dotnet` | The worker's and the launcher's tests. |
-| `unity-bootstrap` | Unity 6000.0 and 6000.3 are installed without a license, and the entry scripts build and run the launcher with each of them. |
+| `unity-bootstrap` | Unity 2022.3, 6000.0 and 6000.3 are installed without a license, and the entry scripts build and run the launcher with each of them. |
 | `unity` | The EditMode tests and the E2E tests in a licensed Editor: 6000.0 on every pull request, and 6000.3 too on pull requests into `main` and on manual runs. It needs the secrets `UNITY_USERNAME` and `UNITY_PASSWORD` (a Unity ID with a personal license), and is skipped without them. |
 
 ## License
