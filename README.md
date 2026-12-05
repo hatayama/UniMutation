@@ -12,8 +12,8 @@ Early development. Runs on macOS, Linux and Windows, with EditMode tests only.
 
 ## Requirements
 
-- Unity 6000.0 or later, on macOS, Linux or Windows.
-- The Test Framework package (`com.unity.test-framework`) 1.6.0 or later. If `Packages/manifest.json` names an older
+- Unity 2022.3 or later, on macOS, Linux or Windows.
+- The Test Framework package (`com.unity.test-framework`) 1.4.6 or later. If `Packages/manifest.json` names an older
   version, raise it: the version there wins over the one this package asks for.
 - The code to mutate is an assembly with its own assembly definition (`.asmdef`). The assembly is
   under `Assets/`, or in an embedded or local package.

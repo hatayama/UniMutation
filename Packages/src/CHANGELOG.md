@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Support for Unity 2022.3 and later, with the Test Framework package 1.4.6 or later.
 - Mutation testing of an assembly against its EditMode tests, in a Unity Editor that runs in batchmode.
 - Entry scripts and a launcher for macOS, Linux and Windows, with a watchdog that relaunches a frozen or crashed Editor.
 - 18 kinds of mutation, chosen with `--mutators`.
