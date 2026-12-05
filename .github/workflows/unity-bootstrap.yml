@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        unity: [6000.0.85f2, 6000.3.29f1]
+        unity: [2022.3.62f3, 6000.0.85f2, 6000.3.29f1]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

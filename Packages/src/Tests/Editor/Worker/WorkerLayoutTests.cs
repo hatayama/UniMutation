@@ -27,10 +27,10 @@ namespace UniMutation.Editor.Tests.Worker
         }
 
         /// <summary>
-        /// Unity 6000.0 keeps csc in Contents/DotNetSdkRoslyn and its runtime in Contents/NetCoreRuntime.
+        /// Unity 2022.3 and 6000.0 keep csc in Contents/DotNetSdkRoslyn and its runtime in Contents/NetCoreRuntime.
         /// </summary>
         [Test]
-        public void Locate_Unity6000_0Layout()
+        public void Locate_Unity2022_3And6000_0Layout()
         {
             Compiler("DotNetSdkRoslyn", Net6Config);
             Runtime("NetCoreRuntime", "6.0.21");
