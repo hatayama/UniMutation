@@ -314,6 +314,7 @@ Windows, run them in Git Bash.
 | `sh scripts/test-worker.sh` | The worker's tests (`dotnet test`). |
 | `sh scripts/build-worker-unity.sh <UNITY_VERSION> <OUT_DIR>` | The worker builds with the C# compiler bundled in that Unity, as a run builds it. |
 | `sh scripts/compile-check.sh <UNITY_VERSION> <PROJECT_ROOT>` | The project opens in batchmode without a script compile error. |
+| `sh scripts/create-host-project.sh <UNITY_VERSION> <NEW_PROJECT_ROOT>` | Not a check: makes a new project for an Editor that cannot open this repository's Unity 6 project, such as 2022.3, with the package at `Packages/src`, the sample, the Player settings the sample needs, and the Test Framework version the package asks for. Point the other scripts at it, and `UNIMUTATION_E2E_PROJECT` for the E2E tests. |
 | `sh scripts/run-editmode-tests.sh <UNITY_VERSION> <PROJECT_ROOT> "<ASSEMBLY>;<ASSEMBLY>" <RESULT_XML>` | EditMode tests in batchmode, such as `UniMutation.Editor.Tests;UniMutation.Sample.Tests`. |
 | `sh scripts/test-launcher.sh` | The launcher's tests: every way the watchdog handles an Editor, and the commands, against a fake Editor and a fake worker. |
 | `sh scripts/test-e2e.sh <UNITY_VERSION> [<FILTER>]` | Whole runs on `Assets/UniMutationSample` through the entry script: a run of each target compared with its expected table (`expected-outcomes.tsv`, and `expected-outcomes-extended.tsv` with every mutator type), `restore` after a run is killed, and the watchdog's restore when the project does not compile. `<FILTER>` is a `dotnet test --filter`, such as `KillTests`. |
