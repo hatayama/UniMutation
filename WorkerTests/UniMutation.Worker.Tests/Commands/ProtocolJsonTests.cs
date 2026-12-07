@@ -41,6 +41,7 @@ namespace UniMutation.Worker.Tests.Commands
                 LanguageVersion = "9.0",
                 AllowUnsafeCode = true,
                 MutatorTypes = new[] { "Arithmetic", "Equality" },
+                Since = "origin/main",
                 DryRun = true,
                 SessionDirectory = "/p/Library/UniMutation/session",
             };
@@ -62,6 +63,7 @@ namespace UniMutation.Worker.Tests.Commands
                 ModifiedFiles = new[] { "/p/Assets/Target/A.cs" },
                 CreatedFiles = new[] { "/p/Assets/Target/UniMutation.MutantSwitch.g.cs" },
                 SwitchTypeName = "UniMutation.Generated.MutantSwitch",
+                ChangedFiles = new[] { "Assets/Target/A.cs" },
             };
 
             PrepareResponse read = WriteAndRead(response);
@@ -81,6 +83,8 @@ namespace UniMutation.Worker.Tests.Commands
                 TargetAssembly = "Target",
                 UnityVersion = "6000.0.85f2",
                 FrameworkVersion = "0.1.0",
+                Since = "origin/main",
+                ChangedFiles = new[] { "Assets/Target/A.cs" },
                 Mutants = new[] { SampleMutant() },
                 Results = new[]
                 {

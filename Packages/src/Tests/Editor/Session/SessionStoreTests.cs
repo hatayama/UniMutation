@@ -44,6 +44,8 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
             Assert.That(loaded.outputDirectory, Is.EqualTo("/reports/run"));
             Assert.That(new[] { loaded.guardSeconds, loaded.runSeconds, loaded.logLimit }, Is.EqualTo(new[] { 3, 30, 500 }));
+            Assert.That(loaded.since, Is.EqualTo("origin/main"));
+            Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
             Assert.That(loaded.switchTypeName, Is.EqualTo("UniMutation.Generated.MutantSwitch"));
             Assert.That(loaded.plan, Is.EqualTo(new[] { 2, 5, 9 }));
             Assert.That(new[] { loaded.nextIndex, loaded.currentId, loaded.attempt, loaded.baselineTotal }, Is.EqualTo(new[] { 1, 5, 4, 14 }));
@@ -132,6 +134,8 @@ namespace UniMutation.Editor.Tests.Session
                 guardSeconds = 3,
                 runSeconds = 30,
                 logLimit = 500,
+                since = "origin/main",
+                changedFiles = new[] { "A.cs", "B.cs" },
                 switchTypeName = "UniMutation.Generated.MutantSwitch",
                 plan = new List<int> { 2, 5, 9 },
                 nextIndex = 1,

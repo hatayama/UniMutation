@@ -19,5 +19,10 @@ namespace UniMutation.Editor.Protocol
 
         /// <summary>Full name of the generated switch type the runner sets the active mutant on.</summary>
         public string switchTypeName = "";
+
+        /// <summary>
+        /// The sources changed since the request's revision, relative to the project with '/'. Empty without a revision.
+        /// </summary>
+        public string[] changedFiles = Array.Empty<string>();
     }
 }

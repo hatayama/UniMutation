@@ -13,7 +13,7 @@ namespace UniMutation.Worker
     /// </summary>
     internal static class WorkerCommands
     {
-        public const string Version = "0.1.1";
+        public const string Version = "0.2.0";
 
         private const string UsageText =
             "usage:\n" +
@@ -86,6 +86,7 @@ namespace UniMutation.Worker
                     ModifiedFiles = result.ModifiedFiles.Select(file => file.Path).ToArray(),
                     CreatedFiles = new[] { result.SwitchPath },
                     SwitchTypeName = SwitchSource.TypeName,
+                    ChangedFiles = result.ChangedFiles.ToArray(),
                 };
                 if (request.DryRun)
                 {

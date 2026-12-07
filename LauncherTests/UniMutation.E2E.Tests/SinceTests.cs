@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace UniMutation.E2E.Tests
+{
+    [TestClass]
+    public sealed class SinceTests
+    {
+        private const string ChangedFile = "Assets/UniMutationSample/Target/SampleMath.cs";
+
+        /// <summary>
+        /// A run with --since mutates only the file changed since the revision: its mutants end as in a whole run, the
+        /// other file of the target has none, and the change is still there afterwards.
+        /// </summary>
+        [TestMethod]
+        public void Run_OneFileChanged_RunsOnlyItsMutants()
+        {
+            string project = E2EEnvironment.Project();
+            string unity = E2EEnvironment.Unity();
+            SampleBackup backup = SampleBackup.Take(project, unity);
+            try
+            {
+                using SampleHistory history = new SampleHistory(project);
+                File.AppendAllText(Path.Combine(project, ChangedFile), "// changed\n");
+                string changed = SampleFiles.Checksums(project);
+
+                string output = Run(project, unity, "e2e-since-changed");
+
+                List<string> expected = OutcomeRows.Expected(project, "expected-outcomes.tsv")
+                    .Where(row => row.StartsWith(ChangedFile + "\t", StringComparison.Ordinal))
+                    .ToList();
+                CollectionAssert.AreEqual(expected, OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
+                StringAssert.Contains(File.ReadAllText(Path.Combine(output, "summary.md")), "## Changed files\n\n- `" + ChangedFile + "`\n");
+                Assert.AreEqual(changed, SampleFiles.Checksums(project), "the sample's sources were not put back with the change");
+            }
+            finally
+            {
+                backup.RestoreBackup();
+            }
+        }
+
+        /// <summary>
+        /// A run with --since and nothing changed since the revision ends well after one Editor launch, with the reports of
+        /// a run without mutants, and leaves no session behind.
+        /// </summary>
+        [TestMethod]
+        public void Run_NothingChanged_FinishesWithoutMutants()
+        {
+            string project = E2EEnvironment.Project();
+            string unity = E2EEnvironment.Unity();
+            SampleBackup backup = SampleBackup.Take(project, unity);
+            try
+            {
+                using SampleHistory history = new SampleHistory(project);
+
+                string output = Run(project, unity, "e2e-since-nothing");
+
+                Assert.AreEqual(0, OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")).Count);
+                StringAssert.Contains(File.ReadAllText(Path.Combine(output, "summary.md")), "## Changed files\n\nNone.\n");
+                Assert.IsTrue(File.Exists(Path.Combine(output, "mutation-report.html")), "the HTML report was not written");
+                Assert.IsFalse(File.Exists(Path.Combine(output, "unity-attempt2.log")), "the Editor was launched again");
+                Assert.IsFalse(Directory.Exists(SampleFiles.Session(project)), "the session should have moved into the output folder");
+                Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
+            }
+            finally
+            {
+                backup.RestoreBackup();
+            }
+        }
+
+        private static string Run(string project, string unity, string outputName)
+        {
+            string output = Path.Combine(project, "Library", "UniMutation", "dev", outputName);
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+
+            List<string> args = new List<string>
+            {
+                "run", "--unity", unity, "--project", project,
+                "--target", "UniMutation.Sample.Target", "--tests", "UniMutation.Sample.Tests", "--output", output,
+                "--mutators", "Arithmetic,Equality,Logical,Boolean", "--since", "HEAD",
+                "--guard-seconds", "1", "--run-seconds", "10", "--log-limit", "1000", "--stale-seconds", "20",
+            };
+            args.AddRange(E2EEnvironment.ExtraArguments());
+            EntryResult result = Entry.Run(args, TimeSpan.FromMinutes(15));
+            Assert.AreEqual(0, result.Code, "the run exited " + result.Code + ":\n" + result.Output);
+            return output;
+        }
+    }
+}

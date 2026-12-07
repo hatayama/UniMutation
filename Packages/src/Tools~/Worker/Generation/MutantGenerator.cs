@@ -7,19 +7,22 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Stryker.Abstractions;
 using Stryker.Core.Mutants;
+using UniMutation.Worker.Changes;
 using UniMutation.Worker.Protocol;
 
 namespace UniMutation.Worker.Generation
 {
     /// <summary>
     /// Entry point of mutant generation: from one assembly's sources to the mutants and the rewritten sources that
-    /// compile with the switch, with guards in place. It only reads files; writing them is the caller's job.
+    /// compile with the switch, with guards in place. A request with a revision gets mutants only in the sources changed
+    /// since it. It only reads files; writing them is the caller's job.
     /// </summary>
     internal static class MutantGenerator
     {
         private const int ReportedErrorCount = 20;
 
-        /// <exception cref="InvalidRequestException">The request names missing files, has bad settings, or a switch file is left over.</exception>
+        /// <exception cref="InvalidRequestException">The request names missing files, has bad settings or a revision git cannot
+        /// compare with, or a switch file is left over.</exception>
         /// <exception cref="ArgumentException">A mutator type is not supported.</exception>
         /// <exception cref="OriginalDoesNotCompileException">The sources do not compile before mutation.</exception>
         /// <exception cref="UnattributableCompileErrorsException">The mutated code has errors no mutant explains.</exception>
@@ -62,8 +65,13 @@ namespace UniMutation.Worker.Generation
                 throw new OriginalDoesNotCompileException(Describe("The target sources do not compile:", originalErrors));
             }
 
+            // The sources that are not mutated still take part in the compilation, because the others use them.
+            IReadOnlyList<string> changed = request.Since.Length == 0
+                ? Array.Empty<string>()
+                : ChangedSources.Since(request.Since, request.AsmdefDirectory, sourcePaths);
+            IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed).ToHashSet(StringComparer.Ordinal);
             CompilationContent content = new CompilationContent(original);
-            foreach (SyntaxTree tree in trees)
+            foreach (SyntaxTree tree in trees.Where(tree => mutated.Contains(tree.FilePath)))
             {
                 content.ReplaceSyntaxTree(tree, orchestrator.Mutate(tree, original.GetSemanticModel(tree)));
             }
@@ -115,7 +123,12 @@ namespace UniMutation.Worker.Generation
                 .Where(path => newText[path] != originalText[path])
                 .Select(path => new ModifiedFile(path, originalSha256[path], newText[path]))
                 .ToList();
-            return new GenerationResult(records, modifiedFiles, switchPath, SwitchSource.Text);
+            return new GenerationResult(
+                records,
+                modifiedFiles,
+                switchPath,
+                SwitchSource.Text,
+                changed.Select(path => ProjectPath.Relative(request.ProjectRoot, path)).ToList());
         }
 
         private static LanguageVersion Validate(PrepareRequest request)

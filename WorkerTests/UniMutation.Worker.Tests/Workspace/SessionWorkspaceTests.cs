@@ -508,7 +508,7 @@ namespace UniMutation.Worker.Tests.Workspace
             List<ModifiedFile> modified = modifiedPaths
                 .Select(path => new ModifiedFile(path, ContentHash.Sha256Hex(File.ReadAllBytes(path)), MutatedText))
                 .ToList();
-            return new GenerationResult(new List<MutantRecord>(), modified, switchPath, SwitchText);
+            return new GenerationResult(new List<MutantRecord>(), modified, switchPath, SwitchText, Array.Empty<string>());
         }
 
         // Applies one source and the switch, then rewrites the manifest with the given status.

@@ -37,6 +37,12 @@ namespace UniMutation.Launcher.Commands
                 arguments.Add(options.Mutators);
             }
 
+            if (!string.IsNullOrEmpty(options.Since))
+            {
+                arguments.Add("-uniMutationSince");
+                arguments.Add(options.Since);
+            }
+
             foreach (string argument in arguments)
             {
                 startInfo.ArgumentList.Add(argument);

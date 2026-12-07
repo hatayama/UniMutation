@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Launcher.Tests.TestSupport;
@@ -18,8 +20,8 @@ namespace UniMutation.Launcher.Tests.Commands
         [DataRow("dry-run")]
         public void NoGraphics_IsPassedToTheEditor(string command)
         {
-            string[] with = EditorArguments(command, true);
-            string[] without = EditorArguments(command, false);
+            string[] with = EditorArguments(command, "--nographics");
+            string[] without = EditorArguments(command);
 
             with.ShouldContain("-nographics");
             with.ShouldContain("-batchmode");
@@ -36,12 +38,28 @@ namespace UniMutation.Launcher.Tests.Commands
         [DataRow("dry-run")]
         public void BurstCompilation_IsDisabledInTheEditor(string command)
         {
-            string[] arguments = EditorArguments(command, false);
+            string[] arguments = EditorArguments(command);
 
             arguments.ShouldContain("--burst-disable-compilation");
         }
 
-        private static string[] EditorArguments(string command, bool noGraphics)
+        /// <summary>
+        /// --since reaches the Editor of a run and of a dry run as given, and without it the Editor gets no revision and
+        /// mutates the whole target.
+        /// </summary>
+        [TestMethod]
+        [DataRow("run")]
+        [DataRow("dry-run")]
+        public void Since_IsPassedToTheEditor(string command)
+        {
+            string[] with = EditorArguments(command, "--since", "origin/main");
+            string[] without = EditorArguments(command);
+
+            with[Array.IndexOf(with, "-uniMutationSince") + 1].ShouldBe("origin/main");
+            without.ShouldNotContain("-uniMutationSince");
+        }
+
+        private static string[] EditorArguments(string command, params string[] options)
         {
             using LauncherFixture fixture = new LauncherFixture();
             fixture.SetEnvironment("FAKE_UNITY_CASE", "record-args");
@@ -53,22 +71,9 @@ namespace UniMutation.Launcher.Tests.Commands
             string[] args = command == "resume"
                 ? new[] { command }
                 : new[] { command, "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out") };
-            if (noGraphics)
-            {
-                args = Append(args, "--nographics");
-            }
-
-            LauncherResult result = fixture.Run(args);
+            LauncherResult result = fixture.Run(args.Concat(options).ToArray());
             result.Code.ShouldBe(0, result.ToString());
             return fixture.ReadFakeArgs();
-        }
-
-        private static string[] Append(string[] args, string extra)
-        {
-            string[] longer = new string[args.Length + 1];
-            args.CopyTo(longer, 0);
-            longer[args.Length] = extra;
-            return longer;
         }
     }
 }

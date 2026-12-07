@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using UniMutation.Editor.Cli;
+using UniMutation.Editor.Finishing;
 using UniMutation.Editor.Preparation;
 using UniMutation.Editor.Running;
 using UniMutation.Editor.Session;
+using UniMutation.Editor.Worker;
 using UnityEditor;
 using UnityEngine;
 using SessionState = UniMutation.Editor.Session.SessionState;
@@ -20,8 +22,9 @@ namespace UniMutation.Editor
         /// Runs UniMutation with the options on the Editor's command line.
         /// A dry run lists the mutants into the output folder and exits with 0, or with 4 when it fails.
         /// The first launch of a run mutates the target and exits with 5, so that the watchdog launches the Editor
-        /// again on the mutated code. Later launches run the mutants. They exit with 0 once the reports are written,
-        /// or with 4 on a fatal error after putting the project's files back.
+        /// again on the mutated code. Later launches run the mutants. A launch exits with 0 once the reports are written,
+        /// which the first one does when the run is limited to changes that have no mutant to run, or with 4 on a fatal
+        /// error after putting the project's files back.
         /// </summary>
         public static void Run()
         {
@@ -90,8 +93,7 @@ namespace UniMutation.Editor
                     throw new FatalSessionException("state.json is missing but mutated files remain (preparation was interrupted)");
                 }
 
-                PreparePhase.RunApply(options, paths);
-                EditorApplication.Exit(RunnerExitCodes.Prepared);
+                Prepare(options, paths);
                 return;
             }
 
@@ -115,6 +117,21 @@ namespace UniMutation.Editor
 
             // Returns once the runner is on the Editor's update loop; the runner exits the Editor when it ends.
             MutationSession.Start(state, paths);
+        }
+
+        private static void Prepare(CommandLineOptions options, SessionPaths paths)
+        {
+            SessionState prepared = PreparePhase.RunApply(options, paths);
+            if (prepared.plan.Count > 0)
+            {
+                EditorApplication.Exit(RunnerExitCodes.Prepared);
+                return;
+            }
+
+            // Only a run on the changes since a revision comes here. It finishes as a run with no mutants instead of failing:
+            // in CI most branches leave the target alone, and that is no reason for the check to fail.
+            FinishPhase.Run(prepared, paths, WorkerClient.FromCommandFile(paths.WorkerCommandPath), new Heartbeat(paths.HeartbeatPath));
+            EditorApplication.Exit(RunnerExitCodes.Success);
         }
     }
 }

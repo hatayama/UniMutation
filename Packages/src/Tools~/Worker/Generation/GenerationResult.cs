@@ -9,12 +9,13 @@ namespace UniMutation.Worker.Generation
     internal sealed class GenerationResult
     {
         public GenerationResult(IReadOnlyList<MutantRecord> mutants, IReadOnlyList<ModifiedFile> modifiedFiles,
-            string switchPath, string switchText)
+            string switchPath, string switchText, IReadOnlyList<string> changedFiles)
         {
             Mutants = mutants;
             ModifiedFiles = modifiedFiles;
             SwitchPath = switchPath;
             SwitchText = switchText;
+            ChangedFiles = changedFiles;
         }
 
         /// <summary>Mutants in id order.</summary>
@@ -26,5 +27,11 @@ namespace UniMutation.Worker.Generation
         public string SwitchPath { get; }
 
         public string SwitchText { get; }
+
+        /// <summary>
+        /// The sources changed since the request's revision, relative to the project with '/', in ordinal path order.
+        /// Empty without a revision.
+        /// </summary>
+        public IReadOnlyList<string> ChangedFiles { get; }
     }
 }

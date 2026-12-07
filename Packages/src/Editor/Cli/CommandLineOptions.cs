@@ -26,6 +26,7 @@ namespace UniMutation.Editor.Cli
         private const string LogLimitName = "-uniMutationLogLimit";
         private const string DryRunName = "-uniMutationDryRun";
         private const string MutatorsName = "-uniMutationMutators";
+        private const string SinceName = "-uniMutationSince";
 
         private readonly string target;
         private readonly IReadOnlyList<string> tests;
@@ -33,7 +34,7 @@ namespace UniMutation.Editor.Cli
 
         private CommandLineOptions(
             string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
-            IReadOnlyList<string> mutators)
+            IReadOnlyList<string> mutators, string since)
         {
             this.target = target;
             this.tests = tests;
@@ -43,6 +44,7 @@ namespace UniMutation.Editor.Cli
             LogLimit = logLimit;
             DryRun = dryRun;
             Mutators = mutators;
+            Since = since;
         }
 
         /// <summary>Seconds a mutant may loop or recurse in one test before its guard stops it.</summary>
@@ -59,6 +61,9 @@ namespace UniMutation.Editor.Cli
 
         /// <summary>The mutator types to use, by their Stryker names: the given ones, or the defaults.</summary>
         public IReadOnlyList<string> Mutators { get; }
+
+        /// <summary>The git revision to mutate only the changes since, or "" to mutate the whole target.</summary>
+        public string Since { get; }
 
         /// <summary>
         /// Reads UniMutation's options from <paramref name="args"/>, the Editor's whole command line. Arguments that do
@@ -109,7 +114,8 @@ namespace UniMutation.Editor.Cli
                 PositiveOrDefault(values, RunSecondsName, DefaultRunSeconds),
                 PositiveOrDefault(values, LogLimitName, DefaultLogLimit),
                 dryRun,
-                values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default);
+                values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default,
+                ValueOrEmpty(values, SinceName));
         }
 
         /// <summary>The name of the assembly to mutate.</summary>
@@ -141,7 +147,7 @@ namespace UniMutation.Editor.Cli
         private static bool IsValueOption(string name)
         {
             return name == TargetName || name == TestsName || name == OutputName || name == GuardSecondsName
-                   || name == RunSecondsName || name == LogLimitName || name == MutatorsName;
+                   || name == RunSecondsName || name == LogLimitName || name == MutatorsName || name == SinceName;
         }
 
         private static void RejectRepeated(bool alreadyGiven, string name)

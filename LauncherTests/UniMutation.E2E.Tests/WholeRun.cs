@@ -107,8 +107,6 @@ namespace UniMutation.E2E.Tests
             return Path.Combine(project, "Library", "UniMutation", "last-run.json");
         }
 
-        // The columns of outcomes.tsv that the expected table holds: where the mutant is, what it changes, and how it
-        // ended. The id and the original text are left out, so the sample's comments can change without breaking this.
         private void CheckOutcomes(string expectedTable)
         {
             string outcomes = Path.Combine(Output, "outcomes.tsv");
@@ -117,17 +115,8 @@ namespace UniMutation.E2E.Tests
                 return;
             }
 
-            int[] columns = { 1, 2, 3, 4, 6, 7, 8 };
-            List<string> actual = File.ReadAllLines(outcomes).Skip(1)
-                .Where(line => line.Length > 0)
-                .Select(line => line.Split('\t'))
-                .Select(fields => string.Join("\t", columns.Select(column => column < fields.Length ? fields[column] : "")))
-                .OrderBy(line => line, StringComparer.Ordinal)
-                .ToList();
-            List<string> expected = File.ReadAllLines(Path.Combine(SampleFiles.Sample(project), expectedTable)).Skip(1)
-                .Where(line => line.Length > 0)
-                .OrderBy(line => line, StringComparer.Ordinal)
-                .ToList();
+            List<string> actual = OutcomeRows.Actual(outcomes);
+            List<string> expected = OutcomeRows.Expected(project, expectedTable);
             if (!actual.SequenceEqual(expected, StringComparer.Ordinal))
             {
                 Failures.Add("the outcomes differ from " + expectedTable + "\nexpected:\n" + string.Join("\n", expected)

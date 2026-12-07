@@ -35,7 +35,7 @@ Or add it to `Packages/manifest.json`:
 "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src"
 ```
 
-To stay on one release, end the URL with its tag, such as `?path=Packages/src#v0.1.1`.
+To stay on one release, end the URL with its tag, such as `?path=Packages/src#v0.2.0`.
 
 ## Use the window
 
@@ -116,6 +116,10 @@ sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> \
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
+# Mutate only the files of the target that changed on this branch.
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --since origin/main
+
 # Only mutate the target and stop; run the mutants later with resume.
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
@@ -145,6 +149,7 @@ of each status.
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
+| `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |
 | `--prepare-only` | off | Stop after mutating the target. |
 | `--nographics` | off | Launch Unity with `-nographics`, for Linux machines without a display. |
 
@@ -155,14 +160,32 @@ error with the restore command the next time you open the project.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Finished. Also after `--prepare-only`, or when `restore` had nothing to do. |
+| 0 | Finished. Also after `--prepare-only`, when the changes since `--since` have no mutant to run, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
 | 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
-| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a test assembly that does not exist, or a failing test before any mutant ran. The launcher prints the Editor's reason. The files were restored. |
+| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`), a test assembly that does not exist, a `--since` revision git does not know, or a failing test before any mutant ran. The launcher prints the Editor's reason. The files were restored. |
 | 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators` or `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+
+### Mutate only what changed
+
+A run on a whole assembly can take hours. `--since <REVISION>` mutates only the files of the target that differ from the
+commit where the current branch left the revision, such as `origin/main`:
+
+- Changes count whether they are committed or not, and so do new files that git does not ignore. What changed only on the
+  other branch does not count.
+- A changed file is mutated whole, not only its changed lines.
+- All the tests in `--tests` still run against each mutant.
+- When there is no mutant to run, for example because the branch does not touch the target, the run ends with 0 and an
+  empty report. With `--prepare-only` it does so too, and leaves no session, so a `resume` after it ends with 8.
+- The files that are not mutated get no guards either. A mutant that makes one of their loops run forever is stopped by
+  `--run-seconds` or the watchdog, which takes longer than in a run on the whole target.
+- `git` has to be on the `PATH`, and the target in a git repository with the history back to that commit. If git cannot
+  compare, the run stops with 4 and does not mutate the whole target instead.
+
+The window always mutates the whole target.
 
 ## Use in CI
 
@@ -202,6 +225,15 @@ jobs:
           path: mutation-report/
 ```
 
+To mutate only what a pull request changes, run on `pull_request`, add `--since "origin/$GITHUB_BASE_REF"` to the run,
+and give `actions/checkout` the whole history:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+```
+
 With its default settings, activate-unity-license does not return a personal license on GitHub-hosted Linux runners,
 because they share one machine identity with Unity.
 
@@ -214,7 +246,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, the tests that detected no mutant, the tests that are the only detector of a mutant, the survived mutants, and the timeouts and errors. |
+| `summary.md` | The counts and the score, the tests that detected no mutant, the tests that are the only detector of a mutant, the survived mutants, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

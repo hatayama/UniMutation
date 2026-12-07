@@ -177,5 +177,16 @@ namespace UniMutation.Launcher.Tests
 
             error.Message.ShouldContain("--mutators");
         }
+
+        /// <summary>
+        /// An empty revision, such as an unset shell variable, is a usage error rather than a run on the whole target.
+        /// </summary>
+        [TestMethod]
+        public void Parse_EmptySince_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--since", "" }));
+
+            error.Message.ShouldBe("--since needs a git revision");
+        }
     }
 }

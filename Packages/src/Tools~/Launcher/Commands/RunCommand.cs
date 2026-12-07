@@ -33,6 +33,7 @@ namespace UniMutation.Launcher.Commands
             AddIfGiven(arguments, "-uniMutationRunSeconds", options.RunSeconds);
             AddIfGiven(arguments, "-uniMutationLogLimit", options.LogLimit);
             AddIfGiven(arguments, "-uniMutationMutators", options.Mutators);
+            AddIfGiven(arguments, "-uniMutationSince", options.Since);
 
             WatchdogSettings settings = new WatchdogSettings(
                 context.Unity,
