@@ -43,7 +43,7 @@ namespace UniMutation.E2E.Tests
                 .ToDictionary(result => result.GetProperty("id").GetInt32(), result => result.GetProperty("total").GetInt32());
             Dictionary<string, int> expected = new Dictionary<string, int>
             {
-                ["a - b"] = 2,
+                ["a - b"] = 3,
                 ["a - 1"] = 0,
                 ["a / 2"] = 6,
                 ["a / 3"] = 4,

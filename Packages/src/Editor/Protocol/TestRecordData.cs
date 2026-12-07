@@ -13,6 +13,12 @@ namespace UniMutation.Editor.Protocol
         /// <summary>Full name of the class that holds the test, or "(unknown)".</summary>
         public string fixture = "";
 
+        /// <summary>
+        /// Whether the test failed without mutants, in any launch of the Editor. It did not run against the mutants of that
+        /// launch.
+        /// </summary>
+        public bool failedWithoutMutants;
+
         /// <summary>Number of mutants to run whose code the test runs. Set when the session ends.</summary>
         public int reached;
 

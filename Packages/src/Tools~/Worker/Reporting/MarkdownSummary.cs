@@ -39,6 +39,7 @@ namespace UniMutation.Worker.Reporting
             if (input.FindUselessTests)
             {
                 AppendSearch(builder, input, mutants);
+                AppendFailingTests(builder, input);
                 AppendUndetectingTests(builder, input, mutants);
                 AppendErrors(builder, mutants);
                 return builder.ToString();
@@ -46,6 +47,7 @@ namespace UniMutation.Worker.Reporting
 
             builder.Append('\n');
             AppendCounts(builder, mutants);
+            AppendFailingTests(builder, input);
             if (onlyChanges)
             {
                 // The tests that detected no mutant are not listed: most of them test the files that were not mutated,
@@ -71,8 +73,9 @@ namespace UniMutation.Worker.Reporting
         private static void AppendSearch(StringBuilder builder, ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
             HashSet<string> detectors = Detectors(mutants);
-            builder.Append("- Looked only for useless tests: ").Append(input.Tests.Count(test => detectors.Contains(test.FullName)))
-                .Append(" of ").Append(input.Tests.Length).Append(" tests failed with one of the ")
+            List<TestRecord> tests = input.Tests.Where(test => !test.FailedWithoutMutants).ToList();
+            builder.Append("- Looked only for useless tests: ").Append(tests.Count(test => detectors.Contains(test.FullName)))
+                .Append(" of ").Append(tests.Count).Append(" tests failed with one of the ")
                 .Append(mutants.Count(mutant => mutant.Result != null)).Append(" mutants that ran\n\n");
         }
 
@@ -99,13 +102,28 @@ namespace UniMutation.Worker.Reporting
             builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))\n\n");
         }
 
+        // Only when there are any: the other sections are results of every run, and this one is a problem to look into.
+        private static void AppendFailingTests(StringBuilder builder, ReportInput input)
+        {
+            List<string> failing = input.Tests
+                .Where(test => test.FailedWithoutMutants)
+                .Select(test => test.FullName)
+                .Distinct()
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToList();
+            if (failing.Count > 0)
+            {
+                AppendSection(builder, "## Tests left out because they fail without mutants", failing.Select(name => "- " + InlineCode(name)));
+            }
+        }
+
         // Candidates to remove: tests that passed although the code they run was broken. The tests that run none of the
         // mutated code are apart, since they had nothing to detect and may well test another assembly.
         private static void AppendUndetectingTests(StringBuilder builder, ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
             HashSet<string> detectors = Detectors(mutants);
             List<TestRecord> undetecting = input.Tests
-                .Where(test => !detectors.Contains(test.FullName))
+                .Where(test => !test.FailedWithoutMutants && !detectors.Contains(test.FullName))
                 .GroupBy(test => test.FullName, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .OrderBy(test => test.FullName, StringComparer.Ordinal)

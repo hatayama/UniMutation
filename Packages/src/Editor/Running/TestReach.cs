@@ -12,22 +12,28 @@ namespace UniMutation.Editor.Running
     {
         private readonly IReadOnlyDictionary<string, BitArray> reachedByName;
         private readonly IReadOnlyDictionary<string, int> countByName;
+        private readonly bool hasAllTests;
 
         /// <param name="mutantCount">One more than the highest mutant id.</param>
         /// <param name="reachedByName">By full name of every test, the ids of the mutants it reached.</param>
-        /// <param name="countByName">By full name, how many tests of the run have it.</param>
+        /// <param name="countByName">By full name, how many tests of the run have it. Only these tests are selected.</param>
+        /// <param name="hasAllTests">Whether <paramref name="countByName"/> has every test of the run.</param>
         public TestReach(
-            int mutantCount, IReadOnlyDictionary<string, BitArray> reachedByName, IReadOnlyDictionary<string, int> countByName)
+            int mutantCount,
+            IReadOnlyDictionary<string, BitArray> reachedByName,
+            IReadOnlyDictionary<string, int> countByName,
+            bool hasAllTests)
         {
             MutantCount = mutantCount;
             this.reachedByName = reachedByName;
             this.countByName = countByName;
+            this.hasAllTests = hasAllTests;
         }
 
         /// <summary>One more than the highest mutant id.</summary>
         public int MutantCount { get; }
 
-        /// <summary>The full name of every test, once each.</summary>
+        /// <summary>The full name of every test that can be selected, once each.</summary>
         public IEnumerable<string> Names => countByName.Keys;
 
         /// <summary>
@@ -46,7 +52,7 @@ namespace UniMutation.Editor.Running
             string[] selected = names.Where(name => reachedByName[name][mutantId]).ToArray();
             int count = selected.Sum(name => countByName[name]);
             // All the tests need no names, which the framework would compare with every test.
-            return selected.Length > 0 && selected.Length == countByName.Count
+            return hasAllTests && selected.Length > 0 && selected.Length == countByName.Count
                 ? TestSelection.All(count)
                 : TestSelection.Named(selected, count);
         }

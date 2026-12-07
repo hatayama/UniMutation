@@ -103,7 +103,7 @@ namespace UniMutation.Worker.Tests.Commands
                         Detail = "guard fired",
                     },
                 },
-                Tests = new[] { new TestRecord { FullName = "Tests.A", Fixture = "Tests", Reached = 4, Tried = 2 } },
+                Tests = new[] { new TestRecord { FullName = "Tests.A", Fixture = "Tests", FailedWithoutMutants = true, Reached = 4, Tried = 2 } },
             };
 
             ReportInput read = WriteAndRead(input);

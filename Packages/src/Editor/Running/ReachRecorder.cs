@@ -50,9 +50,12 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
-        /// Ends the recording. <paramref name="testNames"/> has the full name of every test in the results of the run.
+        /// Ends the recording.
         /// </summary>
-        public TestReach Finish(IEnumerable<string> testNames, bool[] reached)
+        /// <param name="testNames">The full name of every test in the results of the run.</param>
+        /// <param name="failedNames">The full names of those that failed. The tests with these names are left out.</param>
+        /// <param name="reached">The mutants reached since the last call.</param>
+        public TestReach Finish(IEnumerable<string> testNames, IReadOnlyCollection<string> failedNames, bool[] reached)
         {
             AddBetweenTests(reached);
             // Counted from the results, because the framework can report one test several times while it runs.
@@ -62,12 +65,17 @@ namespace UniMutation.Editor.Running
                 countByName[name] = countByName.TryGetValue(name, out int count) ? count + 1 : 1;
             }
 
+            foreach (string name in failedNames)
+            {
+                countByName.Remove(name);
+            }
+
             foreach (string name in countByName.Keys)
             {
                 Add(name, outsideSuites);
             }
 
-            return new TestReach(mutantCount, reachedByName, countByName);
+            return new TestReach(mutantCount, reachedByName, countByName, failedNames.Count == 0);
         }
 
         // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test

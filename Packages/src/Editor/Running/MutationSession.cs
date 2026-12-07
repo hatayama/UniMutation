@@ -356,9 +356,12 @@ namespace UniMutation.Editor.Running
                     + matching + " (if a test asmdef is for more platforms than the Editor, its tests are PlayMode tests)");
             }
 
-            if (failed.Length > 0)
+            // A few failing tests can be left out, and some fail only because their target is mutated. When most of them fail,
+            // the cause is the project or its setup, and the mutants would say nothing.
+            if (failed.Length * 2 > tests.Count)
             {
-                throw new FatalSessionException("baseline failed: " + string.Join(", ", failed.Take(FailedTestsInMessage)));
+                throw new FatalSessionException("baseline failed: " + failed.Length + " of " + tests.Count + " tests failed: "
+                    + string.Join(", ", failed.Take(FailedTestsInMessage)));
             }
 
             if (logGuard.Tripped)
@@ -388,8 +391,19 @@ namespace UniMutation.Editor.Running
                 }).ToList();
             }
 
-            Debug.Log(LogPrefix + "baseline passed " + tests.Count + " tests");
-            reach = recorder.Finish(tests.Select(test => test.FullName), switchAccess.ExchangeReached(null));
+            HashSet<string> failedNames = new HashSet<string>(failed);
+            foreach (TestRecordData test in state.tests.Where(test => failedNames.Contains(test.fullName)))
+            {
+                test.failedWithoutMutants = true;
+            }
+
+            Debug.Log(LogPrefix + "baseline passed " + (tests.Count - failed.Length) + " tests");
+            if (failed.Length > 0)
+            {
+                Debug.Log(LogPrefix + "left out because they fail without mutants: " + string.Join(", ", failed));
+            }
+
+            reach = recorder.Finish(tests.Select(test => test.FullName), failedNames, switchAccess.ExchangeReached(null));
             recorder = null;
             fixturesAreShared = FixtureNames.AreShared(
                 state.tests.Select(test => test.fixture), state.testAssemblies, AppDomain.CurrentDomain.GetAssemblies());

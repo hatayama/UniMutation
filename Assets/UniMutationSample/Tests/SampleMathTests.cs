@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 
 namespace UniMutationSample.Tests
@@ -11,6 +12,17 @@ namespace UniMutationSample.Tests
         public void Add_ReturnsSum()
         {
             Assert.That(SampleMath.Add(2, 3), Is.EqualTo(5));
+        }
+
+        /// <summary>
+        /// Add returns the sum of its operands. The E2E tests set the variable to have a test that fails without mutants.
+        /// </summary>
+        [Test]
+        public void Add_FailsOnRequest()
+        {
+            bool failing = Environment.GetEnvironmentVariable("UNIMUTATION_SAMPLE_FAIL") == "1";
+
+            Assert.That(SampleMath.Add(4, 5), Is.EqualTo(failing ? 0 : 9));
         }
 
         /// <summary>

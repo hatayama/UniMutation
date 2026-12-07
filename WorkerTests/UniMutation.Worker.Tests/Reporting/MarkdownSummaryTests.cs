@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Worker.Protocol;
@@ -245,6 +246,40 @@ namespace UniMutation.Worker.Tests.Reporting
             string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
 
             summary.ShouldNotContain("Only the tests");
+        }
+
+        /// <summary>
+        /// A test that failed without mutants has a section of its own, in both kinds of run. It is not among the tests that
+        /// detected nothing, since it did not run against the mutants.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Build_TestFailedWithoutMutants_IsListedApart(bool findUselessTests)
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = findUselessTests;
+            input.Tests.Single(test => test.FullName == "T.C").FailedWithoutMutants = true;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            Section(summary, "## Tests left out because they fail without mutants").ShouldBe("- `T.C`");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.B`: passed with 2 of the 3 mutants it reaches");
+            if (findUselessTests)
+            {
+                summary.ShouldContain("1 of 3 tests failed with one of the 1 mutants that ran");
+            }
+        }
+
+        /// <summary>
+        /// Nothing is said about failing tests when there were none.
+        /// </summary>
+        [TestMethod]
+        public void Build_NoTestFailedWithoutMutants_HasNoSectionForThem()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldNotContain("left out");
         }
 
         /// <summary>
