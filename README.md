@@ -151,6 +151,7 @@ of each status.
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
 | `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |
 | `--test-filter <REGEX>` | all the tests | Run only the tests whose names match; see [Run only some of the tests](#run-only-some-of-the-tests). |
+| `--find-useless-tests` | off | Only look for tests that never fail, which takes far fewer mutants; see [Find useless tests](#find-useless-tests). |
 | `--prepare-only` | off | Stop after mutating the target. |
 | `--nographics` | off | Launch Unity with `-nographics`, for Linux machines without a display. |
 
@@ -210,6 +211,27 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   mutate.
 
 The window has no such filter.
+
+### Find useless tests
+
+A test that passes however its code is broken protects nothing. `--find-useless-tests` looks for those tests and for
+nothing else:
+
+```sh
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
+```
+
+- A test that has failed with one mutant is not useless and does not run again. Each step takes the mutant that can clear
+  the most of the tests that are left, so a few dozen mutants can be enough where a whole run takes thousands.
+- `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
+  them before you remove them: a test can be right and still meet no mutant that matters to it.
+- The tests that run no code with a mutant in it are listed apart. They may test another assembly, or code that has no
+  mutants, such as a constant.
+- There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
+- It cannot be used with `--since`: the tests of the files that did not change would look useless.
+
+The window has no such option.
 
 ## Use in CI
 
@@ -279,7 +301,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since` and `--test-filter` limited the run to, the tests that detected no mutant, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since` and `--test-filter` limited the run to, the tests that detected no mutant, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |
@@ -367,6 +389,8 @@ Each mutant ends with one of these statuses. The score is
   run.
 - Static state in the code under test or in the tests carries over from one mutant to the next
   within one Editor launch.
+- A test whose name is another one after each launch of the Editor, for example with the time in the name of a test case,
+  counts as another test after each launch, and can be listed as one that detected nothing.
 - A test has to pass without the others. One that only passes after another test has run can fail because that test was
   left out, and the mutant then counts as Killed.
 
