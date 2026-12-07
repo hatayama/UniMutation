@@ -4,42 +4,57 @@ using System.Collections.Generic;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Collects which mutants the code reached during each test and between the tests.
+    /// Records which mutants each test reaches while the tests run. It is told when a suite or a test starts and finishes,
+    /// each time with the mutants reached since the time before, indexed by mutant id.
     /// </summary>
     internal sealed class ReachRecorder
     {
-        private readonly BitArray outsideTests;
+        private readonly int mutantCount;
+        private readonly BitArray outsideSuites;
+        private readonly Stack<BitArray> openSuites = new Stack<BitArray>();
         private readonly Dictionary<string, BitArray> reachedByName = new Dictionary<string, BitArray>();
 
         /// <param name="mutantCount">One more than the highest mutant id.</param>
         public ReachRecorder(int mutantCount)
         {
-            outsideTests = new BitArray(mutantCount);
+            this.mutantCount = mutantCount;
+            outsideSuites = new BitArray(mutantCount);
         }
 
-        /// <summary>
-        /// Adds the mutants reached while no test ran. <paramref name="reached"/> is indexed by mutant id.
-        /// </summary>
-        public void AddOutsideTests(bool[] reached)
+        public void SuiteStarted(bool[] reached)
         {
-            outsideTests.Or(new BitArray(reached));
+            AddBetweenTests(reached);
+            openSuites.Push(new BitArray(mutantCount));
         }
 
-        /// <summary>
-        /// Adds the mutants reached while the test named <paramref name="fullName"/> ran, including its setup and teardown.
-        /// </summary>
-        public void AddTest(string fullName, bool[] reached)
+        /// <param name="testNames">Full names of all the tests in the suite.</param>
+        /// <param name="reached">The mutants reached since the last call.</param>
+        public void SuiteFinished(IEnumerable<string> testNames, bool[] reached)
         {
-            BitArray mutants = new BitArray(reached);
-            // Tests can share a name, and the framework runs tests by name, so they are kept as one.
-            reachedByName[fullName] = reachedByName.TryGetValue(fullName, out BitArray earlier) ? earlier.Or(mutants) : mutants;
+            AddBetweenTests(reached);
+            BitArray mutants = openSuites.Pop();
+            foreach (string name in testNames)
+            {
+                Add(name, mutants);
+            }
+        }
+
+        public void TestStarted(bool[] reached)
+        {
+            AddBetweenTests(reached);
+        }
+
+        public void TestFinished(string fullName, bool[] reached)
+        {
+            Add(fullName, new BitArray(reached));
         }
 
         /// <summary>
         /// Ends the recording. <paramref name="testNames"/> has the full name of every test in the results of the run.
         /// </summary>
-        public TestReach Finish(IEnumerable<string> testNames)
+        public TestReach Finish(IEnumerable<string> testNames, bool[] reached)
         {
+            AddBetweenTests(reached);
             // Counted from the results, because the framework can report one test several times while it runs.
             Dictionary<string, int> countByName = new Dictionary<string, int>();
             foreach (string name in testNames)
@@ -47,7 +62,32 @@ namespace UniMutation.Editor.Running
                 countByName[name] = countByName.TryGetValue(name, out int count) ? count + 1 : 1;
             }
 
-            return new TestReach(outsideTests, reachedByName, countByName);
+            foreach (string name in countByName.Keys)
+            {
+                Add(name, outsideSuites);
+            }
+
+            return new TestReach(reachedByName, countByName);
+        }
+
+        // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test
+        // in it, so it counts for all of them.
+        private void AddBetweenTests(bool[] reached)
+        {
+            BitArray current = openSuites.Count > 0 ? openSuites.Peek() : outsideSuites;
+            current.Or(new BitArray(reached));
+        }
+
+        // Tests can share a name, and the framework runs tests by name, so they are kept as one.
+        private void Add(string fullName, BitArray mutants)
+        {
+            if (!reachedByName.TryGetValue(fullName, out BitArray all))
+            {
+                all = new BitArray(mutantCount);
+                reachedByName.Add(fullName, all);
+            }
+
+            all.Or(mutants);
         }
     }
 }

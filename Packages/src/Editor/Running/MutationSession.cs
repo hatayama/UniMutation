@@ -223,22 +223,30 @@ namespace UniMutation.Editor.Running
             if (running && state.currentId == SessionState.Baseline)
             {
                 recorder = new ReachRecorder(reachSize);
-                switchAccess.ExchangeReached(new bool[reachSize]);
+                TakeReached();
             }
+        }
+
+        // Returns the mutants reached since the last call, and starts over.
+        private bool[] TakeReached()
+        {
+            return switchAccess.ExchangeReached(new bool[reachSize]);
         }
 
         private void OnTestStarted(ITestAdaptor test)
         {
-            if (!running || test.IsSuite)
+            if (!running)
             {
                 return;
             }
 
-            if (recorder != null)
+            if (test.IsSuite)
             {
-                recorder.AddOutsideTests(switchAccess.ExchangeReached(new bool[reachSize]));
+                recorder?.SuiteStarted(TakeReached());
+                return;
             }
 
+            recorder?.TestStarted(TakeReached());
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too. After a
             // log flood it stays in the past, so a later test that floods is stopped as well.
             switchAccess.SetDeadline(logGuard.Tripped ? 0 : DeadlineFromNow());
@@ -248,12 +256,22 @@ namespace UniMutation.Editor.Running
             }
         }
 
-        private void OnTestFinished(ITestAdaptor test)
+        private void OnTestFinished(ITestResultAdaptor result)
         {
-            if (recorder != null && !test.IsSuite)
+            if (recorder == null)
             {
-                recorder.AddTest(test.FullName, switchAccess.ExchangeReached(new bool[reachSize]));
+                return;
             }
+
+            if (!result.Test.IsSuite)
+            {
+                recorder.TestFinished(result.FullName, TakeReached());
+                return;
+            }
+
+            List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
+            CollectTests(result, tests);
+            recorder.SuiteFinished(tests.Select(test => test.FullName), TakeReached());
         }
 
         private void OnRunFinished(ITestResultAdaptor result)
@@ -324,8 +342,7 @@ namespace UniMutation.Editor.Running
             }
 
             Debug.Log(LogPrefix + "baseline passed " + tests.Count + " tests");
-            recorder.AddOutsideTests(switchAccess.ExchangeReached(null));
-            reach = recorder.Finish(tests.Select(test => test.FullName));
+            reach = recorder.Finish(tests.Select(test => test.FullName), switchAccess.ExchangeReached(null));
             recorder = null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths.StatePath, state);
@@ -498,7 +515,7 @@ namespace UniMutation.Editor.Running
 
             public void TestFinished(ITestResultAdaptor result)
             {
-                session.Guarded(() => session.OnTestFinished(result.Test));
+                session.Guarded(() => session.OnTestFinished(result));
             }
         }
     }

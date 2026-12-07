@@ -191,8 +191,8 @@ The window always mutates the whole target.
 ### Run only some of the tests
 
 A run first runs all the tests of the assemblies in `--tests` without a mutant, and records which code each of them runs.
-A mutant then runs only with the tests that run its code. Code that runs between the tests, such as a `[OneTimeSetUp]`, can
-decide the result of any test, so its mutants run with all of them.
+A mutant then runs only with the tests that run its code. Code that runs between the tests of a fixture, such as its
+`[OneTimeSetUp]`, can decide the result of any of them, so its mutants run with the whole fixture.
 
 Nothing has to be set for that. `--test-filter <REGEX>` leaves more tests out, such as slow ones that use the target but do
 not test it:

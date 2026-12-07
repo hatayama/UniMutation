@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace UniMutation.Editor.Running
 {
@@ -9,27 +10,15 @@ namespace UniMutation.Editor.Running
     /// </summary>
     internal sealed class TestReach
     {
-        private readonly BitArray outsideTests;
         private readonly IReadOnlyDictionary<string, BitArray> reachedByName;
         private readonly IReadOnlyDictionary<string, int> countByName;
-        private readonly TestSelection allTests;
 
-        /// <param name="outsideTests">By mutant id, whether code outside the tests reached it.</param>
-        /// <param name="reachedByName">By full name of the tests, the mutants they reached.</param>
+        /// <param name="reachedByName">By full name of every test, the ids of the mutants it reached.</param>
         /// <param name="countByName">By full name, how many tests of the run have it.</param>
-        public TestReach(
-            BitArray outsideTests, IReadOnlyDictionary<string, BitArray> reachedByName, IReadOnlyDictionary<string, int> countByName)
+        public TestReach(IReadOnlyDictionary<string, BitArray> reachedByName, IReadOnlyDictionary<string, int> countByName)
         {
-            this.outsideTests = outsideTests;
             this.reachedByName = reachedByName;
             this.countByName = countByName;
-            int total = 0;
-            foreach (int count in countByName.Values)
-            {
-                total += count;
-            }
-
-            allTests = TestSelection.All(total);
         }
 
         /// <summary>
@@ -37,24 +26,10 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public TestSelection SelectFor(int mutantId)
         {
-            // What runs between the tests, such as a one-time setup, can decide the result of any of them.
-            if (outsideTests[mutantId])
-            {
-                return allTests;
-            }
-
-            List<string> names = new List<string>();
-            int count = 0;
-            foreach (KeyValuePair<string, int> test in countByName)
-            {
-                if (reachedByName.TryGetValue(test.Key, out BitArray reached) && reached[mutantId])
-                {
-                    names.Add(test.Key);
-                    count += test.Value;
-                }
-            }
-
-            return TestSelection.Named(names.ToArray(), count);
+            string[] names = countByName.Keys.Where(name => reachedByName[name][mutantId]).ToArray();
+            int count = names.Sum(name => countByName[name]);
+            // All the tests need no names, which the framework would compare with every test.
+            return names.Length > 0 && names.Length == countByName.Count ? TestSelection.All(count) : TestSelection.Named(names, count);
         }
     }
 }

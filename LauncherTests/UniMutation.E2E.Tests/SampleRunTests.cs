@@ -39,14 +39,13 @@ namespace UniMutation.E2E.Tests
             }
 
             using JsonDocument state = JsonDocument.Parse(File.ReadAllText(path));
-            int all = state.RootElement.GetProperty("baselineTotal").GetInt32();
             Dictionary<int, int> totals = state.RootElement.GetProperty("results").EnumerateArray()
                 .ToDictionary(result => result.GetProperty("id").GetInt32(), result => result.GetProperty("total").GetInt32());
             Dictionary<string, int> expected = new Dictionary<string, int>
             {
                 ["a - b"] = 1,
                 ["a - 1"] = 0,
-                ["a / 2"] = all,
+                ["a / 2"] = 6,
                 ["a / 3"] = 4,
                 ["a / 4"] = 1,
                 ["a / 5"] = 0,
