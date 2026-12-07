@@ -117,8 +117,20 @@ jobs:
           UNIMUTATION_E2E_UNITY: ${{ env.UNITY_EDITOR_PATH }}
           UNIMUTATION_E2E_NOGRAPHICS: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: dotnet test LauncherTests/UniMutation.E2E.Tests -c Release --logger "console;verbosity=detailed"
+      # The Editor writes the id of its license into every log, with only the last characters hidden, and anyone can
+      # download the artifacts of a public repository. This also runs in jobs that pass, so that a mistake in it shows
+      # before a failed job depends on it.
+      - name: Hide the license id in the logs
+        id: hide-license
+        if: always()
+        shell: bash
+        run: |
+          logs=Library/UniMutation/dev
+          mkdir -p "$logs"
+          find "$logs" -name '*.log' -exec sed -i 's/^  Id: .*/  Id: <LICENSE_ID>/' {} +
+          echo "hidden in $(find "$logs" -name '*.log' -exec grep -l '^  Id: <LICENSE_ID>' {} + | wc -l) of $(find "$logs" -name '*.log' | wc -l) logs"
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() && steps.hide-license.outcome == 'success'
         with:
           name: unity-${{ matrix.os }}-${{ matrix.unity }}
           path: Library/UniMutation/dev/

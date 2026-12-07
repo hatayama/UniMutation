@@ -234,6 +234,15 @@ and give `actions/checkout` the whole history:
           fetch-depth: 0
 ```
 
+The Editor's logs in the report folder (`unity-attempt<N>.log`) name the license the Editor used, with only the last
+characters hidden. Anyone can download the artifacts of a public repository, so leave the logs out there:
+
+```yaml
+          path: |
+            mutation-report/
+            !mutation-report/unity-attempt*.log
+```
+
 With its default settings, activate-unity-license does not return a personal license on GitHub-hosted Linux runners,
 because they share one machine identity with Unity.
 
