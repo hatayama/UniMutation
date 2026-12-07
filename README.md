@@ -112,7 +112,7 @@ continued line with a backtick (`` ` ``) instead of `\`, which PowerShell would 
 sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>[,<TEST_ASSEMBLY>...]
 
-# Mutate the target, run the tests against every mutant, write the reports, and put the files back.
+# Mutate the target, run the tests that reach it against every mutant, write the reports, and put the files back.
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
@@ -178,7 +178,7 @@ commit where the current branch left the revision, such as `origin/main`:
 - Changes count whether they are committed or not, and so do new files that git does not ignore. What changed only on the
   other branch does not count.
 - A changed file is mutated whole, not only its changed lines.
-- All the tests in `--tests` still run against each mutant, unless `--test-filter` picks some of them.
+- The tests still come from all of `--tests`, unless `--test-filter` picks some of them.
 - When there is no mutant to run, for example because the branch does not touch the target, the run ends with 0 and an
   empty report. With `--prepare-only` it does so too, and leaves no session, so a `resume` after it ends with 8.
 - The files that are not mutated get no guards either. A mutant that makes one of their loops run forever is stopped by
@@ -190,8 +190,12 @@ The window always mutates the whole target.
 
 ### Run only some of the tests
 
-Every mutant runs all the tests of the assemblies in `--tests`, so a test assembly that takes a minute makes every mutant
-take a minute. `--test-filter <REGEX>` runs only the tests that matter for the target:
+A run first runs all the tests of the assemblies in `--tests` without a mutant, and records which code each of them runs.
+A mutant then runs only with the tests that run its code. Code that runs between the tests, such as a `[OneTimeSetUp]`, can
+decide the result of any test, so its mutants run with all of them.
+
+Nothing has to be set for that. `--test-filter <REGEX>` leaves more tests out, such as slow ones that use the target but do
+not test it:
 
 ```sh
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
@@ -202,9 +206,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   test, such as `Game.Tests.InventoryTests.Add_FullBag_Fails`. Upper and lower case differ.
 - When it matches the name of a fixture, a namespace or a test assembly, all the tests in there run.
 - Separate several expressions with `;`. A `!` in front of one leaves its matches out: `'Inventory;!Slow'`.
-- A mutant that only the other tests would detect counts as Survived, so pick every test of the code you mutate.
+- A mutant that only the other tests would detect counts as Survived or NoCoverage, so pick every test of the code you
+  mutate.
 
-The window always runs all the tests.
+The window has no such filter.
 
 ## Use in CI
 
@@ -274,7 +279,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since` and `--test-filter` limited the run to, the tests that detected no mutant, the tests that are the only detector of a mutant, the survived mutants, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since` and `--test-filter` limited the run to, the tests that detected no mutant, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |
@@ -311,12 +316,13 @@ compile error.
 ## Results
 
 Each mutant ends with one of these statuses. The score is
-(Killed + Timeout) / (Killed + Timeout + Survived) × 100.
+(Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage) × 100.
 
 | Status | Meaning |
 |---|---|
 | Killed | At least one test failed. |
-| Survived | Every test passed. A test is missing, or an assertion is too weak. |
+| Survived | Every test that runs the code passed. A test is missing, or an assertion is too weak. |
+| NoCoverage | No test runs the code, so the mutant was not run; it counts as not detected. This includes code that only runs before the first test, while the Editor loads or to list test cases. |
 | Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |
 | RuntimeError | The run could not be judged: too many log messages, the memory limit, the Editor exited, or a different number of tests ran than without mutants. |
 | CompileError | The mutant does not compile, so it never runs. |
@@ -329,6 +335,7 @@ Each mutant ends with one of these statuses. The score is
 |---|---|---|
 | Killed | Killed | `<N> test(s) failed` |
 | Survived | Survived | |
+| NoCoverage | NoCoverage | `no test runs this code` |
 | TimeoutGuard | Timeout | `guard: <Loop, Entry or Stack>` |
 | TimeoutRunDeadline | Timeout | `run deadline` |
 | TimeoutWatchdog | Timeout | `watchdog: <how the Editor ended>` |
@@ -360,6 +367,8 @@ Each mutant ends with one of these statuses. The score is
   run.
 - Static state in the code under test or in the tests carries over from one mutant to the next
   within one Editor launch.
+- A test has to pass without the others. One that only passes after another test has run can fail because that test was
+  left out, and the mutant then counts as Killed.
 
 ## Development
 
