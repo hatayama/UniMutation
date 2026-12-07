@@ -72,7 +72,12 @@ namespace UniMutation.E2E.Tests
             }
 
             List<string> undetecting = SummarySection.Read(summary, "## Tests that detected no mutant");
-            if (!undetecting.SequenceEqual(new[] { "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches" }))
+            string[] expected =
+            {
+                "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
+                "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
+            };
+            if (!undetecting.SequenceEqual(expected))
             {
                 failures.Add("summary.md lists other tests that detected no mutant:\n" + string.Join("\n", undetecting));
             }

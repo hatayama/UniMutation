@@ -45,5 +45,17 @@ namespace UniMutation.Editor.Tests.Running
 
             Assert.That(string.Join(",", DetectingTests.Of(result)), Is.EqualTo(expected));
         }
+
+        /// <summary>
+        /// When a setup failed and no test did, no test detected the mutant, whether or not a guard stopped the setup.
+        /// </summary>
+        [TestCase(RunnerOutcome.Killed)]
+        [TestCase(RunnerOutcome.TimeoutGuard)]
+        public void Of_OnlyASetupFailed_IsNone(string outcome)
+        {
+            MutantResultData result = new MutantResultData { outcome = outcome, lastStartedTest = "T.Last", stoppedBySetUp = 2 };
+
+            Assert.That(DetectingTests.Of(result), Is.Empty);
+        }
     }
 }

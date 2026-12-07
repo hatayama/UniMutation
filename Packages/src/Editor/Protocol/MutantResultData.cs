@@ -13,8 +13,11 @@ namespace UniMutation.Editor.Protocol
         /// <summary>One of the runner outcomes, for example "Killed" or "TimeoutGuard".</summary>
         public string outcome = "";
 
-        /// <summary>Full names of the tests that failed.</summary>
+        /// <summary>Full names of the tests that ran and failed.</summary>
         public string[] failedTests = Array.Empty<string>();
+
+        /// <summary>Number of tests that failed without running, because a setup failed. They did not detect the mutant.</summary>
+        public int stoppedBySetUp;
 
         /// <summary>Full name of the test that was running when the run stopped, or "".</summary>
         public string lastStartedTest = "";

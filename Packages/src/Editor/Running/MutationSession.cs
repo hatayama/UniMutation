@@ -34,7 +34,7 @@ namespace UniMutation.Editor.Running
         private readonly Heartbeat heartbeat;
         private readonly TestRunnerApi api;
         private readonly int reachSize;
-        private readonly List<string> failedInRun = new List<string>();
+        private readonly RunFailures failures = new RunFailures();
         private ReachRecorder recorder;
         private bool fixturesAreShared;
         private TestReach reach;
@@ -226,7 +226,7 @@ namespace UniMutation.Editor.Running
             switchAccess.SetDeadline(DeadlineFromNow());
             switchAccess.ResetGuard();
             logGuard.ResetForRun();
-            failedInRun.Clear();
+            failures.Clear();
             state.currentId = id;
             state.currentCancelReason = "";
             // Saved before the tests start, so an Editor that freezes on this mutant leaves its id on disk.
@@ -301,7 +301,7 @@ namespace UniMutation.Editor.Running
         {
             if (running && !result.Test.IsSuite && result.TestStatus == TestStatus.Failed)
             {
-                failedInRun.Add(result.FullName);
+                failures.Add(result.FullName, result.ResultState, result.Message);
             }
 
             if (recorder == null)
@@ -330,18 +330,21 @@ namespace UniMutation.Editor.Running
 
             List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
             CollectTests(result, tests);
-            string[] failed = tests.Where(test => test.TestStatus == TestStatus.Failed).Select(test => test.FullName).ToArray();
-            int passed = tests.Count(test => test.TestStatus == TestStatus.Passed);
+            List<ITestResultAdaptor> failed = tests.Where(test => test.TestStatus == TestStatus.Failed).ToList();
             if (state.currentId == SessionState.Baseline)
             {
-                FinishBaseline(tests, failed);
+                FinishBaseline(tests, failed.Select(test => test.FullName).ToArray());
                 return;
             }
 
+            // The results are complete, while the framework can report one test several times as the tests run.
+            failures.Clear();
+            failed.ForEach(test => failures.Add(test.FullName, test.ResultState, test.Message));
+            int passed = tests.Count(test => test.TestStatus == TestStatus.Passed);
             OutcomeClassification classification = OutcomeClassifier.Classify(
-                logGuard.Tripped, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failed.Length);
+                logGuard.Tripped, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count);
             string detail = classification.Outcome == RunnerOutcome.LogFlood ? LogFloodDetail() : classification.Detail;
-            RecordAndAdvance(classification.Outcome, failed, tests.Count, passed, classification.GuardKind, detail);
+            RecordAndAdvance(classification.Outcome, tests.Count, passed, classification.GuardKind, detail);
         }
 
         private void FinishBaseline(List<ITestResultAdaptor> tests, string[] failed)
@@ -448,7 +451,6 @@ namespace UniMutation.Editor.Running
                 bool flood = reason == SessionState.CancelLogFlood;
                 RecordAndAdvance(
                     flood ? RunnerOutcome.LogFlood : RunnerOutcome.TimeoutRunDeadline,
-                    failedInRun.ToArray(),
                     -1,
                     -1,
                     "",
@@ -463,7 +465,7 @@ namespace UniMutation.Editor.Running
             }
         }
 
-        private void RecordAndAdvance(string outcome, string[] failed, int total, int passed, string guardKind, string detail)
+        private void RecordAndAdvance(string outcome, int total, int passed, string guardKind, string detail)
         {
             RequireCurrentIsNext(state);
             switchAccess.SetActiveId(SessionState.Baseline);
@@ -471,7 +473,8 @@ namespace UniMutation.Editor.Running
             {
                 id = state.currentId,
                 outcome = outcome,
-                failedTests = failed,
+                failedTests = failures.Failed,
+                stoppedBySetUp = failures.Stopped.Length,
                 lastStartedTest = ReadOrEmpty(paths.CurrentTestPath),
                 total = total,
                 passed = passed,
@@ -501,9 +504,11 @@ namespace UniMutation.Editor.Running
 
             HashSet<string> ran = new HashSet<string>(reach.NamesOf(selection));
             List<int> positions = Enumerable.Range(0, state.tests.Count).Where(position => ran.Contains(state.tests[position].fullName)).ToList();
-            foreach (int position in positions)
+            // A test that a setup stopped would be stopped again, so it has met the mutant, but it has not been tried.
+            HashSet<string> stopped = new HashSet<string>(failures.Stopped);
+            foreach (TestRecordData test in positions.Select(position => state.tests[position]).Where(test => !stopped.Contains(test.fullName)))
             {
-                state.tests[position].tried += 1;
+                test.tried += 1;
             }
 
             if (search == null)

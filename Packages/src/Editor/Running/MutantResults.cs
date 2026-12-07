@@ -23,10 +23,9 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            IReadOnlyCollection<string> detectedEarlier = DetectingTests.Of(earlier);
-            string[] detecting = detectedEarlier.Union(DetectingTests.Of(result)).ToArray();
-            // An outcome that names the tests that detected the mutant stays; one that names none tells less than the new one.
-            if (detectedEarlier.Count == 0)
+            string[] detecting = DetectingTests.Of(earlier).Union(DetectingTests.Of(result)).ToArray();
+            // A mutant that one part detected is detected, whatever happens to the others.
+            if (earlier.outcome == RunnerOutcome.Survived)
             {
                 earlier.outcome = result.outcome;
                 earlier.lastStartedTest = result.lastStartedTest;
@@ -35,6 +34,7 @@ namespace UniMutation.Editor.Running
             }
 
             earlier.failedTests = detecting;
+            earlier.stoppedBySetUp += result.stoppedBySetUp;
             earlier.total = Math.Max(0, earlier.total) + Math.Max(0, result.total);
             earlier.passed = Math.Max(0, earlier.passed) + Math.Max(0, result.passed);
             earlier.durationMs += result.durationMs;

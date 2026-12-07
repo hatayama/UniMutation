@@ -59,6 +59,23 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A mutant that only made setups fail was still detected when the tests of the next part pass.
+        /// </summary>
+        [Test]
+        public void Add_SurvivedAfterFailedSetup_StaysKilled()
+        {
+            MutantResultData stopped = Result(1, RunnerOutcome.Killed);
+            stopped.stoppedBySetUp = 3;
+            List<MutantResultData> results = new List<MutantResultData> { stopped };
+
+            MutantResults.Add(results, Result(1, RunnerOutcome.Survived));
+
+            Assert.That(results[0].outcome, Is.EqualTo(RunnerOutcome.Killed));
+            Assert.That(results[0].failedTests, Is.Empty);
+            Assert.That(results[0].stoppedBySetUp, Is.EqualTo(3));
+        }
+
+        /// <summary>
         /// The numbers of the parts add up, and a part that did not finish, which has none, does not spoil them.
         /// </summary>
         [Test]

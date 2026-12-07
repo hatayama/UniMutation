@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A test that fails without mutants no longer stops the run. It is left out and listed in `summary.md`. The run still stops
   when more than half of the tests fail.
+- `--find-useless-tests` no longer runs all the tests at once with a mutant in code that they share, which took as long as the
+  whole test suite each time. A step runs as many tests as fit in a small part of that time.
+
+### Fixed
+
+- A test that did not run because a setup failed no longer counts as having detected the mutant. One mutant in a common setup
+  hid every useless test behind it. The mutant still counts as Killed.
 
 ## [0.4.0] - 2026-12-08
 

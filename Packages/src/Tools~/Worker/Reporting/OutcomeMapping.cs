@@ -54,7 +54,7 @@ namespace UniMutation.Worker.Reporting
             switch (result.Outcome)
             {
                 case "Killed":
-                    return new ReportedStatus(Killed, result.FailedTests.Length + " test(s) failed", result.FailedTests);
+                    return new ReportedStatus(Killed, KilledReason(result), result.FailedTests);
                 case "Survived":
                     return new ReportedStatus(Survived, "", NoTests);
                 case "NoCoverage":
@@ -62,7 +62,7 @@ namespace UniMutation.Worker.Reporting
                 case "TimeoutGuard":
                     // The guard throws inside the test that ran the mutant, so that test usually fails with it.
                     return new ReportedStatus(Timeout, "guard: " + result.GuardKind,
-                        result.FailedTests.Length > 0 ? result.FailedTests : LastStarted(result));
+                        result.FailedTests.Length > 0 || result.StoppedBySetUp > 0 ? result.FailedTests : LastStarted(result));
                 case "TimeoutRunDeadline":
                     // The tests that failed before the deadline detected the mutant as well as the one it stopped.
                     return new ReportedStatus(Timeout, "run deadline", result.FailedTests.Union(LastStarted(result)).ToArray());
@@ -79,6 +79,12 @@ namespace UniMutation.Worker.Reporting
                 default:
                     throw new InvalidReportInputException("Mutant " + mutant.Id + " has the unknown outcome '" + result.Outcome + "'.");
             }
+        }
+
+        private static string KilledReason(MutantResultRecord result)
+        {
+            string failed = result.FailedTests.Length + " test(s) failed";
+            return result.StoppedBySetUp > 0 ? failed + ", a failed setup stopped " + result.StoppedBySetUp + " more" : failed;
         }
 
         // A timeout stops the test that was running, which is the best guess at the test that detected the mutant.

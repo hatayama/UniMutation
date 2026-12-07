@@ -225,8 +225,12 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
 ```
 
-- A test that has failed with one mutant is not useless and does not run again. Each step takes the mutant that can clear
-  the most of the tests that are left, so a few dozen mutants can be enough where a whole run takes thousands.
+- A test that has failed with one mutant is not useless and does not run again. Each step takes the mutant that is likely to
+  clear the most of the tests that are left for the time it takes, so a few dozen mutants can be enough where a whole run
+  takes thousands. With slow tests, a step runs only some of them, and the mutant comes back for the others.
+- A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
+  had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
+  counts as Killed.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, or code that has no

@@ -11,11 +11,11 @@ namespace UniMutation.E2E.Tests
     public sealed class FindUselessTestsTests
     {
         /// <summary>
-        /// A run with --find-useless-tests names the sample's useless test and no other, with far fewer mutants than a whole
-        /// run. Some of the sample's mutants freeze the Editor, so the search also goes on across launches.
+        /// A run with --find-useless-tests names the sample's useless tests and no other, with far fewer mutants than a whole
+        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. Some of the sample's mutants freeze the Editor, so the search also goes on across launches.
         /// </summary>
         [TestMethod]
-        public void Run_NamesOnlyTheUselessTest()
+        public void Run_NamesOnlyTheUselessTests()
         {
             string project = E2EEnvironment.Project();
             string unity = E2EEnvironment.Unity();
@@ -42,7 +42,11 @@ namespace UniMutation.E2E.Tests
                 Assert.AreEqual(0, result.Code, "the run exited " + result.Code + ":\n" + result.Output);
                 string summary = Path.Combine(output, "summary.md");
                 CollectionAssert.AreEqual(
-                    new List<string> { "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches" },
+                    new List<string>
+                    {
+                        "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
+                    },
                     SummarySection.Read(summary, "## Tests that detected no mutant"));
                 StringAssert.Contains(string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code")), "ConstLimit_IsFifteen");
                 using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
