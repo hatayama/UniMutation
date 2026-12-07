@@ -30,12 +30,14 @@ namespace UniMutation.Editor.Running
         private readonly SessionPaths paths;
         private readonly SwitchAccess switchAccess;
         private readonly TestJobs testJobs;
+        private readonly FinishedTestRuns finishedRuns = FinishedTestRuns.ResolveOrNull();
         private readonly LogGuard logGuard;
         private readonly Heartbeat heartbeat;
         private readonly TestRunnerApi api;
         private readonly int reachSize;
         private readonly List<string> failedInRun = new List<string>();
         private ReachRecorder recorder;
+        private bool fixturesAreShared;
         private TestReach reach;
         private UselessTestSearch search;
         private TestSelection selection;
@@ -141,6 +143,7 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
+            finishedRuns?.Release();
             // Every launch records again which tests reach a mutant instead of saving it, as each one runs the baseline anyway.
             if (reach == null)
             {
@@ -233,13 +236,25 @@ namespace UniMutation.Editor.Running
             running = true;
             runClock = Stopwatch.StartNew();
             Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
-            runGuid = api.Execute(new ExecutionSettings(new Filter
+            runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
+        }
+
+        private Filter FilterFor(string[] testNames)
+        {
+            if (testNames.Length == 0)
+            {
+                return new Filter { testMode = TestMode.EditMode, assemblyNames = state.testAssemblies, groupNames = state.testFilters };
+            }
+
+            // The names come from the baseline, so the assemblies add nothing to them unless another assembly has a test of
+            // the same name. The framework asks every test of the project for the name of its assembly, and in Unity 2022.3
+            // each answer leaks: 7 MB per mutant in a project with 10,000 tests.
+            return new Filter
             {
                 testMode = TestMode.EditMode,
-                assemblyNames = state.testAssemblies,
-                groupNames = state.testFilters,
+                assemblyNames = fixturesAreShared ? state.testAssemblies : Array.Empty<string>(),
                 testNames = testNames,
-            }));
+            };
         }
 
         // The recording starts here, after the framework has listed the tests. It does that once per launch, so the code
@@ -376,6 +391,8 @@ namespace UniMutation.Editor.Running
             Debug.Log(LogPrefix + "baseline passed " + tests.Count + " tests");
             reach = recorder.Finish(tests.Select(test => test.FullName), switchAccess.ExchangeReached(null));
             recorder = null;
+            fixturesAreShared = FixtureNames.AreShared(
+                state.tests.Select(test => test.fixture), state.testAssemblies, AppDomain.CurrentDomain.GetAssemblies());
             search = state.findUselessTests ? ContinueSearch() : null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths.StatePath, state);
