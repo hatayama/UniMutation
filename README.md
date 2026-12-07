@@ -178,8 +178,10 @@ commit where the current branch left the revision, such as `origin/main`:
   other branch does not count.
 - A changed file is mutated whole, not only its changed lines.
 - All the tests in `--tests` still run against each mutant.
-- When no mutant is left to run, for example because the branch does not touch the target, the run ends with 0 and an
-  empty report.
+- When there is no mutant to run, for example because the branch does not touch the target, the run ends with 0 and an
+  empty report. With `--prepare-only` it does so too, and leaves no session, so a `resume` after it ends with 8.
+- The files that are not mutated get no guards either. A mutant that makes one of their loops run forever is stopped by
+  `--run-seconds` or the watchdog, which takes longer than in a run on the whole target.
 - `git` has to be on the `PATH`, and the target in a git repository with the history back to that commit. If git cannot
   compare, the run stops with 4 and does not mutate the whole target instead.
 
