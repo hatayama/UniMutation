@@ -1,7 +1,7 @@
 {
   "name": "io.github.hatayama.unimutation",
   "displayName": "UniMutation",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "unity": "2022.3",
   "description": "Mutation testing for Unity Test Framework (EditMode).",
   "license": "Apache-2.0",
