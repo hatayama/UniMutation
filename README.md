@@ -169,7 +169,7 @@ error with the restore command the next time you open the project.
 | 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since` or `--test-filter`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since` or `--test-filter`, `--find-useless-tests` together with `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
 ### Mutate only what changed
 

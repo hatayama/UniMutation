@@ -5,6 +5,24 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `--find-useless-tests` for `run`, to look only for tests that never fail. A test that has failed once does not run again,
+  so it takes far fewer mutants than a whole run.
+- `summary.md` says with how many mutants a test that detected none of them passed, and lists the code that no test runs and
+  the tests that run no mutated code.
+
+### Changed
+
+- Each mutant runs only with the tests that run its code. A mutant that no test runs is reported as NoCoverage without a test
+  run, and counts against the score as before.
+
+### Fixed
+
+- A run no longer gets slower and takes more memory with every mutant.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
