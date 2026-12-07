@@ -32,6 +32,11 @@ namespace UniMutation.Worker.Protocol
         /// <summary>Stryker mutator names to apply, for example "Arithmetic".</summary>
         public string[] MutatorTypes { get; set; } = Array.Empty<string>();
 
+        /// <summary>
+        /// A git revision, to mutate only the sources changed since the current branch left it, or "" to mutate all.
+        /// </summary>
+        public string Since { get; set; } = "";
+
         /// <summary>True to only list the mutants without touching any file.</summary>
         public bool DryRun { get; set; }
 

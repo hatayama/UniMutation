@@ -16,6 +16,12 @@ namespace UniMutation.Worker.Protocol
         /// <summary>UniMutation's version.</summary>
         public string FrameworkVersion { get; set; } = "";
 
+        /// <summary>The git revision the run was limited to the changes since, or "" when it mutated the whole target.</summary>
+        public string Since { get; set; } = "";
+
+        /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
+        public string[] ChangedFiles { get; set; } = Array.Empty<string>();
+
         public MutantRecord[] Mutants { get; set; } = Array.Empty<MutantRecord>();
 
         public MutantResultRecord[] Results { get; set; } = Array.Empty<MutantResultRecord>();

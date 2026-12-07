@@ -24,9 +24,26 @@ namespace UniMutation.Worker.Reporting
             StringBuilder builder = new StringBuilder();
             builder.Append("# UniMutation report\n\n");
             builder.Append("- Target assembly: ").Append(InlineCode(input.TargetAssembly)).Append('\n');
-            builder.Append("- Unity: ").Append(input.UnityVersion).Append("\n\n");
+            builder.Append("- Unity: ").Append(input.UnityVersion).Append('\n');
+            bool onlyChanges = input.Since.Length > 0;
+            if (onlyChanges)
+            {
+                builder.Append("- Only the files changed since: ").Append(InlineCode(input.Since)).Append('\n');
+            }
+
+            builder.Append('\n');
             AppendCounts(builder, mutants);
-            AppendSection(builder, "## Tests that detected no mutant", UndetectingTests(input, mutants));
+            if (onlyChanges)
+            {
+                // The tests that detected no mutant are not listed: most of them test the files that were not mutated,
+                // and the list would read as tests to remove.
+                AppendSection(builder, "## Changed files", input.ChangedFiles.Select(file => "- " + InlineCode(file)));
+            }
+            else
+            {
+                AppendSection(builder, "## Tests that detected no mutant", UndetectingTests(input, mutants));
+            }
+
             AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)

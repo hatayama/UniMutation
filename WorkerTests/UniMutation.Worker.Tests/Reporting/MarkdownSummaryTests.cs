@@ -132,6 +132,38 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// The summary of a run on the changed sources names the revision and lists those sources, so its score is not
+        /// taken for the whole target's. It leaves out the tests that detected no mutant: most of them test the sources
+        /// that were not mutated, and would look like tests to remove.
+        /// </summary>
+        [TestMethod]
+        public void Build_Since_ListsTheChangedFilesInsteadOfUndetectingTests()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+            input.ChangedFiles = new[] { "Assets/A.cs", "Assets/B.cs" };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldContain("- Only the files changed since: `origin/main`\n");
+            Section(summary, "## Changed files").ShouldBe("- `Assets/A.cs`\n- `Assets/B.cs`");
+            summary.ShouldNotContain("## Tests that detected no mutant");
+            summary.ShouldNotContain("T.C");
+        }
+
+        /// <summary>
+        /// The summary of a run on the whole target does not mention changed files.
+        /// </summary>
+        [TestMethod]
+        public void Build_WithoutSince_HasNoChangedFiles()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldNotContain("changed since");
+            summary.ShouldNotContain("## Changed files");
+        }
+
+        /// <summary>
         /// Code containing backticks or line breaks still renders as one inline code span.
         /// </summary>
         [TestMethod]

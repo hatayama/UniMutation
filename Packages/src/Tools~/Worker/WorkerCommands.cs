@@ -86,6 +86,7 @@ namespace UniMutation.Worker
                     ModifiedFiles = result.ModifiedFiles.Select(file => file.Path).ToArray(),
                     CreatedFiles = new[] { result.SwitchPath },
                     SwitchTypeName = SwitchSource.TypeName,
+                    ChangedFiles = result.ChangedFiles.ToArray(),
                 };
                 if (request.DryRun)
                 {

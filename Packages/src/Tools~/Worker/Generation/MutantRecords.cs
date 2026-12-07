@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using Microsoft.CodeAnalysis;
 using Stryker.Abstractions;
 using UniMutation.Worker.Protocol;
@@ -36,7 +35,7 @@ namespace UniMutation.Worker.Generation
             {
                 Id = mutant.Id,
                 FilePath = filePath,
-                RelativePath = Path.GetRelativePath(projectRoot, filePath).Replace('\\', '/'),
+                RelativePath = ProjectPath.Relative(projectRoot, filePath),
                 MutatorName = mutant.Mutation.Type.ToString(),
                 Description = mutant.Mutation.DisplayName ?? "",
                 OriginalText = original.ToString(),

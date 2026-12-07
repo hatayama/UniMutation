@@ -1,0 +1,100 @@
+using System.IO;
+using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shouldly;
+using UniMutation.Worker.Generation;
+using UniMutation.Worker.Protocol;
+using UniMutation.Worker.Tests.Changes;
+
+namespace UniMutation.Worker.Tests.Generation
+{
+    [TestClass]
+    public sealed class MutantGeneratorSinceTests
+    {
+        private const string ChangedPath = "Assets/Target/Changed.cs";
+
+        // Everything generation would rewrite in a file it mutates: a loop, a static initializer and a directive.
+        private const string Untouched = @"
+static class Untouched
+{
+    public static int[] Values { get; } = System.Array.Empty<int>();
+    public static int Count(int a)
+    {
+#if SOMETHING
+        a++;
+#endif
+        while (a < 10) { a = a + 1; }
+        return a;
+    }
+}";
+
+        private GitRepository repository = null!;
+
+        [TestInitialize]
+        public void SetUp()
+        {
+            repository = new GitRepository();
+        }
+
+        [TestCleanup]
+        public void TearDown()
+        {
+            repository.Dispose();
+        }
+
+        /// <summary>
+        /// With a revision, only the sources changed since it are mutated and rewritten. The others are still compiled,
+        /// since the changed ones use them, and stay as they are.
+        /// </summary>
+        [TestMethod]
+        public void Generate_Since_MutatesOnlyTheChangedSources()
+        {
+            PrepareRequest request = Request();
+            string changed = repository.Write(ChangedPath, "class Changed { int M(int a) { return Untouched.Count(a) + 2; } }");
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            MutantRecord mutant = result.Mutants.ShouldHaveSingleItem();
+            mutant.OriginalText.ShouldBe("Untouched.Count(a) + 2");
+            mutant.Status.ShouldBe("Pending");
+            result.ModifiedFiles.ShouldHaveSingleItem().Path.ShouldBe(changed);
+            result.ChangedFiles.ShouldBe(new[] { ChangedPath });
+            string untouched = File.ReadAllText(request.SourceFiles.Single(path => path != changed));
+            TestCompilation.Errors(new[] { result.ModifiedFiles[0].NewText, untouched, result.SwitchText }).ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// With a revision and nothing changed since it, there are no mutants, instead of those of every source.
+        /// </summary>
+        [TestMethod]
+        public void Generate_SinceWithNothingChanged_HasNoMutants()
+        {
+            GenerationResult result = MutantGenerator.Generate(Request());
+
+            result.Mutants.ShouldBeEmpty();
+            result.ModifiedFiles.ShouldBeEmpty();
+            result.ChangedFiles.ShouldBeEmpty();
+        }
+
+        // Two committed sources, and a request for what changed since that commit.
+        private PrepareRequest Request()
+        {
+            string changed = repository.Write(ChangedPath, "class Changed { int M(int a) { return Untouched.Count(a) + 1; } }");
+            string untouched = repository.Write("Assets/Target/Untouched.cs", Untouched);
+            repository.Commit();
+            return new PrepareRequest
+            {
+                ProjectRoot = repository.Root,
+                AssemblyName = "Target",
+                AsmdefDirectory = Path.GetDirectoryName(changed)!,
+                SourceFiles = new[] { changed, untouched },
+                References = TestCompilation.ReferencePaths().ToArray(),
+                LanguageVersion = "9.0",
+                MutatorTypes = new[] { "Arithmetic", "Equality", "Update" },
+                Since = "HEAD",
+                DryRun = true,
+                SessionDirectory = Path.Combine(repository.Root, "Library", "UniMutation", "session"),
+            };
+        }
+    }
+}
