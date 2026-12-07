@@ -8,10 +8,16 @@ namespace UniMutation.Editor.Running
     /// <summary>
     /// Chooses what to run next when a run only looks for tests that never fail. A test that has failed once is not useless
     /// and is not run again, so each step takes the mutant that is likely to clear the most tests for the time it takes. A
-    /// test is only left at the end when it has met every mutant it reaches.
+    /// test is only left at the end when it has passed with every mutant it reaches, or with enough of them.
     /// </summary>
     internal sealed class UselessTestSearch
     {
+        /// <summary>
+        /// Number of mutants after which a test that passed with all of them is not tried with more. A test of a whole feature
+        /// can reach thousands, and one that has not noticed this many is worth a look.
+        /// </summary>
+        public const int EnoughMutants = 100;
+
         // A mutant in code that every test passes, such as a common setup, may fail none of them. With slow tests that would
         // cost as much as running them all, so a step takes only as many as fit in a small part of that time, and the others
         // wait for a later one. The fixed part is for fast tests, where starting a run costs more than the tests in it.
@@ -54,6 +60,20 @@ namespace UniMutation.Editor.Running
                     waiting[id].Add(position);
                 }
             }
+        }
+
+        /// <summary>
+        /// The full names of the <paramref name="tests"/> that a search with these <paramref name="results"/> still has to run,
+        /// once each.
+        /// </summary>
+        public static string[] TestsLeft(IEnumerable<TestRecordData> tests, IEnumerable<MutantResultData> results)
+        {
+            HashSet<string> useful = new HashSet<string>(results.SelectMany(DetectingTests.Of));
+            return tests
+                .Where(test => !test.failedWithoutMutants && test.reached > 0 && test.tried < EnoughMutants && !useful.Contains(test.fullName))
+                .Select(test => test.fullName)
+                .Distinct()
+                .ToArray();
         }
 
         /// <summary>
@@ -124,11 +144,11 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
-        /// Stops using the tests named <paramref name="detecting"/>.
+        /// Stops using the tests named <paramref name="done"/>.
         /// </summary>
-        public void Clear(IEnumerable<string> detecting)
+        public void Clear(IEnumerable<string> done)
         {
-            foreach (string name in detecting.Where(positions.ContainsKey))
+            foreach (string name in done.Where(positions.ContainsKey))
             {
                 cleared[positions[name]] = true;
             }

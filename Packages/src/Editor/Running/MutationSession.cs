@@ -36,6 +36,7 @@ namespace UniMutation.Editor.Running
         private readonly int reachSize;
         private readonly RunFailures failures = new RunFailures();
         private ReachRecorder recorder;
+        private string[] baselineNames = Array.Empty<string>();
         private bool fixturesAreShared;
         private TestReach reach;
         private UselessTestSearch search;
@@ -84,6 +85,9 @@ namespace UniMutation.Editor.Running
             api.RegisterCallbacks(new Callbacks(session));
             EditorApplication.update += session.Tick;
         }
+
+        // Whether an earlier launch of this search has run all the tests without mutants.
+        private bool ContinuesSearch => state.findUselessTests && state.baselineTotal >= 0;
 
         private static void RecordPreviousExit(SessionState state, SessionPaths paths)
         {
@@ -146,7 +150,7 @@ namespace UniMutation.Editor.Running
             // Every launch records again which tests reach a mutant instead of saving it, as each one runs the baseline anyway.
             if (reach == null)
             {
-                StartRun(SessionState.Baseline, Array.Empty<string>());
+                StartBaseline();
                 return;
             }
 
@@ -157,6 +161,27 @@ namespace UniMutation.Editor.Running
             }
 
             StartNextMutant();
+        }
+
+        private void StartBaseline()
+        {
+            if (!ContinuesSearch)
+            {
+                StartRun(SessionState.Baseline, Array.Empty<string>());
+                return;
+            }
+
+            // The tests that are done never run again. The others have to run first in every launch, so that static state that
+            // they set up once does not come from a mutant.
+            baselineNames = UselessTestSearch.TestsLeft(state.tests, state.results);
+            if (baselineNames.Length == 0)
+            {
+                Finish();
+                return;
+            }
+
+            fixturesAreShared = AreFixturesShared();
+            StartRun(SessionState.Baseline, baselineNames);
         }
 
         private void StartNextOfSearch()
@@ -263,7 +288,9 @@ namespace UniMutation.Editor.Running
         {
             if (running && state.currentId == SessionState.Baseline)
             {
-                recorder = new ReachRecorder(reachSize);
+                // In a search, a setup that every test shares would make each of them meet its mutants, which takes as long as all
+                // the tests every time and tells nothing about a single one.
+                recorder = new ReachRecorder(reachSize, !state.findUselessTests);
                 TakeReached();
             }
         }
@@ -317,7 +344,7 @@ namespace UniMutation.Editor.Running
 
             List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
             CollectTests(result, tests);
-            recorder.SuiteFinished(tests.Select(test => test.FullName), TakeReached());
+            recorder.SuiteFinished(tests.Select(test => test.FullName), IsAboveFixtures(result.Test, tests), TakeReached());
         }
 
         private void OnRunFinished(ITestResultAdaptor result)
@@ -347,23 +374,19 @@ namespace UniMutation.Editor.Running
             RecordAndAdvance(classification.Outcome, tests.Count, passed, classification.GuardKind, detail);
         }
 
+        // The suite of a fixture has the type of its tests, and the one of a test method with several cases has the method. A
+        // [SetUpFixture] has another type, and a namespace or an assembly has none.
+        private static bool IsAboveFixtures(ITestAdaptor suite, List<ITestResultAdaptor> tests)
+        {
+            return suite.Method == null && tests.All(test => test.Test.TypeInfo?.FullName != suite.TypeInfo?.FullName);
+        }
+
         private void FinishBaseline(List<ITestResultAdaptor> tests, string[] failed)
         {
-            if (tests.Count == 0)
+            // A search that goes on has shown that the project can be tested, and runs only the tests that are left.
+            if (!ContinuesSearch)
             {
-                string matching = state.testFilters.Length == 0 ? "" : " that match " + string.Join(";", state.testFilters);
-                // An asmdef for more platforms than the Editor holds PlayMode tests, which a run does not start. That is the
-                // usual cause, but an Editor-only assembly can also have no tests, so the hint is put as a condition.
-                throw new FatalSessionException("baseline failed: no EditMode tests ran in " + string.Join(", ", state.testAssemblies)
-                    + matching + " (if a test asmdef is for more platforms than the Editor, its tests are PlayMode tests)");
-            }
-
-            // A few failing tests can be left out, and some fail only because their target is mutated. When most of them fail,
-            // the cause is the project or its setup, and the mutants would say nothing.
-            if (failed.Length * 2 > tests.Count)
-            {
-                throw new FatalSessionException("baseline failed: " + failed.Length + " of " + tests.Count + " tests failed: "
-                    + string.Join(", ", failed.Take(FailedTestsInMessage)));
+                RequireTestable(tests, failed);
             }
 
             if (logGuard.Tripped)
@@ -374,13 +397,6 @@ namespace UniMutation.Editor.Running
             if (switchAccess.GuardFired)
             {
                 throw new FatalSessionException("guard fired during baseline");
-            }
-
-            // Every launch runs the baseline again on the freshly compiled code; a different count means the tests
-            // changed under the session, and the outcomes recorded so far no longer compare.
-            if (state.baselineTotal >= 0 && tests.Count != state.baselineTotal)
-            {
-                throw new FatalSessionException("baseline test count changed from " + state.baselineTotal + " to " + tests.Count);
             }
 
             if (state.baselineTotal < 0)
@@ -405,14 +421,48 @@ namespace UniMutation.Editor.Running
                 Debug.Log(LogPrefix + "left out because they fail without mutants: " + string.Join(", ", failed));
             }
 
-            reach = recorder.Finish(tests.Select(test => test.FullName), failedNames, switchAccess.ExchangeReached(null));
+            reach = recorder.Finish(
+                tests.Select(test => test.FullName), failedNames, baselineNames.Length == 0, switchAccess.ExchangeReached(null));
             recorder = null;
-            fixturesAreShared = FixtureNames.AreShared(
-                state.tests.Select(test => test.fixture), state.testAssemblies, AppDomain.CurrentDomain.GetAssemblies());
+            CountReachedByTests();
+            fixturesAreShared = AreFixturesShared();
             search = state.findUselessTests ? ContinueSearch(tests) : null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths.StatePath, state);
             running = false;
+        }
+
+        private void RequireTestable(List<ITestResultAdaptor> tests, string[] failed)
+        {
+            if (tests.Count == 0)
+            {
+                string matching = state.testFilters.Length == 0 ? "" : " that match " + string.Join(";", state.testFilters);
+                // An asmdef for more platforms than the Editor holds PlayMode tests, which a run does not start. That is the
+                // usual cause, but an Editor-only assembly can also have no tests, so the hint is put as a condition.
+                throw new FatalSessionException("baseline failed: no EditMode tests ran in " + string.Join(", ", state.testAssemblies)
+                    + matching + " (if a test asmdef is for more platforms than the Editor, its tests are PlayMode tests)");
+            }
+
+            // A few failing tests can be left out, and some fail only because their target is mutated. When most of them fail,
+            // the cause is the project or its setup, and the mutants would say nothing.
+            if (failed.Length * 2 > tests.Count)
+            {
+                throw new FatalSessionException("baseline failed: " + failed.Length + " of " + tests.Count + " tests failed: "
+                    + string.Join(", ", failed.Take(FailedTestsInMessage)));
+            }
+
+            // Every launch runs the baseline again on the freshly compiled code; a different count means the tests
+            // changed under the session, and the outcomes recorded so far no longer compare.
+            if (state.baselineTotal >= 0 && tests.Count != state.baselineTotal)
+            {
+                throw new FatalSessionException("baseline test count changed from " + state.baselineTotal + " to " + tests.Count);
+            }
+        }
+
+        private bool AreFixturesShared()
+        {
+            return FixtureNames.AreShared(
+                state.tests.Select(test => test.fixture), state.testAssemblies, AppDomain.CurrentDomain.GetAssemblies());
         }
 
         // Starts the search, with what the earlier launches found out.
@@ -519,6 +569,7 @@ namespace UniMutation.Editor.Running
             }
 
             search.Record(id, ran, detecting);
+            search.Clear(state.tests.Where(test => test.tried >= UselessTestSearch.EnoughMutants).Select(test => test.fullName));
             MetTestsData met = state.met.Find(other => other.mutantId == id) ?? new MetTestsData { mutantId = id };
             state.met.Remove(met);
             if (search.HasWaiting(id))
@@ -533,7 +584,6 @@ namespace UniMutation.Editor.Running
         {
             BeginExit();
             Debug.Log(LogPrefix + state.nextIndex + " of " + state.plan.Count + " mutants done; writing the reports");
-            CountReachedByTests();
             try
             {
                 FinishPhase.Run(state, paths, WorkerClient.FromCommandFile(paths.WorkerCommandPath), heartbeat);
@@ -552,7 +602,8 @@ namespace UniMutation.Editor.Running
         private void CountReachedByTests()
         {
             HashSet<int> planned = new HashSet<int>(state.plan);
-            foreach (TestRecordData test in state.tests)
+            HashSet<string> ran = new HashSet<string>(baselineNames);
+            foreach (TestRecordData test in state.tests.Where(test => ran.Count == 0 || ran.Contains(test.fullName)))
             {
                 test.reached = reach.MutantsOf(test.fullName).Count(planned.Contains);
             }

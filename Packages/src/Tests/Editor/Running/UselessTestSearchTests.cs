@@ -125,9 +125,30 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(search.NextOrNull(Plan, 0), Is.Null);
         }
 
+        /// <summary>
+        /// A later launch goes on with the tests that can still turn out useful: not with one that detected a mutant, has met
+        /// enough of them, reaches none, or fails without mutants.
+        /// </summary>
+        [Test]
+        public void TestsLeft_LeavesOutTheTestsThatAreDone()
+        {
+            TestRecordData[] tests =
+            {
+                new TestRecordData { fullName = "Left", reached = 500, tried = UselessTestSearch.EnoughMutants - 1 },
+                new TestRecordData { fullName = "Detected", reached = 500, tried = 1 },
+                new TestRecordData { fullName = "Tried", reached = 500, tried = UselessTestSearch.EnoughMutants },
+                new TestRecordData { fullName = "Idle" },
+                new TestRecordData { fullName = "Failing", reached = 500, failedWithoutMutants = true },
+                new TestRecordData { fullName = "Left", reached = 500, tried = 1 },
+            };
+            MutantResultData[] results = { new MutantResultData { outcome = RunnerOutcome.Killed, failedTests = new[] { "Detected" } } };
+
+            Assert.That(UselessTestSearch.TestsLeft(tests, results), Is.EqualTo(new[] { "Left" }));
+        }
+
         private static UselessTestSearch Search(double seconds, params (string Name, int[] Mutants)[] tests)
         {
-            ReachRecorder recorder = new ReachRecorder(MutantCount);
+            ReachRecorder recorder = new ReachRecorder(MutantCount, true);
             foreach ((string name, int[] mutants) in tests)
             {
                 bool[] reached = new bool[MutantCount];
@@ -145,7 +166,7 @@ namespace UniMutation.Editor.Tests.Running
                 .Select(id => new MutantRecordData { id = id, relativePath = id < 2 ? "A.cs" : "B.cs", mutatorName = id < 2 ? "Block" : "Equality" })
                 .ToArray();
             return new UselessTestSearch(
-                recorder.Finish(names, Array.Empty<string>(), new bool[MutantCount]), names.ToDictionary(name => name, name => seconds), mutantRecords);
+                recorder.Finish(names, Array.Empty<string>(), true, new bool[MutantCount]), names.ToDictionary(name => name, name => seconds), mutantRecords);
         }
     }
 }

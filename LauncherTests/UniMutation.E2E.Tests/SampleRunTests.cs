@@ -76,6 +76,7 @@ namespace UniMutation.E2E.Tests
             {
                 "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
                 "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
+                "- `UniMutationSample.Tests.Shared.SampleSharedSetupTests.SharedSetup_ChecksNothing`: passed with 0 of the 1 mutants it reaches",
             };
             if (!undetecting.SequenceEqual(expected))
             {

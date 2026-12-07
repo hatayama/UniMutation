@@ -48,7 +48,9 @@ namespace UniMutation.E2E.Tests
                         "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
                     },
                     SummarySection.Read(summary, "## Tests that detected no mutant"));
-                StringAssert.Contains(string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code")), "ConstLimit_IsFifteen");
+                string idle = string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code"));
+                StringAssert.Contains(idle, "ConstLimit_IsFifteen");
+                StringAssert.Contains(idle, "SharedSetup_ChecksNothing", "a setup that the fixtures of a namespace share counts for its tests");
                 using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
                 int ran = state.RootElement.GetProperty("results").GetArrayLength();
                 int planned = state.RootElement.GetProperty("plan").EnumerateArray().Select(id => id.GetInt32()).Distinct().Count();

@@ -232,9 +232,11 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
   counts as Killed.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
-  them before you remove them: a test can be right and still meet no mutant that matters to it.
+  them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
+  mutants is not tried with more.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, or code that has no
-  mutants, such as a constant.
+  mutants, such as a constant. The code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count
+  here, because every test would run it.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 
