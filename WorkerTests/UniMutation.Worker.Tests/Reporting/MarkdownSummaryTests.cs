@@ -55,7 +55,8 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// Tests credited with no killed or timed-out mutant are listed in ordinal order as candidates to remove.
+        /// Tests credited with no killed or timed-out mutant are listed in ordinal order as candidates to remove, with how
+        /// many of the mutants they reach they passed with, which tells how much the result is worth.
         /// </summary>
         [TestMethod]
         public void Build_ListsTestsThatDetectedNoMutant()
@@ -66,7 +67,51 @@ namespace UniMutation.Worker.Tests.Reporting
                 ReportFixtures.Ran(1, "TimeoutGuard", "T.B"),
             });
 
-            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`\n- `T.D`");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`: passed with 2 of the 3 mutants it reaches");
+        }
+
+        /// <summary>
+        /// A test that runs no mutated code had nothing to detect. It says nothing about its worth, since it may well test
+        /// another assembly, so it is listed apart from the tests that passed although their code was broken.
+        /// </summary>
+        [TestMethod]
+        public void Build_ListsTestsThatReachNoMutantApart()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.D`");
+            Section(summary, "## Tests that detected no mutant").ShouldNotContain("T.D");
+        }
+
+        /// <summary>
+        /// The summary of a run that only looked for useless tests leads with them. It has no score and lists no survivors,
+        /// because it stopped using a test once it had failed, so most mutants never met the tests that would detect them.
+        /// </summary>
+        [TestMethod]
+        public void Build_FindUselessTests_ReportsOnlyTheTests()
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = true;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A"),
+                ReportFixtures.Ran(1, "Survived"),
+                ReportFixtures.Ran(2, "TimeoutGuard", "T.B"),
+                ReportFixtures.Ran(3, "Crash"),
+                ReportFixtures.NotRun(4, "Pending", ""),
+                ReportFixtures.NotRun(5, "CompileError", "rolled back: does not compile"),
+            });
+
+            summary.ShouldContain("- Looked only for useless tests: 2 of 4 tests failed with one of the 4 mutants that ran\n");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`: passed with 2 of the 3 mutants it reaches");
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.D`");
+            Section(summary, "## Timeout and runtime errors").ShouldContain("3 RuntimeError");
+            summary.ShouldNotContain("Mutation score");
+            summary.ShouldNotContain("| Survived |");
+            summary.ShouldNotContain("## Survived mutants");
+            summary.ShouldNotContain("## Tests that are the only detector");
+            summary.ShouldNotContain("## Code no test runs");
         }
 
         /// <summary>
@@ -171,6 +216,7 @@ namespace UniMutation.Worker.Tests.Reporting
             summary.ShouldContain("- Only the files changed since: `origin/main`\n");
             Section(summary, "## Changed files").ShouldBe("- `Assets/A.cs`\n- `Assets/B.cs`");
             summary.ShouldNotContain("## Tests that detected no mutant");
+            summary.ShouldNotContain("## Tests that run no mutated code");
             summary.ShouldNotContain("T.C");
         }
 
@@ -236,9 +282,9 @@ namespace UniMutation.Worker.Tests.Reporting
                 Tests = new[]
                 {
                     new TestRecord { FullName = "T.D", Fixture = "T" },
-                    new TestRecord { FullName = "T.B", Fixture = "T" },
-                    new TestRecord { FullName = "T.A", Fixture = "T" },
-                    new TestRecord { FullName = "T.C", Fixture = "T" },
+                    new TestRecord { FullName = "T.B", Fixture = "T", Reached = 3, Tried = 2 },
+                    new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 2 },
+                    new TestRecord { FullName = "T.C", Fixture = "T", Reached = 3, Tried = 2 },
                 },
             };
         }

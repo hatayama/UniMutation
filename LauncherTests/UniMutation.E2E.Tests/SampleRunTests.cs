@@ -43,7 +43,7 @@ namespace UniMutation.E2E.Tests
                 .ToDictionary(result => result.GetProperty("id").GetInt32(), result => result.GetProperty("total").GetInt32());
             Dictionary<string, int> expected = new Dictionary<string, int>
             {
-                ["a - b"] = 1,
+                ["a - b"] = 2,
                 ["a - 1"] = 0,
                 ["a / 2"] = 6,
                 ["a / 3"] = 4,
@@ -71,16 +71,18 @@ namespace UniMutation.E2E.Tests
                 return;
             }
 
-            List<string> section = File.ReadAllLines(summary)
-                .SkipWhile(line => !line.StartsWith("## Tests that detected no mutant", StringComparison.Ordinal))
-                .Skip(1)
-                .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))
-                .ToList();
+            List<string> undetecting = SummarySection.Read(summary, "## Tests that detected no mutant");
+            if (!undetecting.SequenceEqual(new[] { "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches" }))
+            {
+                failures.Add("summary.md lists other tests that detected no mutant:\n" + string.Join("\n", undetecting));
+            }
+
+            List<string> idle = SummarySection.Read(summary, "## Tests that run no mutated code");
             foreach (string test in new[] { "ConstLimit_IsFifteen", "Classify_Sixteen" })
             {
-                if (!section.Any(line => line.Contains(test, StringComparison.Ordinal)))
+                if (!idle.Any(line => line.Contains(test, StringComparison.Ordinal)))
                 {
-                    failures.Add("summary.md does not list " + test + " under the tests that detected no mutant");
+                    failures.Add("summary.md does not list " + test + " under the tests that run no mutated code");
                 }
             }
         }

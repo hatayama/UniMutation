@@ -67,7 +67,7 @@ namespace UniMutation.Editor.Running
                 Add(name, outsideSuites);
             }
 
-            return new TestReach(reachedByName, countByName);
+            return new TestReach(mutantCount, reachedByName, countByName);
         }
 
         // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test

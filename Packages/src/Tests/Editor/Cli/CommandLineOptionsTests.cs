@@ -27,6 +27,7 @@ namespace UniMutation.Editor.Tests.Cli
             Assert.That(options.RunSeconds, Is.EqualTo(20));
             Assert.That(options.LogLimit, Is.EqualTo(10000));
             Assert.That(options.DryRun, Is.False);
+            Assert.That(options.FindUselessTests, Is.False);
         }
 
         /// <summary>
@@ -40,7 +41,7 @@ namespace UniMutation.Editor.Tests.Cli
                 "-batchmode", "-uniMutationTarget", "Game.Core", "-projectPath", "/project",
                 "-uniMutationTests", "Game.Core.Tests,Game.Other.Tests", "-uniMutationOutput", Output,
                 "-uniMutationGuardSeconds", "3", "-uniMutationRunSeconds", "40", "-uniMutationLogLimit", "500",
-                "-uniMutationDryRun",
+                "-uniMutationDryRun", "-uniMutationFindUselessTests",
             });
 
             Assert.That(options.RequireTarget(), Is.EqualTo("Game.Core"));
@@ -50,6 +51,7 @@ namespace UniMutation.Editor.Tests.Cli
             Assert.That(options.RunSeconds, Is.EqualTo(40));
             Assert.That(options.LogLimit, Is.EqualTo(500));
             Assert.That(options.DryRun, Is.True);
+            Assert.That(options.FindUselessTests, Is.True);
         }
 
         /// <summary>

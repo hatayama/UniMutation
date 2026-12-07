@@ -12,5 +12,14 @@ namespace UniMutation.Editor.Protocol
 
         /// <summary>Full name of the class that holds the test, or "(unknown)".</summary>
         public string fixture = "";
+
+        /// <summary>Number of mutants to run whose code the test runs. Set when the session ends.</summary>
+        public int reached;
+
+        /// <summary>
+        /// Number of those that ran until every test had a result. A test that never failed passed with all of them. Set when
+        /// the session ends.
+        /// </summary>
+        public int tried;
     }
 }

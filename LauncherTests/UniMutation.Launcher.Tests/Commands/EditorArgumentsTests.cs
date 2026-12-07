@@ -74,6 +74,16 @@ namespace UniMutation.Launcher.Tests.Commands
             without.ShouldNotContain("-uniMutationTestFilter");
         }
 
+        /// <summary>
+        /// --find-useless-tests reaches the Editor of a run, and without it the Editor runs every mutant.
+        /// </summary>
+        [TestMethod]
+        public void FindUselessTests_IsPassedToTheEditorOfARun()
+        {
+            EditorArguments("run", "--find-useless-tests").ShouldContain("-uniMutationFindUselessTests");
+            EditorArguments("run").ShouldNotContain("-uniMutationFindUselessTests");
+        }
+
         private static string[] EditorArguments(string command, params string[] options)
         {
             using LauncherFixture fixture = new LauncherFixture();

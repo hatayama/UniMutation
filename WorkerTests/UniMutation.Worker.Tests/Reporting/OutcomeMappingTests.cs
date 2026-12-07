@@ -86,15 +86,35 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// A run deadline and a watchdog timeout are Timeout, credited to the last started test when it is known; the
-        /// watchdog's reason carries its detail.
+        /// A run the deadline cancelled is Timeout. It is credited to the tests that had failed by then and to the one that
+        /// was running, once each.
         /// </summary>
         [TestMethod]
-        [DataRow("TimeoutRunDeadline", "run deadline", "T.Last", new[] { "T.Last" })]
-        [DataRow("TimeoutRunDeadline", "run deadline", "", new string[0])]
+        [DataRow(new[] { "T.A", "T.B" }, "T.Last", new[] { "T.A", "T.B", "T.Last" })]
+        [DataRow(new[] { "T.A", "T.Last" }, "T.Last", new[] { "T.A", "T.Last" })]
+        [DataRow(new[] { "T.A" }, "", new[] { "T.A" })]
+        [DataRow(new string[0], "T.Last", new[] { "T.Last" })]
+        [DataRow(new string[0], "", new string[0])]
+        public void Map_RunDeadline_CreditsTheFailedAndTheLastStartedTests(string[] failed, string lastStarted, string[] expected)
+        {
+            MutantResultRecord result = Result("TimeoutRunDeadline", failed);
+            result.LastStartedTest = lastStarted;
+
+            ReportedStatus status = OutcomeMapping.Map(Pending(), result);
+
+            status.Status.ShouldBe("Timeout");
+            status.StatusReason.ShouldBe("run deadline");
+            status.KilledBy.ShouldBe(expected);
+        }
+
+        /// <summary>
+        /// A watchdog timeout is Timeout, credited to the last started test when it is known, and its reason carries the
+        /// detail.
+        /// </summary>
+        [TestMethod]
         [DataRow("TimeoutWatchdog", "watchdog: no heartbeat for 60s", "T.Last", new[] { "T.Last" })]
         [DataRow("TimeoutWatchdog", "watchdog: no heartbeat for 60s", "", new string[0])]
-        public void Map_OtherTimeouts_CreditLastStartedTest(string outcome, string reason, string lastStarted, string[] expected)
+        public void Map_WatchdogTimeout_CreditsLastStartedTest(string outcome, string reason, string lastStarted, string[] expected)
         {
             MutantResultRecord result = Result(outcome, new[] { "T.Ignored" });
             result.LastStartedTest = lastStarted;

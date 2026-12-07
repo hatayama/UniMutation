@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace UniMutation.E2E.Tests
+{
+    [TestClass]
+    public sealed class FindUselessTestsTests
+    {
+        /// <summary>
+        /// A run with --find-useless-tests names the sample's useless test and no other, with far fewer mutants than a whole
+        /// run. Some of the sample's mutants freeze the Editor, so the search also goes on across launches.
+        /// </summary>
+        [TestMethod]
+        public void Run_NamesOnlyTheUselessTest()
+        {
+            string project = E2EEnvironment.Project();
+            string unity = E2EEnvironment.Unity();
+            string output = Path.Combine(project, "Library", "UniMutation", "dev", "e2e-find-useless-tests");
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+
+            SampleBackup backup = SampleBackup.Take(project, unity);
+            try
+            {
+                List<string> args = new List<string>
+                {
+                    "run", "--unity", unity, "--project", project,
+                    "--target", "UniMutation.Sample.Target", "--tests", "UniMutation.Sample.Tests", "--output", output,
+                    "--mutators", "Arithmetic,Equality,Logical,Boolean", "--find-useless-tests",
+                    "--guard-seconds", "1", "--run-seconds", "10", "--log-limit", "1000", "--stale-seconds", "20",
+                };
+                args.AddRange(E2EEnvironment.ExtraArguments());
+
+                EntryResult result = Entry.Run(args, TimeSpan.FromMinutes(15));
+
+                Assert.AreEqual(0, result.Code, "the run exited " + result.Code + ":\n" + result.Output);
+                string summary = Path.Combine(output, "summary.md");
+                CollectionAssert.AreEqual(
+                    new List<string> { "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches" },
+                    SummarySection.Read(summary, "## Tests that detected no mutant"));
+                StringAssert.Contains(string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code")), "ConstLimit_IsFifteen");
+                using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
+                int ran = state.RootElement.GetProperty("results").GetArrayLength();
+                int planned = state.RootElement.GetProperty("plan").EnumerateArray().Select(id => id.GetInt32()).Distinct().Count();
+                Assert.IsTrue(ran * 2 < planned, ran + " of " + planned + " mutants ran");
+                Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
+            }
+            finally
+            {
+                backup.RestoreBackup();
+            }
+        }
+    }
+}

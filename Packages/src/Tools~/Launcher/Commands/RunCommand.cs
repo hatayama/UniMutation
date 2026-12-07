@@ -35,6 +35,10 @@ namespace UniMutation.Launcher.Commands
             AddIfGiven(arguments, "-uniMutationMutators", options.Mutators);
             AddIfGiven(arguments, "-uniMutationSince", options.Since);
             AddIfGiven(arguments, "-uniMutationTestFilter", options.TestFilter);
+            if (options.FindUselessTests)
+            {
+                arguments.Add("-uniMutationFindUselessTests");
+            }
 
             WatchdogSettings settings = new WatchdogSettings(
                 context.Unity,

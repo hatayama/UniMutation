@@ -24,6 +24,7 @@ namespace UniMutation.Editor.Running
     {
         private const string LogPrefix = "[UniMutation] ";
         private const int FailedTestsInMessage = 10;
+        private const string BodyRemoval = "Block";
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -33,8 +34,10 @@ namespace UniMutation.Editor.Running
         private readonly Heartbeat heartbeat;
         private readonly TestRunnerApi api;
         private readonly int reachSize;
+        private readonly List<string> failedInRun = new List<string>();
         private ReachRecorder recorder;
         private TestReach reach;
+        private UselessTestSearch search;
         private TestSelection selection;
         private bool running;
         private bool exiting;
@@ -145,7 +148,30 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
+            if (search != null)
+            {
+                StartNextOfSearch();
+                return;
+            }
+
             StartNextMutant();
+        }
+
+        private void StartNextOfSearch()
+        {
+            int position = search.FindNext(state.plan, state.nextIndex);
+            if (position < 0)
+            {
+                Finish();
+                return;
+            }
+
+            // The mutant that runs is always the one at nextIndex, so the chosen one changes places with it.
+            int id = state.plan[position];
+            state.plan[position] = state.plan[state.nextIndex];
+            state.plan[state.nextIndex] = id;
+            selection = search.SelectFor(id);
+            StartRun(id, selection.Names);
         }
 
         private void StartNextMutant()
@@ -198,6 +224,7 @@ namespace UniMutation.Editor.Running
             switchAccess.SetDeadline(DeadlineFromNow());
             switchAccess.ResetGuard();
             logGuard.ResetForRun();
+            failedInRun.Clear();
             state.currentId = id;
             state.currentCancelReason = "";
             // Saved before the tests start, so an Editor that freezes on this mutant leaves its id on disk.
@@ -258,6 +285,11 @@ namespace UniMutation.Editor.Running
 
         private void OnTestFinished(ITestResultAdaptor result)
         {
+            if (running && !result.Test.IsSuite && result.TestStatus == TestStatus.Failed)
+            {
+                failedInRun.Add(result.FullName);
+            }
+
             if (recorder == null)
             {
                 return;
@@ -344,9 +376,22 @@ namespace UniMutation.Editor.Running
             Debug.Log(LogPrefix + "baseline passed " + tests.Count + " tests");
             reach = recorder.Finish(tests.Select(test => test.FullName), switchAccess.ExchangeReached(null));
             recorder = null;
+            search = state.findUselessTests ? ContinueSearch() : null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths.StatePath, state);
             running = false;
+        }
+
+        private UselessTestSearch ContinueSearch()
+        {
+            UselessTestSearch continued = new UselessTestSearch(
+                reach, state.catalog.Where(mutant => mutant.mutatorName == BodyRemoval).Select(mutant => mutant.id));
+            foreach (MutantResultData result in state.results)
+            {
+                continued.Clear(DetectingTests.Of(result));
+            }
+
+            return continued;
         }
 
         private void Cancel(string reason)
@@ -364,7 +409,7 @@ namespace UniMutation.Editor.Running
                 bool flood = reason == SessionState.CancelLogFlood;
                 RecordAndAdvance(
                     flood ? RunnerOutcome.LogFlood : RunnerOutcome.TimeoutRunDeadline,
-                    Array.Empty<string>(),
+                    failedInRun.ToArray(),
                     -1,
                     -1,
                     "",
@@ -383,7 +428,7 @@ namespace UniMutation.Editor.Running
         {
             RequireCurrentIsNext(state);
             switchAccess.SetActiveId(SessionState.Baseline);
-            state.results.Add(new MutantResultData
+            MutantResultData result = new MutantResultData
             {
                 id = state.currentId,
                 outcome = outcome,
@@ -394,7 +439,9 @@ namespace UniMutation.Editor.Running
                 durationMs = (long)runClock.Elapsed.TotalMilliseconds,
                 guardKind = guardKind,
                 detail = detail,
-            });
+            };
+            state.results.Add(result);
+            search?.Clear(DetectingTests.Of(result));
             Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + outcome);
             state.currentId = SessionState.NothingRunning;
             state.currentCancelReason = "";
@@ -407,7 +454,8 @@ namespace UniMutation.Editor.Running
         private void Finish()
         {
             BeginExit();
-            Debug.Log(LogPrefix + "all " + state.plan.Count + " mutants done; writing the reports");
+            Debug.Log(LogPrefix + state.nextIndex + " of " + state.plan.Count + " mutants done; writing the reports");
+            CountMutantsOfTests();
             try
             {
                 FinishPhase.Run(state, paths, WorkerClient.FromCommandFile(paths.WorkerCommandPath), heartbeat);
@@ -421,6 +469,22 @@ namespace UniMutation.Editor.Running
 
             Debug.Log(LogPrefix + "reports written to " + state.outputDirectory);
             EditorApplication.Exit(RunnerExitCodes.Success);
+        }
+
+        private void CountMutantsOfTests()
+        {
+            HashSet<int> planned = new HashSet<int>(state.plan);
+            // In the other outcomes some of the tests did not get to run.
+            HashSet<int> tried = new HashSet<int>(state.results
+                .Where(result => result.outcome == RunnerOutcome.Survived || result.outcome == RunnerOutcome.Killed
+                    || result.outcome == RunnerOutcome.TimeoutGuard)
+                .Select(result => result.id));
+            foreach (TestRecordData test in state.tests)
+            {
+                List<int> reached = reach.MutantsOf(test.fullName).Where(planned.Contains).ToList();
+                test.reached = reached.Count;
+                test.tried = reached.Count(tried.Contains);
+            }
         }
 
         // The test framework catches exceptions from its callbacks and only logs them, so every entry from the Editor

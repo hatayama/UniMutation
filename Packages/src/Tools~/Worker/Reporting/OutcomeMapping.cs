@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UniMutation.Worker.Generation;
 using UniMutation.Worker.Protocol;
 
@@ -63,7 +64,8 @@ namespace UniMutation.Worker.Reporting
                     return new ReportedStatus(Timeout, "guard: " + result.GuardKind,
                         result.FailedTests.Length > 0 ? result.FailedTests : LastStarted(result));
                 case "TimeoutRunDeadline":
-                    return new ReportedStatus(Timeout, "run deadline", LastStarted(result));
+                    // The tests that failed before the deadline detected the mutant as well as the one it stopped.
+                    return new ReportedStatus(Timeout, "run deadline", result.FailedTests.Union(LastStarted(result)).ToArray());
                 case "TimeoutWatchdog":
                     return new ReportedStatus(Timeout, "watchdog: " + result.Detail, LastStarted(result));
                 case "LogFlood":

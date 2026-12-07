@@ -29,6 +29,7 @@ namespace UniMutation.Editor.Cli
         private const string MutatorsName = "-uniMutationMutators";
         private const string SinceName = "-uniMutationSince";
         private const string TestFilterName = "-uniMutationTestFilter";
+        private const string FindUselessTestsName = "-uniMutationFindUselessTests";
 
         private readonly string target;
         private readonly IReadOnlyList<string> tests;
@@ -36,7 +37,7 @@ namespace UniMutation.Editor.Cli
 
         private CommandLineOptions(
             string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
-            IReadOnlyList<string> mutators, string since, IReadOnlyList<string> testFilters)
+            IReadOnlyList<string> mutators, string since, IReadOnlyList<string> testFilters, bool findUselessTests)
         {
             this.target = target;
             this.tests = tests;
@@ -48,6 +49,7 @@ namespace UniMutation.Editor.Cli
             Mutators = mutators;
             Since = since;
             TestFilters = testFilters;
+            FindUselessTests = findUselessTests;
         }
 
         /// <summary>Seconds a mutant may loop or recurse in one test before its guard stops it.</summary>
@@ -74,6 +76,9 @@ namespace UniMutation.Editor.Cli
         /// </summary>
         public IReadOnlyList<string> TestFilters { get; }
 
+        /// <summary>True when the run only looks for tests that never fail, which takes far fewer mutants.</summary>
+        public bool FindUselessTests { get; }
+
         /// <summary>
         /// Reads UniMutation's options from <paramref name="args"/>, the Editor's whole command line. Arguments that do
         /// not start with "-uniMutation" belong to Unity and are skipped.
@@ -82,7 +87,7 @@ namespace UniMutation.Editor.Cli
         public static CommandLineOptions Parse(string[] args)
         {
             Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
-            bool dryRun = false;
+            HashSet<string> flags = new HashSet<string>(StringComparer.Ordinal);
             for (int index = 0; index < args.Length; index++)
             {
                 string name = args[index];
@@ -91,10 +96,9 @@ namespace UniMutation.Editor.Cli
                     continue;
                 }
 
-                if (name == DryRunName)
+                if (name == DryRunName || name == FindUselessTestsName)
                 {
-                    RejectRepeated(dryRun, name);
-                    dryRun = true;
+                    RejectRepeated(!flags.Add(name), name);
                     continue;
                 }
 
@@ -122,10 +126,11 @@ namespace UniMutation.Editor.Cli
                 PositiveOrDefault(values, GuardSecondsName, DefaultGuardSeconds),
                 PositiveOrDefault(values, RunSecondsName, DefaultRunSeconds),
                 PositiveOrDefault(values, LogLimitName, DefaultLogLimit),
-                dryRun,
+                flags.Contains(DryRunName),
                 values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default,
                 ValueOrEmpty(values, SinceName),
-                values.TryGetValue(TestFilterName, out string filterList) ? SplitTestFilters(filterList) : Array.Empty<string>());
+                values.TryGetValue(TestFilterName, out string filterList) ? SplitTestFilters(filterList) : Array.Empty<string>(),
+                flags.Contains(FindUselessTestsName));
         }
 
         /// <summary>The name of the assembly to mutate.</summary>

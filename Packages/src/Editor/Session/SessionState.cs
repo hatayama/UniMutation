@@ -48,6 +48,9 @@ namespace UniMutation.Editor.Session
         /// <summary>The regular expressions that choose the tests by name, or none to run all of <see cref="testAssemblies"/>.</summary>
         public string[] testFilters = Array.Empty<string>();
 
+        /// <summary>Only look for tests that never fail, and stop using a test once it has failed.</summary>
+        public bool findUselessTests;
+
         /// <summary>The git revision the run is limited to the changes since, or "" when it mutates the whole target.</summary>
         public string since = "";
 
@@ -57,7 +60,10 @@ namespace UniMutation.Editor.Session
         /// <summary>Full name of the generated switch type in the target assembly.</summary>
         public string switchTypeName = "";
 
-        /// <summary>Ids of the mutants to run, in ascending order.</summary>
+        /// <summary>
+        /// Ids of the mutants to run, in the order they run: ascending, except that a search for useless tests brings each
+        /// mutant it chooses to <see cref="nextIndex"/>.
+        /// </summary>
         public List<int> plan = new List<int>();
 
         /// <summary>Position in <see cref="plan"/> of the next mutant to run.</summary>
