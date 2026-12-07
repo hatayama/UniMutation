@@ -87,6 +87,32 @@ class A
         }
 
         /// <summary>
+        /// A static property with an initializer does not stop the generation: the call that wraps the initializer reads
+        /// back as the same code, or is taken out again where the type of the initializer comes only from the property.
+        /// </summary>
+        [TestMethod]
+        [DataRow("int[]", "System.Array.Empty<int>()")]
+        [DataRow("int", "1 + System.Environment.TickCount")]
+        [DataRow("System.Collections.Generic.List<int>", "new()")]
+        [DataRow("string", "null")]
+        [DataRow("byte", "1")]
+        public void Generate_StaticPropertyInitializer_IsGenerated(string type, string initializer)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    static " + type + @" Value { get; set; } = " + initializer + @";
+    int M(int a) { return a + 1; }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Single(mutant => mutant.OriginalText == "a + 1").Status.ShouldBe("Pending");
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            TestCompilation.Errors(generated).ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// A mutant that does not compile is rolled back and reported as CompileError, and the generated sources
         /// compile with the switch.
         /// </summary>

@@ -35,7 +35,7 @@ Or add it to `Packages/manifest.json`:
 "io.github.hatayama.unimutation": "https://github.com/hatayama/UniMutation.git?path=Packages/src"
 ```
 
-To stay on one release, end the URL with its tag, such as `?path=Packages/src#v0.1.0`.
+To stay on one release, end the URL with its tag, such as `?path=Packages/src#v0.1.1`.
 
 ## Use the window
 

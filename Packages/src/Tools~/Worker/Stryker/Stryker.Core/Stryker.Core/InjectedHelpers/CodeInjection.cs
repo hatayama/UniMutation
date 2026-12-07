@@ -61,7 +61,7 @@ public class CodeInjection
             SyntaxKind.SimpleMemberAccessExpression,
             SyntaxFactory.MemberAccessExpression(
                 SyntaxKind.SimpleMemberAccessExpression,
-                SyntaxFactory.ParseName(HelperNamespace),
+                SyntaxFactory.ParseExpression(HelperNamespace),
                 SyntaxFactory.IdentifierName(MutantContextClassName)),
             SyntaxFactory.IdentifierName(member));
 

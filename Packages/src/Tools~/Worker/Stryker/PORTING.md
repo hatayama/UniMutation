@@ -57,12 +57,14 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
    members as the deleted file: a parameterless constructor, `Dispose()`, `static bool InStatic()` and
    `static T TrackValue<T>(Func<T> builder)`.
 
-8. `Stryker.Core/Stryker.Core/InjectedHelpers/CodeInjection.cs`: `GetContextClassConstructor` and
-   `GetContextClassAccessExpression` build the helper namespace with `SyntaxFactory.ParseName(HelperNamespace)`
-   in place of `SyntaxFactory.IdentifierName(HelperNamespace)`. Upstream always uses a single identifier
-   (`Stryker` plus random characters), for which both give the same node. UniMutation uses
-   `global::UniMutation.Generated`; as one identifier token, that name does not bind when the mutated syntax
-   trees are compiled in memory (CS0103), which is how the rollback compiles them.
+8. `Stryker.Core/Stryker.Core/InjectedHelpers/CodeInjection.cs`: `GetContextClassConstructor` builds the helper
+   namespace with `SyntaxFactory.ParseName(HelperNamespace)`, and `GetContextClassAccessExpression` with
+   `SyntaxFactory.ParseExpression(HelperNamespace)`, in place of `SyntaxFactory.IdentifierName(HelperNamespace)`.
+   Upstream always uses a single identifier (`Stryker` plus random characters), for which all three give the same
+   node. UniMutation uses `global::UniMutation.Generated`; as one identifier token, that name does not bind when the
+   mutated syntax trees are compiled in memory (CS0103), which is how the rollback compiles them. The two methods
+   differ because the parser reads a dotted name as a qualified name where a type stands and as a member access
+   where an expression stands, and the text UniMutation writes has to read back as the same tree.
 
 9. `Stryker.Core/Stryker.Core/Mutators/BinaryExpressionMutator.cs`: the replacement operator is built by a new
    `Binary` method, which puts an operand in parentheses when it binds looser than the new operator (the left
