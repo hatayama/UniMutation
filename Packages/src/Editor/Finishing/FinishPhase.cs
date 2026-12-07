@@ -27,6 +27,7 @@ namespace UniMutation.Editor.Finishing
                 targetAssembly = state.targetAssembly,
                 unityVersion = Application.unityVersion,
                 frameworkVersion = PackageInfo.FindForAssembly(typeof(UniMutationCommand).Assembly).version,
+                testFilters = state.testFilters,
                 since = state.since,
                 changedFiles = state.changedFiles,
                 mutants = state.catalog.ToArray(),

@@ -18,6 +18,9 @@ namespace UniMutation.Editor.Protocol
         /// <summary>Version of the UniMutation package that ran the session.</summary>
         public string frameworkVersion = "";
 
+        /// <summary>The regular expressions that chose the tests by name, or none when all the tests ran.</summary>
+        public string[] testFilters = Array.Empty<string>();
+
         /// <summary>The git revision the run was limited to the changes since, or "" when it mutated the whole target.</summary>
         public string since = "";
 

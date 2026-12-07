@@ -152,6 +152,33 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// The summary of a run with a part of the tests names the filters, so its score is not taken for that of all the
+        /// tests. The tests that detected no mutant are still listed, since they are all among those that ran.
+        /// </summary>
+        [TestMethod]
+        public void Build_TestFilters_AreNamed()
+        {
+            ReportInput input = Input();
+            input.TestFilters = new[] { "^Game", "!Slow" };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldContain("- Only the tests that match: `^Game`, `!Slow`\n");
+            summary.ShouldContain("## Tests that detected no mutant");
+        }
+
+        /// <summary>
+        /// The summary of a run with all the tests does not mention filters.
+        /// </summary>
+        [TestMethod]
+        public void Build_NoTestFilters_NamesNone()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldNotContain("Only the tests");
+        }
+
+        /// <summary>
         /// The summary of a run on the whole target does not mention changed files.
         /// </summary>
         [TestMethod]

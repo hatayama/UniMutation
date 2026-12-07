@@ -83,6 +83,7 @@ namespace UniMutation.Worker.Tests.Commands
                 TargetAssembly = "Target",
                 UnityVersion = "6000.0.85f2",
                 FrameworkVersion = "0.1.0",
+                TestFilters = new[] { "^Game", "!Slow" },
                 Since = "origin/main",
                 ChangedFiles = new[] { "Assets/Target/A.cs" },
                 Mutants = new[] { SampleMutant() },

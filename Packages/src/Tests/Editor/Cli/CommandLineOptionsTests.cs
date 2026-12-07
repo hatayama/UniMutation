@@ -128,6 +128,47 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
+        /// -uniMutationTestFilter gives the regular expressions that choose the tests, split at semicolons as Unity's own
+        /// -testFilter is, since a comma can be part of one. Without it there are none, and all the tests run.
+        /// </summary>
+        [Test]
+        public void Parse_TestFilter_IsSplitAtSemicolons()
+        {
+            CommandLineOptions options = CommandLineOptions.Parse(new[] { "-uniMutationTestFilter", @"^Game\.\w{2,4}$;!Slow" });
+
+            Assert.That(options.TestFilters, Is.EqualTo(new[] { @"^Game\.\w{2,4}$", "!Slow" }));
+            Assert.That(CommandLineOptions.Parse(new[] { "-batchmode" }).TestFilters, Is.Empty);
+        }
+
+        /// <summary>
+        /// A filter that is not a regular expression is rejected before the target is mutated, also behind the '!' that
+        /// turns it around.
+        /// </summary>
+        [TestCase("Good;(Bad", "(Bad")]
+        [TestCase("![Bad", "![Bad")]
+        public void Parse_InvalidTestFilter_Throws(string value, string bad)
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => CommandLineOptions.Parse(new[] { "-uniMutationTestFilter", value }));
+
+            Assert.That(error.Message, Does.StartWith("--test-filter has an invalid regular expression '" + bad + "': "));
+        }
+
+        /// <summary>
+        /// An empty filter is rejected: it would match every test and undo the others.
+        /// </summary>
+        [TestCase("Math;")]
+        [TestCase("Math; ;Text")]
+        [TestCase("!")]
+        public void Parse_EmptyTestFilter_Throws(string value)
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => CommandLineOptions.Parse(new[] { "-uniMutationTestFilter", value }));
+
+            Assert.That(error.Message, Is.EqualTo("--test-filter has an empty filter: '" + value + "'."));
+        }
+
+        /// <summary>
         /// Without -uniMutationMutators a run uses the default types, which leave out Math and StringMethod.
         /// </summary>
         [Test]

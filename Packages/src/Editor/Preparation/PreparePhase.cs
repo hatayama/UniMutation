@@ -95,6 +95,7 @@ namespace UniMutation.Editor.Preparation
                 guardSeconds = options.GuardSeconds,
                 runSeconds = options.RunSeconds,
                 logLimit = options.LogLimit,
+                testFilters = options.TestFilters.ToArray(),
                 since = options.Since,
                 changedFiles = response.changedFiles,
                 switchTypeName = response.switchTypeName,

@@ -31,6 +31,8 @@ namespace UniMutation.Launcher
 
         public string? Since { get; private set; }
 
+        public string? TestFilter { get; private set; }
+
         public int StaleSeconds { get; private set; } = 45;
 
         public int MemoryLimitMb { get; private set; } = 8192;
@@ -151,6 +153,15 @@ namespace UniMutation.Launcher
                     }
 
                     Since = value;
+                    break;
+                // The Editor checks the expressions, as they are for its own regular expression engine.
+                case "--test-filter":
+                    if (value.Length == 0)
+                    {
+                        throw new UsageException("--test-filter needs a regular expression");
+                    }
+
+                    TestFilter = value;
                     break;
                 case "--stale-seconds":
                     StaleSeconds = PositiveWhole(option, value);
