@@ -5,7 +5,7 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 ### Added
 
@@ -30,5 +30,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `resume` to continue a run that stopped, and `restore` to put back the files of a run that could not.
 - Support for Unity 2022.3 and later, with the Test Framework package 1.4.6 or later.
 
+[0.2.0]: https://github.com/hatayama/UniMutation/releases/tag/v0.2.0
 [0.1.1]: https://github.com/hatayama/UniMutation/releases/tag/v0.1.1
 [0.1.0]: https://github.com/hatayama/UniMutation/releases/tag/v0.1.0
