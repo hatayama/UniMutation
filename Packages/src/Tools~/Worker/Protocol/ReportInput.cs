@@ -16,6 +16,9 @@ namespace UniMutation.Worker.Protocol
         /// <summary>UniMutation's version.</summary>
         public string FrameworkVersion { get; set; } = "";
 
+        /// <summary>The regular expressions that chose the tests by name, or none when all the tests ran.</summary>
+        public string[] TestFilters { get; set; } = Array.Empty<string>();
+
         /// <summary>The git revision the run was limited to the changes since, or "" when it mutated the whole target.</summary>
         public string Since { get; set; } = "";
 

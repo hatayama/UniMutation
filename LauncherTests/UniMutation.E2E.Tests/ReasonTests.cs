@@ -21,6 +21,8 @@ namespace UniMutation.E2E.Tests
         [DataRow("run", "--tests", "NoSuchTests", "the run stopped: test assembly not found: NoSuchTests")]
         [DataRow("dry-run", "--tests", "NoSuchTests", "the dry run stopped: test assembly not found: NoSuchTests")]
         [DataRow("run", "--guard-seconds", "0", "the run stopped: --guard-seconds must be a whole number of at least 1: '0'.")]
+        [DataRow("run", "--test-filter", "(", "the run stopped: --test-filter has an invalid regular expression '(': ")]
+        [DataRow("run", "--test-filter", "NoSuchTest", "the run stopped: baseline failed: no EditMode tests ran in UniMutation.Sample.Tests that match NoSuchTest")]
         public void FatalError_ShowsTheEditorsReason(string command, string option, string value, string expected)
         {
             string unity = E2EEnvironment.Unity();

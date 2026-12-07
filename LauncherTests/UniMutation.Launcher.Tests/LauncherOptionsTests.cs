@@ -188,5 +188,16 @@ namespace UniMutation.Launcher.Tests
 
             error.Message.ShouldBe("--since needs a git revision");
         }
+
+        /// <summary>
+        /// An empty test filter, such as an unset shell variable, is a usage error rather than a run with all the tests.
+        /// </summary>
+        [TestMethod]
+        public void Parse_EmptyTestFilter_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--test-filter", "" }));
+
+            error.Message.ShouldBe("--test-filter needs a regular expression");
+        }
     }
 }

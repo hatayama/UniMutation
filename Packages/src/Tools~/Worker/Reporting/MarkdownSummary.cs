@@ -25,6 +25,11 @@ namespace UniMutation.Worker.Reporting
             builder.Append("# UniMutation report\n\n");
             builder.Append("- Target assembly: ").Append(InlineCode(input.TargetAssembly)).Append('\n');
             builder.Append("- Unity: ").Append(input.UnityVersion).Append('\n');
+            if (input.TestFilters.Length > 0)
+            {
+                builder.Append("- Only the tests that match: ").Append(string.Join(", ", input.TestFilters.Select(InlineCode))).Append('\n');
+            }
+
             bool onlyChanges = input.Since.Length > 0;
             if (onlyChanges)
             {

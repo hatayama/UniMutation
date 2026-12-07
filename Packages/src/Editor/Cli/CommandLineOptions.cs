@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using UniMutation.Editor.Preparation;
 
 namespace UniMutation.Editor.Cli
@@ -27,6 +28,7 @@ namespace UniMutation.Editor.Cli
         private const string DryRunName = "-uniMutationDryRun";
         private const string MutatorsName = "-uniMutationMutators";
         private const string SinceName = "-uniMutationSince";
+        private const string TestFilterName = "-uniMutationTestFilter";
 
         private readonly string target;
         private readonly IReadOnlyList<string> tests;
@@ -34,7 +36,7 @@ namespace UniMutation.Editor.Cli
 
         private CommandLineOptions(
             string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
-            IReadOnlyList<string> mutators, string since)
+            IReadOnlyList<string> mutators, string since, IReadOnlyList<string> testFilters)
         {
             this.target = target;
             this.tests = tests;
@@ -45,6 +47,7 @@ namespace UniMutation.Editor.Cli
             DryRun = dryRun;
             Mutators = mutators;
             Since = since;
+            TestFilters = testFilters;
         }
 
         /// <summary>Seconds a mutant may loop or recurse in one test before its guard stops it.</summary>
@@ -64,6 +67,12 @@ namespace UniMutation.Editor.Cli
 
         /// <summary>The git revision to mutate only the changes since, or "" to mutate the whole target.</summary>
         public string Since { get; }
+
+        /// <summary>
+        /// The regular expressions that choose the tests by their full name, each with a '!' before it to leave the matches
+        /// out instead, or none to run all the tests of the test assemblies.
+        /// </summary>
+        public IReadOnlyList<string> TestFilters { get; }
 
         /// <summary>
         /// Reads UniMutation's options from <paramref name="args"/>, the Editor's whole command line. Arguments that do
@@ -115,7 +124,8 @@ namespace UniMutation.Editor.Cli
                 PositiveOrDefault(values, LogLimitName, DefaultLogLimit),
                 dryRun,
                 values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default,
-                ValueOrEmpty(values, SinceName));
+                ValueOrEmpty(values, SinceName),
+                values.TryGetValue(TestFilterName, out string filterList) ? SplitTestFilters(filterList) : Array.Empty<string>());
         }
 
         /// <summary>The name of the assembly to mutate.</summary>
@@ -147,7 +157,8 @@ namespace UniMutation.Editor.Cli
         private static bool IsValueOption(string name)
         {
             return name == TargetName || name == TestsName || name == OutputName || name == GuardSecondsName
-                   || name == RunSecondsName || name == LogLimitName || name == MutatorsName || name == SinceName;
+                   || name == RunSecondsName || name == LogLimitName || name == MutatorsName || name == SinceName
+                   || name == TestFilterName;
         }
 
         private static void RejectRepeated(bool alreadyGiven, string name)
@@ -197,6 +208,38 @@ namespace UniMutation.Editor.Cli
             }
 
             return names;
+        }
+
+        // The same form as Unity's own -testFilter. The Test Framework would only meet a bad expression when the tests
+        // start, after the target has been mutated and compiled.
+        private static IReadOnlyList<string> SplitTestFilters(string list)
+        {
+            string[] filters = list.Split(';');
+            foreach (string filter in filters)
+            {
+                string expression = filter.StartsWith("!", StringComparison.Ordinal) ? filter.Substring(1) : filter;
+                if (expression.Trim().Length == 0)
+                {
+                    throw new ArgumentException(LauncherName(TestFilterName) + " has an empty filter: '" + list + "'.");
+                }
+
+                RequireRegex(expression, filter);
+            }
+
+            return filters;
+        }
+
+        private static void RequireRegex(string expression, string filter)
+        {
+            try
+            {
+                _ = new Regex(expression);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new ArgumentException(
+                    LauncherName(TestFilterName) + " has an invalid regular expression '" + filter + "': " + exception.Message, exception);
+            }
         }
 
         private static bool LooksLikeOption(string arg)

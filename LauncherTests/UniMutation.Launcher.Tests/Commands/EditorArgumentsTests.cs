@@ -59,6 +59,21 @@ namespace UniMutation.Launcher.Tests.Commands
             without.ShouldNotContain("-uniMutationSince");
         }
 
+        /// <summary>
+        /// --test-filter reaches the Editor of a run as one argument, whatever characters the regular expression has, and
+        /// without it the Editor gets no filter and runs all the tests.
+        /// </summary>
+        [TestMethod]
+        public void TestFilter_IsPassedToTheEditorOfARun()
+        {
+            const string Filter = @"^Game\.Core (Math|Text)\w+$;!Slow""x""";
+            string[] with = EditorArguments("run", "--test-filter", Filter);
+            string[] without = EditorArguments("run");
+
+            with[Array.IndexOf(with, "-uniMutationTestFilter") + 1].ShouldBe(Filter);
+            without.ShouldNotContain("-uniMutationTestFilter");
+        }
+
         private static string[] EditorArguments(string command, params string[] options)
         {
             using LauncherFixture fixture = new LauncherFixture();

@@ -45,6 +45,9 @@ namespace UniMutation.Editor.Session
 
         public int logLimit;
 
+        /// <summary>The regular expressions that choose the tests by name, or none to run all of <see cref="testAssemblies"/>.</summary>
+        public string[] testFilters = Array.Empty<string>();
+
         /// <summary>The git revision the run is limited to the changes since, or "" when it mutates the whole target.</summary>
         public string since = "";
 
