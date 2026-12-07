@@ -10,8 +10,9 @@ namespace UniMutation.Worker.Tests.Reporting
     public class MarkdownSummaryTests
     {
         /// <summary>
-        /// The summary names the target and Unity, counts each status, and scores detected mutants against all that
-        /// ran: (Killed + Timeout) / (Killed + Timeout + Survived), with one decimal.
+        /// The summary names the target and Unity, counts each status, and scores detected mutants against all that a
+        /// test could have detected, including those no test reaches:
+        /// (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage), with one decimal.
         /// </summary>
         [TestMethod]
         public void Build_CountsStatusesAndScores()
@@ -27,13 +28,14 @@ namespace UniMutation.Worker.Tests.Reporting
                 ReportFixtures.NotRun(6, "CompileError", "rolled back: does not compile"),
                 ReportFixtures.NotRun(7, "Ignored", "static context: evaluated once"),
                 ReportFixtures.NotRun(8, "Pending", ""),
+                ReportFixtures.Ran(9, "NoCoverage"),
             });
 
             summary.ShouldStartWith("# UniMutation report\n");
             summary.ShouldContain("- Target assembly: `Target`\n");
             summary.ShouldContain("- Unity: 6000.0.85f2\n");
-            summary.ShouldContain("| Killed | 2 |\n| Survived | 2 |\n| Timeout | 1 |\n| RuntimeError | 1 |\n| CompileError | 1 |\n| Ignored | 1 |\n| Pending | 1 |\n");
-            summary.ShouldContain("Mutation score: 60.0%");
+            summary.ShouldContain("| Killed | 2 |\n| Survived | 2 |\n| NoCoverage | 1 |\n| Timeout | 1 |\n| RuntimeError | 1 |\n| CompileError | 1 |\n| Ignored | 1 |\n| Pending | 1 |\n");
+            summary.ShouldContain("Mutation score: 50.0% ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))");
         }
 
         /// <summary>
@@ -100,6 +102,27 @@ namespace UniMutation.Worker.Tests.Reporting
 
             Section(summary, "## Survived mutants").ShouldBe("- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1`");
             Section(summary, "## Timeout and runtime errors").ShouldBe("- 1 Timeout: guard: Loop\n- 2 RuntimeError: log flood: detail");
+        }
+
+        /// <summary>
+        /// Code no test runs is summed up per file, in ordinal order, and kept out of the survivors: there is no weak test
+        /// to look for, and a target with few tests would fill the list with it.
+        /// </summary>
+        [TestMethod]
+        public void Build_CountsUnreachedMutantsPerFile()
+        {
+            ReportedMutant other = ReportFixtures.Ran(2, "NoCoverage");
+            other.Mutant.RelativePath = "Assets/0.cs";
+
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "NoCoverage"),
+                ReportFixtures.Ran(1, "NoCoverage"),
+                other,
+            });
+
+            Section(summary, "## Code no test runs").ShouldBe("- `Assets/0.cs`: 1 mutant(s)\n- `Assets/A.cs`: 2 mutant(s)");
+            Section(summary, "## Survived mutants").ShouldBe("None.");
         }
 
         /// <summary>

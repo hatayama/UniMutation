@@ -56,7 +56,7 @@ namespace UniMutation.Editor.Tests.Running
             OutcomeClassification classification = Classify(false, false, "", 0, 0);
 
             Assert.That(classification.Outcome, Is.EqualTo(RunnerOutcome.RuntimeError));
-            Assert.That(classification.Detail, Is.EqualTo("test count 0 != baseline 14"));
+            Assert.That(classification.Detail, Is.EqualTo("test count 0 != expected 14"));
         }
 
         /// <summary>

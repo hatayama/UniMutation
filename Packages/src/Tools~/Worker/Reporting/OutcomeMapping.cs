@@ -13,6 +13,7 @@ namespace UniMutation.Worker.Reporting
     {
         public const string Killed = "Killed";
         public const string Survived = "Survived";
+        public const string NoCoverage = "NoCoverage";
         public const string Timeout = "Timeout";
         public const string RuntimeError = "RuntimeError";
         public const string CompileError = "CompileError";
@@ -55,6 +56,8 @@ namespace UniMutation.Worker.Reporting
                     return new ReportedStatus(Killed, result.FailedTests.Length + " test(s) failed", result.FailedTests);
                 case "Survived":
                     return new ReportedStatus(Survived, "", NoTests);
+                case "NoCoverage":
+                    return new ReportedStatus(NoCoverage, "no test runs this code", NoTests);
                 case "TimeoutGuard":
                     // The guard throws inside the test that ran the mutant, so that test usually fails with it.
                     return new ReportedStatus(Timeout, "guard: " + result.GuardKind,

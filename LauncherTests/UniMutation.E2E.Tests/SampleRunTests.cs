@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace UniMutation.E2E.Tests
@@ -11,8 +12,8 @@ namespace UniMutation.E2E.Tests
     {
         /// <summary>
         /// A whole run on the sample with the first four mutator types puts the sample's files back unchanged, writes
-        /// every report, gives each mutant the outcome in the sample's expected-outcomes.tsv, names the tests that
-        /// detected no mutant, and records the run for the Editor window.
+        /// every report, gives each mutant the outcome in the sample's expected-outcomes.tsv, runs each with only the tests
+        /// that can detect it, names the tests that detected no mutant, and records the run for the Editor window.
         /// </summary>
         [TestMethod]
         public void Run_RestoresTheSampleAndMatchesTheExpectedOutcomes()
@@ -22,8 +23,45 @@ namespace UniMutation.E2E.Tests
                 "e2e-run", "UniMutation.Sample.Target", "UniMutation.Sample.Tests", "Arithmetic,Equality,Logical,Boolean",
                 "expected-outcomes.tsv");
 
+            CheckTestCounts(run.Output, run.Failures);
             CheckUndetectingTests(run.Output, run.Failures);
             run.FailIfAny();
+        }
+
+        // The outcomes alone would be the same if every mutant ran with all the tests.
+        private static void CheckTestCounts(string output, List<string> failures)
+        {
+            string path = Path.Combine(output, "session", "state.json");
+            if (!File.Exists(path))
+            {
+                failures.Add(path + " was not written");
+                return;
+            }
+
+            using JsonDocument state = JsonDocument.Parse(File.ReadAllText(path));
+            int all = state.RootElement.GetProperty("baselineTotal").GetInt32();
+            Dictionary<int, int> totals = state.RootElement.GetProperty("results").EnumerateArray()
+                .ToDictionary(result => result.GetProperty("id").GetInt32(), result => result.GetProperty("total").GetInt32());
+            Dictionary<string, int> expected = new Dictionary<string, int>
+            {
+                ["a - b"] = 1,
+                ["a - 1"] = 0,
+                ["a / 2"] = all,
+                ["a / 3"] = 4,
+                ["a / 4"] = 1,
+                ["a / 5"] = 0,
+            };
+            foreach (JsonElement mutant in state.RootElement.GetProperty("catalog").EnumerateArray())
+            {
+                string replacement = mutant.GetProperty("replacement").GetString()!;
+                int id = mutant.GetProperty("id").GetInt32();
+                if (expected.Remove(replacement, out int count) && totals[id] != count)
+                {
+                    failures.Add("the mutant " + replacement + " ran with " + totals[id] + " tests, expected " + count);
+                }
+            }
+
+            failures.AddRange(expected.Keys.Select(replacement => "there is no mutant " + replacement));
         }
 
         private static void CheckUndetectingTests(string output, List<string> failures)

@@ -15,8 +15,8 @@ namespace UniMutation.Worker.Reporting
     {
         private static readonly string[] CountedStatuses =
         {
-            OutcomeMapping.Killed, OutcomeMapping.Survived, OutcomeMapping.Timeout, OutcomeMapping.RuntimeError,
-            OutcomeMapping.CompileError, OutcomeMapping.Ignored, OutcomeMapping.Pending,
+            OutcomeMapping.Killed, OutcomeMapping.Survived, OutcomeMapping.NoCoverage, OutcomeMapping.Timeout,
+            OutcomeMapping.RuntimeError, OutcomeMapping.CompileError, OutcomeMapping.Ignored, OutcomeMapping.Pending,
         };
 
         public static string Build(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
@@ -54,6 +54,7 @@ namespace UniMutation.Worker.Reporting
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
                 .Select(mutant => "- " + InlineCode(mutant.Mutant.RelativePath + ":" + mutant.Mutant.StartLine + ":" + mutant.Mutant.StartColumn) +
                     " " + mutant.Mutant.MutatorName + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " + InlineCode(mutant.Mutant.Replacement)));
+            AppendSection(builder, "## Code no test runs", UnreachedFiles(mutants));
             AppendSection(builder, "## Timeout and runtime errors", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Timeout || mutant.Reported.Status == OutcomeMapping.RuntimeError)
                 .Select(mutant => "- " + mutant.Mutant.Id + " " + mutant.Reported.Status + ": " + OneLine(mutant.Reported.StatusReason)));
@@ -69,11 +70,11 @@ namespace UniMutation.Worker.Reporting
             }
 
             int detected = Count(mutants, OutcomeMapping.Killed) + Count(mutants, OutcomeMapping.Timeout);
-            int scored = detected + Count(mutants, OutcomeMapping.Survived);
+            int scored = detected + Count(mutants, OutcomeMapping.Survived) + Count(mutants, OutcomeMapping.NoCoverage);
             string score = scored == 0
                 ? "n/a"
                 : (100.0 * detected / scored).ToString("F1", CultureInfo.InvariantCulture) + "%";
-            builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived))\n\n");
+            builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))\n\n");
         }
 
         // Candidates to remove: tests that never detected a mutant in this run.
@@ -97,6 +98,16 @@ namespace UniMutation.Worker.Reporting
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => "- " + InlineCode(group.Key) + ": " +
                     string.Join(", ", group.Select(mutant => mutant.Mutant.Id).OrderBy(id => id)));
+        }
+
+        // Per file, not per mutant: what is missing is a test of the code, and the single changes to it add nothing.
+        private static IEnumerable<string> UnreachedFiles(IReadOnlyList<ReportedMutant> mutants)
+        {
+            return mutants
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage)
+                .GroupBy(mutant => mutant.Mutant.RelativePath, StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => "- " + InlineCode(group.Key) + ": " + group.Count() + " mutant(s)");
         }
 
         private static IEnumerable<ReportedMutant> Detected(IReadOnlyList<ReportedMutant> mutants)

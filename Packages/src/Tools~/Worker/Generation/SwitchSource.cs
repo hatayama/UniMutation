@@ -2,7 +2,8 @@ namespace UniMutation.Worker.Generation
 {
     /// <summary>
     /// The source file UniMutation adds to the target assembly while it runs, and the snippets that call into it.
-    /// The switch picks the active mutant, and its guards stop mutants that loop or recurse past their deadline.
+    /// The switch picks the active mutant and records which mutants the running code passes, and its guards stop mutants
+    /// that loop or recurse past their deadline.
     /// </summary>
     internal static class SwitchSource
     {
@@ -37,12 +38,21 @@ namespace UniMutation.Generated
         public static bool GuardFired;
         // ""Loop"", ""Entry"" or ""Stack""; the first one wins.
         public static string GuardFiredKind;
+        // While not null, marks by id every mutant the code passes, so the runner can tell which tests reach it.
+        public static bool[] Reached;
 
         private static int tickCounter;
 
         // A static field read, not a constant, keeps the compiler from treating mutated branches as unreachable.
         public static bool Is(int id)
         {
+            // Read once: the runner swaps the array between tests while other threads may still be in here.
+            bool[] reached = Reached;
+            if (reached != null)
+            {
+                reached[id] = true;
+            }
+
             return ActiveId == id;
         }
 

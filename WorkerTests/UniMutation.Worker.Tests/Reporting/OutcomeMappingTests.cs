@@ -36,6 +36,20 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A mutant that was not run because no test runs its code is NoCoverage, which tells it from one the tests ran
+        /// without noticing.
+        /// </summary>
+        [TestMethod]
+        public void Map_NoCoverage_SaysThatNoTestRunsTheCode()
+        {
+            ReportedStatus status = OutcomeMapping.Map(Pending(), Result("NoCoverage", Array.Empty<string>()));
+
+            status.Status.ShouldBe("NoCoverage");
+            status.StatusReason.ShouldBe("no test runs this code");
+            status.KilledBy.ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// A guard timeout names the guard and credits the failed tests.
         /// </summary>
         [TestMethod]

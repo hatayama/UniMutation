@@ -12,10 +12,10 @@ namespace UniMutation.Editor.Running
         /// <param name="guardFired">A guard in the mutated code fired during the run.</param>
         /// <param name="guardKind">The kind of the first guard that fired, or null when none fired.</param>
         /// <param name="total">Number of tests that ran.</param>
-        /// <param name="baselineTotal">Number of tests that ran against the original code.</param>
+        /// <param name="expectedTotal">Number of tests that were to run.</param>
         /// <param name="failedCount">Number of tests that failed.</param>
         public static OutcomeClassification Classify(
-            bool logFloodTripped, bool guardFired, string guardKind, int total, int baselineTotal, int failedCount)
+            bool logFloodTripped, bool guardFired, string guardKind, int total, int expectedTotal, int failedCount)
         {
             // The runner fires a guard itself to stop a flooding test, so the flood is the cause, not the guard.
             if (logFloodTripped)
@@ -29,9 +29,9 @@ namespace UniMutation.Editor.Running
             }
 
             // Checked before the failures so that a run in which no test ran is never taken for a survivor.
-            if (total != baselineTotal)
+            if (total != expectedTotal)
             {
-                return new OutcomeClassification(RunnerOutcome.RuntimeError, "", "test count " + total + " != baseline " + baselineTotal);
+                return new OutcomeClassification(RunnerOutcome.RuntimeError, "", "test count " + total + " != expected " + expectedTotal);
             }
 
             if (failedCount > 0)
