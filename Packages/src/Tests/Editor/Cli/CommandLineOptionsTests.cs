@@ -118,6 +118,16 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
+        /// -uniMutationSince gives the revision to mutate the changes since; without it the whole target is mutated.
+        /// </summary>
+        [Test]
+        public void Parse_Since_IsTheRevisionOrEmpty()
+        {
+            Assert.That(CommandLineOptions.Parse(new[] { "-uniMutationSince", "origin/main" }).Since, Is.EqualTo("origin/main"));
+            Assert.That(CommandLineOptions.Parse(new[] { "-batchmode" }).Since, Is.Empty);
+        }
+
+        /// <summary>
         /// Without -uniMutationMutators a run uses the default types, which leave out Math and StringMethod.
         /// </summary>
         [Test]

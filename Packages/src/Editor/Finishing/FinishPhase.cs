@@ -9,8 +9,8 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 namespace UniMutation.Editor.Finishing
 {
     /// <summary>
-    /// Ends a session in which every mutant ran: writes the reports, puts the project's files back and marks the
-    /// session done.
+    /// Ends a session in which every mutant ran, or which had none to run: writes the reports, puts the project's files
+    /// back and marks the session done.
     /// </summary>
     internal static class FinishPhase
     {
@@ -27,6 +27,8 @@ namespace UniMutation.Editor.Finishing
                 targetAssembly = state.targetAssembly,
                 unityVersion = Application.unityVersion,
                 frameworkVersion = PackageInfo.FindForAssembly(typeof(UniMutationCommand).Assembly).version,
+                since = state.since,
+                changedFiles = state.changedFiles,
                 mutants = state.catalog.ToArray(),
                 results = state.results.ToArray(),
                 tests = state.tests.ToArray(),

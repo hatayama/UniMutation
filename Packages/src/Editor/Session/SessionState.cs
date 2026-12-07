@@ -45,6 +45,12 @@ namespace UniMutation.Editor.Session
 
         public int logLimit;
 
+        /// <summary>The git revision the run is limited to the changes since, or "" when it mutates the whole target.</summary>
+        public string since = "";
+
+        /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
+        public string[] changedFiles = Array.Empty<string>();
+
         /// <summary>Full name of the generated switch type in the target assembly.</summary>
         public string switchTypeName = "";
 

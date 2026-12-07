@@ -29,6 +29,8 @@ namespace UniMutation.Launcher
 
         public string? Mutators { get; private set; }
 
+        public string? Since { get; private set; }
+
         public int StaleSeconds { get; private set; } = 45;
 
         public int MemoryLimitMb { get; private set; } = 8192;
@@ -139,6 +141,16 @@ namespace UniMutation.Launcher
                     }
 
                     Mutators = value;
+                    break;
+                // Git checks the revision once the Editor prepares the run. An empty one is refused here for the same reason as
+                // an empty mutator list: the whole target would be mutated without a word.
+                case "--since":
+                    if (value.Length == 0)
+                    {
+                        throw new UsageException("--since needs a git revision");
+                    }
+
+                    Since = value;
                     break;
                 case "--stale-seconds":
                     StaleSeconds = PositiveWhole(option, value);

@@ -51,9 +51,12 @@ namespace UniMutation.Editor.Preparation
         /// <summary>
         /// Mutates the target for a run: the worker rewrites the sources and adds the switch, and the session state is
         /// saved with the mutants to run. The mutated code is compiled only when the Editor is launched again.
+        /// Returns that state. When the run is limited to the changes since a revision and these have no mutant to run,
+        /// its plan is empty, no source is changed and the state is not saved, since there is nothing to launch again for.
         /// </summary>
-        /// <exception cref="PrepareFailedException">The target or tests are wrong, the worker failed, or nothing can run.</exception>
-        public static void RunApply(CommandLineOptions options, SessionPaths paths)
+        /// <exception cref="PrepareFailedException">The target or tests are wrong, the worker failed, or the whole target
+        /// has no mutant to run.</exception>
+        public static SessionState RunApply(CommandLineOptions options, SessionPaths paths)
         {
             string output = options.RequireOutput();
             WorkerClient worker = EnsureWorker(paths);
@@ -63,26 +66,27 @@ namespace UniMutation.Editor.Preparation
             worker.WriteCommandFile(paths.WorkerCommandPath);
             File.WriteAllText(paths.PrepareRequestPath, JsonUtility.ToJson(request, true));
             WorkerProcessResult result = worker.Prepare(paths.PrepareRequestPath, paths.PrepareResponsePath);
-            if (result.ExitCode == NoMutantsExitCode)
+            bool noMutants = result.ExitCode == NoMutantsExitCode;
+            if (noMutants && options.Since.Length == 0)
             {
                 throw new PrepareFailedException("no mutants to run in " + request.assemblyName);
             }
 
-            if (result.ExitCode != 0)
+            if (result.ExitCode != 0 && !noMutants)
             {
                 throw new PrepareFailedException(WorkerFailure.Describe("prepare", result));
             }
 
             PrepareResponseData response = JsonUtility.FromJson<PrepareResponseData>(File.ReadAllText(paths.PrepareResponsePath));
             List<int> plan = response.mutants.Where(mutant => mutant.status == PendingStatus).Select(mutant => mutant.id).OrderBy(id => id).ToList();
-            // The worker reports no mutants with its own exit code, so an empty plan or switch here means the response
-            // was not read as the worker wrote it.
-            if (response.switchTypeName == "" || plan.Count == 0)
+            // The worker reports no mutants with its own exit code, so a plan that disagrees with it, or an empty switch,
+            // means the response was not read as the worker wrote it.
+            if (response.switchTypeName == "" || (plan.Count == 0) != noMutants)
             {
-                throw new PrepareFailedException("the worker's response at " + paths.PrepareResponsePath + " has no switch type or no mutant to run");
+                throw new PrepareFailedException("the worker's response at " + paths.PrepareResponsePath + " does not fit its exit code " + result.ExitCode);
             }
 
-            SessionStore.Save(paths.StatePath, new SessionState
+            SessionState state = new SessionState
             {
                 phase = SessionState.Prepared,
                 targetAssembly = request.assemblyName,
@@ -91,10 +95,18 @@ namespace UniMutation.Editor.Preparation
                 guardSeconds = options.GuardSeconds,
                 runSeconds = options.RunSeconds,
                 logLimit = options.LogLimit,
+                since = options.Since,
+                changedFiles = response.changedFiles,
                 switchTypeName = response.switchTypeName,
                 plan = plan,
                 catalog = response.mutants.ToList(),
-            });
+            };
+            if (!noMutants)
+            {
+                SessionStore.Save(paths.StatePath, state);
+            }
+
+            return state;
         }
 
         private static PrepareRequestData BuildRequest(CommandLineOptions options, SessionPaths paths, bool dryRun)
@@ -111,6 +123,7 @@ namespace UniMutation.Editor.Preparation
                 languageVersion = target.LanguageVersion,
                 allowUnsafeCode = target.AllowUnsafeCode,
                 mutatorTypes = options.Mutators.ToArray(),
+                since = options.Since,
                 dryRun = dryRun,
                 sessionDirectory = paths.SessionDirectory,
             };

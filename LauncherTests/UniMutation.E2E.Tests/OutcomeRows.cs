@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace UniMutation.E2E.Tests
+{
+    /// <summary>
+    /// The outcomes of a run and the sample's expected ones, as rows that can be compared: where the mutant is, what it
+    /// changes, and how it ended, in ordinal order. The id and the original text are left out, so the sample's comments
+    /// can change without breaking the tests.
+    /// </summary>
+    internal static class OutcomeRows
+    {
+        /// <summary>
+        /// The rows of a run's outcomes.tsv.
+        /// </summary>
+        public static List<string> Actual(string outcomesPath)
+        {
+            int[] columns = { 1, 2, 3, 4, 6, 7, 8 };
+            return Rows(outcomesPath)
+                .Select(line => line.Split('\t'))
+                .Select(fields => string.Join("\t", columns.Select(column => column < fields.Length ? fields[column] : "")))
+                .OrderBy(line => line, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        /// <summary>
+        /// The rows of one of the sample's expected tables, which holds only the compared columns.
+        /// </summary>
+        public static List<string> Expected(string project, string expectedTable)
+        {
+            return Rows(Path.Combine(SampleFiles.Sample(project), expectedTable))
+                .OrderBy(line => line, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static IEnumerable<string> Rows(string path)
+        {
+            return File.ReadAllLines(path).Skip(1).Where(line => line.Length > 0);
+        }
+    }
+}
