@@ -1,92 +1,159 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using UniMutation.Editor.Protocol;
 
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Chooses the mutants of a run that only looks for tests that never fail. A test that has failed once is not useless and
-    /// is not run again, so each step takes the mutant that can clear the most of the tests that are left. A test is only
-    /// left at the end when it has met every mutant it reaches.
+    /// Chooses what to run next when a run only looks for tests that never fail. A test that has failed once is not useless
+    /// and is not run again, so each step takes the mutant that is likely to clear the most tests for the time it takes. A
+    /// test is only left at the end when it has met every mutant it reaches.
     /// </summary>
     internal sealed class UselessTestSearch
     {
+        // A mutant in code that every test passes, such as a common setup, may fail none of them. With slow tests that would
+        // cost as much as running them all, so a step takes only as many as fit in a small part of that time, and the others
+        // wait for a later one. The fixed part is for fast tests, where starting a run costs more than the tests in it.
+        private const double StepPart = 0.02;
+        private const double ShortestStepSeconds = 10;
+        private const double StartSeconds = 1;
+
         private readonly TestReach reach;
-        private readonly HashSet<int> bodyRemovals;
-        private readonly HashSet<string> left;
-        private readonly int[] leftByMutant;
+        private readonly IReadOnlyDictionary<int, MutantRecordData> mutants;
+        private readonly FailureRates rates = new FailureRates();
+        private readonly double stepSeconds;
+
+        // The tests from the fastest to the slowest, and their positions there.
+        private readonly string[] names;
+        private readonly double[] seconds;
+        private readonly Dictionary<string, int> positions;
+        private readonly bool[] cleared;
+
+        // By mutant id, the positions in ascending order of the tests that reach it and have not met it.
+        private readonly List<int>[] waiting;
 
         /// <param name="reach">Which tests reach each mutant.</param>
-        /// <param name="bodyRemovals">Ids of the mutants that remove the body of a method or a block.</param>
-        public UselessTestSearch(TestReach reach, IEnumerable<int> bodyRemovals)
+        /// <param name="secondsByName">By full name of every test, how long it takes without mutants.</param>
+        /// <param name="mutants">The mutants of the run.</param>
+        public UselessTestSearch(
+            TestReach reach, IReadOnlyDictionary<string, double> secondsByName, IEnumerable<MutantRecordData> mutants)
         {
             this.reach = reach;
-            this.bodyRemovals = new HashSet<int>(bodyRemovals);
-            left = new HashSet<string>(reach.Names);
-            leftByMutant = new int[reach.MutantCount];
-            foreach (string name in left)
+            this.mutants = mutants.ToDictionary(mutant => mutant.id);
+            names = reach.Names.OrderBy(name => secondsByName[name]).ThenBy(name => name, StringComparer.Ordinal).ToArray();
+            seconds = names.Select(name => secondsByName[name]).ToArray();
+            positions = names.Select((name, position) => (name, position)).ToDictionary(pair => pair.name, pair => pair.position);
+            cleared = new bool[names.Length];
+            stepSeconds = Math.Max(ShortestStepSeconds, seconds.Sum() * StepPart);
+            waiting = Enumerable.Range(0, reach.MutantCount).Select(id => new List<int>()).ToArray();
+            for (int position = 0; position < names.Length; position++)
             {
-                AddToCounts(name, 1);
+                foreach (int id in reach.MutantsOf(names[position]))
+                {
+                    waiting[id].Add(position);
+                }
             }
         }
 
         /// <summary>
-        /// Stops using the tests named <paramref name="names"/>.
+        /// The mutant of <paramref name="plan"/>, from <paramref name="start"/> on, to run next and the tests to run against
+        /// it, or null when the tests that are left have met all of them.
         /// </summary>
-        public void Clear(IEnumerable<string> names)
-        {
-            foreach (string name in names.Where(name => left.Remove(name)))
-            {
-                AddToCounts(name, -1);
-            }
-        }
-
-        /// <summary>
-        /// The position in <paramref name="plan"/>, from <paramref name="start"/> on, of the mutant to run next, or -1 when
-        /// the tests that are left reach none of them.
-        /// </summary>
-        public int FindNext(IReadOnlyList<int> plan, int start)
+        public SearchStep NextOrNull(IReadOnlyList<int> plan, int start)
         {
             int best = -1;
+            int bestCount = 0;
+            double bestScore = 0;
             for (int position = start; position < plan.Count; position++)
             {
-                if (leftByMutant[plan[position]] > 0 && (best < 0 || IsBetter(plan[position], plan[best])))
+                int id = plan[position];
+                waiting[id].RemoveAll(test => cleared[test]);
+                if (waiting[id].Count == 0)
+                {
+                    continue;
+                }
+
+                int count = CountThatFit(waiting[id], out double duration);
+                double score = rates.Estimate(mutants[id]) * count / (duration + StartSeconds);
+                // The lower id only makes the order the same every time.
+                if (best < 0 || score > bestScore || (score == bestScore && id < plan[best]))
                 {
                     best = position;
+                    bestCount = count;
+                    bestScore = score;
                 }
             }
 
-            return best;
+            if (best < 0)
+            {
+                return null;
+            }
+
+            IEnumerable<string> chosen = waiting[plan[best]].Take(bestCount).Select(test => names[test]);
+            return new SearchStep(best, reach.SelectAmong(chosen, plan[best]));
         }
 
         /// <summary>
-        /// The tests that are left and reach <paramref name="mutantId"/>.
+        /// Takes in a step in which every test got a result: the tests named <paramref name="ran"/> have met
+        /// <paramref name="mutantId"/>, and those named <paramref name="detecting"/> failed.
         /// </summary>
-        public TestSelection SelectFor(int mutantId)
+        public void Record(int mutantId, IReadOnlyCollection<string> ran, IReadOnlyCollection<string> detecting)
         {
-            return reach.SelectAmong(left, mutantId);
+            Learn(mutantId, ran.Count, detecting.Count);
+            SkipMet(mutantId, ran);
+            Clear(detecting);
         }
 
-        // A removed body fails more of the tests that reach it than any other change, so those go first: on a real project
-        // that halved the mutants it took. The lower id only makes the order the same every time.
-        private bool IsBetter(int candidate, int current)
+        /// <summary>
+        /// Learns from <paramref name="failed"/> of <paramref name="ran"/> tests failing with <paramref name="mutantId"/> how
+        /// likely similar mutants are to fail a test.
+        /// </summary>
+        public void Learn(int mutantId, int ran, int failed)
         {
-            bool removesBody = bodyRemovals.Contains(candidate);
-            if (removesBody != bodyRemovals.Contains(current))
-            {
-                return removesBody;
-            }
-
-            return leftByMutant[candidate] != leftByMutant[current]
-                ? leftByMutant[candidate] > leftByMutant[current]
-                : candidate < current;
+            rates.Add(mutants[mutantId], ran, failed);
         }
 
-        private void AddToCounts(string name, int change)
+        /// <summary>
+        /// Keeps the tests named <paramref name="met"/> from running against <paramref name="mutantId"/> again.
+        /// </summary>
+        public void SkipMet(int mutantId, IEnumerable<string> met)
         {
-            foreach (int id in reach.MutantsOf(name))
+            HashSet<int> done = new HashSet<int>(met.Where(positions.ContainsKey).Select(name => positions[name]));
+            waiting[mutantId].RemoveAll(done.Contains);
+        }
+
+        /// <summary>
+        /// Stops using the tests named <paramref name="detecting"/>.
+        /// </summary>
+        public void Clear(IEnumerable<string> detecting)
+        {
+            foreach (string name in detecting.Where(positions.ContainsKey))
             {
-                leftByMutant[id] += change;
+                cleared[positions[name]] = true;
             }
+        }
+
+        /// <summary>
+        /// Whether a test is left that reaches <paramref name="mutantId"/> and has not met it.
+        /// </summary>
+        public bool HasWaiting(int mutantId)
+        {
+            return waiting[mutantId].Any(test => !cleared[test]);
+        }
+
+        // The fastest first, since each of them counts as much as a slow one. At least one, however long it takes.
+        private int CountThatFit(List<int> tests, out double duration)
+        {
+            duration = seconds[tests[0]];
+            int count = 1;
+            while (count < tests.Count && duration + seconds[tests[count]] <= stepSeconds)
+            {
+                duration += seconds[tests[count]];
+                count++;
+            }
+
+            return count;
         }
     }
 }

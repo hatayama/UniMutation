@@ -23,8 +23,8 @@ namespace UniMutation.Editor.Protocol
         public int reached;
 
         /// <summary>
-        /// Number of those that ran until every test had a result. A test that never failed passed with all of them. Set when
-        /// the session ends.
+        /// Number of those that the test ran against, in runs in which every test got a result. A test that never failed passed
+        /// with all of them.
         /// </summary>
         public int tried;
     }

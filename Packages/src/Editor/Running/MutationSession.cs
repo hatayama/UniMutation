@@ -24,7 +24,6 @@ namespace UniMutation.Editor.Running
     {
         private const string LogPrefix = "[UniMutation] ";
         private const int FailedTestsInMessage = 10;
-        private const string BodyRemoval = "Block";
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -100,7 +99,7 @@ namespace UniMutation.Editor.Running
             }
 
             RequireCurrentIsNext(state);
-            state.results.Add(new MutantResultData
+            MutantResults.Add(state.results, new MutantResultData
             {
                 id = state.currentId,
                 outcome = decision.Outcome,
@@ -162,18 +161,18 @@ namespace UniMutation.Editor.Running
 
         private void StartNextOfSearch()
         {
-            int position = search.FindNext(state.plan, state.nextIndex);
-            if (position < 0)
+            SearchStep step = search.NextOrNull(state.plan, state.nextIndex);
+            if (step == null)
             {
                 Finish();
                 return;
             }
 
             // The mutant that runs is always the one at nextIndex, so the chosen one changes places with it.
-            int id = state.plan[position];
-            state.plan[position] = state.plan[state.nextIndex];
+            int id = state.plan[step.Position];
+            state.plan[step.Position] = state.plan[state.nextIndex];
             state.plan[state.nextIndex] = id;
-            selection = search.SelectFor(id);
+            selection = step.Selection;
             StartRun(id, selection.Names);
         }
 
@@ -407,19 +406,28 @@ namespace UniMutation.Editor.Running
             recorder = null;
             fixturesAreShared = FixtureNames.AreShared(
                 state.tests.Select(test => test.fixture), state.testAssemblies, AppDomain.CurrentDomain.GetAssemblies());
-            search = state.findUselessTests ? ContinueSearch() : null;
+            search = state.findUselessTests ? ContinueSearch(tests) : null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths.StatePath, state);
             running = false;
         }
 
-        private UselessTestSearch ContinueSearch()
+        // Starts the search, with what the earlier launches found out.
+        private UselessTestSearch ContinueSearch(List<ITestResultAdaptor> tests)
         {
-            UselessTestSearch continued = new UselessTestSearch(
-                reach, state.catalog.Where(mutant => mutant.mutatorName == BodyRemoval).Select(mutant => mutant.id));
+            Dictionary<string, double> seconds = tests.GroupBy(test => test.FullName)
+                .ToDictionary(group => group.Key, group => group.Sum(test => test.Duration));
+            UselessTestSearch continued = new UselessTestSearch(reach, seconds, state.catalog);
             foreach (MutantResultData result in state.results)
             {
-                continued.Clear(DetectingTests.Of(result));
+                IReadOnlyCollection<string> detecting = DetectingTests.Of(result);
+                continued.Learn(result.id, Math.Max(result.total, detecting.Count), detecting.Count);
+                continued.Clear(detecting);
+            }
+
+            foreach (MetTestsData met in state.met)
+            {
+                continued.SkipMet(met.mutantId, met.tests.Select(position => state.tests[position].fullName));
             }
 
             return continued;
@@ -471,8 +479,8 @@ namespace UniMutation.Editor.Running
                 guardKind = guardKind,
                 detail = detail,
             };
-            state.results.Add(result);
-            search?.Clear(DetectingTests.Of(result));
+            MutantResults.Add(state.results, result);
+            TakeInTests(result.id, outcome, DetectingTests.Of(result));
             Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + outcome);
             state.currentId = SessionState.NothingRunning;
             state.currentCancelReason = "";
@@ -482,11 +490,43 @@ namespace UniMutation.Editor.Running
             running = false;
         }
 
+        private void TakeInTests(int id, string outcome, IReadOnlyCollection<string> detecting)
+        {
+            if (outcome != RunnerOutcome.Survived && outcome != RunnerOutcome.Killed && outcome != RunnerOutcome.TimeoutGuard)
+            {
+                // Some of the tests did not get to run. The mutant would stop the next ones too, so it does not come back.
+                search?.Clear(detecting);
+                return;
+            }
+
+            HashSet<string> ran = new HashSet<string>(reach.NamesOf(selection));
+            List<int> positions = Enumerable.Range(0, state.tests.Count).Where(position => ran.Contains(state.tests[position].fullName)).ToList();
+            foreach (int position in positions)
+            {
+                state.tests[position].tried += 1;
+            }
+
+            if (search == null)
+            {
+                return;
+            }
+
+            search.Record(id, ran, detecting);
+            MetTestsData met = state.met.Find(other => other.mutantId == id) ?? new MetTestsData { mutantId = id };
+            state.met.Remove(met);
+            if (search.HasWaiting(id))
+            {
+                met.tests = met.tests.Concat(positions).ToArray();
+                state.met.Add(met);
+                state.plan.Add(id);
+            }
+        }
+
         private void Finish()
         {
             BeginExit();
             Debug.Log(LogPrefix + state.nextIndex + " of " + state.plan.Count + " mutants done; writing the reports");
-            CountMutantsOfTests();
+            CountReachedByTests();
             try
             {
                 FinishPhase.Run(state, paths, WorkerClient.FromCommandFile(paths.WorkerCommandPath), heartbeat);
@@ -502,19 +542,12 @@ namespace UniMutation.Editor.Running
             EditorApplication.Exit(RunnerExitCodes.Success);
         }
 
-        private void CountMutantsOfTests()
+        private void CountReachedByTests()
         {
             HashSet<int> planned = new HashSet<int>(state.plan);
-            // In the other outcomes some of the tests did not get to run.
-            HashSet<int> tried = new HashSet<int>(state.results
-                .Where(result => result.outcome == RunnerOutcome.Survived || result.outcome == RunnerOutcome.Killed
-                    || result.outcome == RunnerOutcome.TimeoutGuard)
-                .Select(result => result.id));
             foreach (TestRecordData test in state.tests)
             {
-                List<int> reached = reach.MutantsOf(test.fullName).Where(planned.Contains).ToList();
-                test.reached = reached.Count;
-                test.tried = reached.Count(tried.Contains);
+                test.reached = reach.MutantsOf(test.fullName).Count(planned.Contains);
             }
         }
 

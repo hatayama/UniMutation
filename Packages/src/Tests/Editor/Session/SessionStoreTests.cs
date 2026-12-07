@@ -68,6 +68,8 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(result.failedTests, Is.EqualTo(new[] { "T.A" }));
             Assert.That(new[] { result.id, result.total, result.passed }, Is.EqualTo(new[] { 7, 14, 13 }));
             Assert.That(result.durationMs, Is.EqualTo(1234L));
+            Assert.That(loaded.met[0].mutantId, Is.EqualTo(9));
+            Assert.That(loaded.met[0].tests, Is.EqualTo(new[] { 0, 2 }));
         }
 
         /// <summary>
@@ -147,6 +149,7 @@ namespace UniMutation.Editor.Tests.Session
                 currentCancelReason = SessionState.CancelRunDeadline,
                 attempt = 4,
                 baselineTotal = 14,
+                met = { new MetTestsData { mutantId = 9, tests = new[] { 0, 2 } } },
                 tests = new List<TestRecordData> { new TestRecordData { fullName = "T.A", fixture = "T" } },
                 catalog = new List<MutantRecordData>
                 {

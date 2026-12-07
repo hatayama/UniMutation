@@ -58,6 +58,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// The full names of the tests in <paramref name="selection"/>, also when it is all of them.
+        /// </summary>
+        public IReadOnlyCollection<string> NamesOf(TestSelection selection)
+        {
+            return selection.Names.Length > 0 ? selection.Names : Names.ToArray();
+        }
+
+        /// <summary>
         /// The ids of the mutants that the tests named <paramref name="name"/> reach; none when there is no such test.
         /// </summary>
         public IEnumerable<int> MutantsOf(string name)
