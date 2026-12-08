@@ -14,6 +14,15 @@ namespace UniMutationSample.Tests
         }
 
         /// <summary>
+        /// Runs Add and checks nothing, so it passes whatever Add returns: the example of a useless test.
+        /// </summary>
+        [Test]
+        public void Add_ChecksNothing()
+        {
+            SampleMath.Add(2, 3);
+        }
+
+        /// <summary>
         /// IsAdult classifies ages far from the boundary; the boundary 18 is left untested on purpose.
         /// </summary>
         [Test]

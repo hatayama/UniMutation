@@ -33,3 +33,8 @@ Assets/UniMutationSample/Target/SampleMath.cs	42	20	Boolean	false	Pending	Killed
 Assets/UniMutationSample/Target/SampleMath.cs	50	22	Arithmetic	ConstLimit - 1	CompileError	
 Assets/UniMutationSample/Target/SampleMath.cs	72	30	Arithmetic	left.Cents - right.Cents	Pending	Killed
 Assets/UniMutationSample/Target/SampleMath.cs	75	61	Arithmetic	left - right	CompileError	
+Assets/UniMutationSample/Target/SampleReach.cs	10	46	Arithmetic	a - 1	Pending	NoCoverage
+Assets/UniMutationSample/Target/SampleReach.cs	13	45	Arithmetic	a / 2	Pending	Killed
+Assets/UniMutationSample/Target/SampleReach.cs	16	44	Arithmetic	a / 3	Pending	Killed
+Assets/UniMutationSample/Target/SampleReach.cs	19	47	Arithmetic	a / 4	Pending	Killed
+Assets/UniMutationSample/Target/SampleReach.cs	22	45	Arithmetic	a / 5	Pending	NoCoverage

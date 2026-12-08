@@ -14,7 +14,7 @@ namespace UniMutation.E2E.Tests
 
         /// <summary>
         /// A run with --test-filter runs only the matching tests, in every Editor launch: the mutants of the file they test
-        /// end as in a whole run, and no other mutant is detected by a test.
+        /// end as in a whole run, and no test runs the code of the others.
         /// </summary>
         [TestMethod]
         public void Run_OneFixture_RunsOnlyItsTests()
@@ -49,7 +49,7 @@ namespace UniMutation.E2E.Tests
                 CollectionAssert.AreEqual(InTestedFile(OutcomeRows.Expected(project, "expected-outcomes.tsv")), InTestedFile(actual));
                 List<string> others = actual.Except(InTestedFile(actual)).ToList();
                 Assert.AreNotEqual(0, others.Count, "the other file has no mutants");
-                CollectionAssert.AreEqual(new List<string>(), others.Where(row => row.EndsWith("\tKilled", StringComparison.Ordinal)).ToList());
+                CollectionAssert.AreEqual(new List<string>(), others.Where(row => !row.EndsWith("\tPending\tNoCoverage", StringComparison.Ordinal)).ToList());
                 StringAssert.Contains(File.ReadAllText(Path.Combine(output, "summary.md")), @"- Only the tests that match: `\.Sample(Math|None)Tests\.`");
                 Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
             }

@@ -16,6 +16,7 @@ namespace UniMutation.Editor.Running
         private readonly FieldInfo deadlineTimestamp;
         private readonly FieldInfo guardFired;
         private readonly FieldInfo guardFiredKind;
+        private readonly FieldInfo reached;
 
         private SwitchAccess(Type switchType)
         {
@@ -24,6 +25,7 @@ namespace UniMutation.Editor.Running
             deadlineTimestamp = Field(switchType, "DeadlineTimestamp", typeof(long));
             guardFired = Field(switchType, "GuardFired", typeof(bool));
             guardFiredKind = Field(switchType, "GuardFiredKind", typeof(string));
+            reached = Field(switchType, "Reached", typeof(bool[]));
         }
 
         /// <summary>Whether a guard fired since the last <see cref="ResetGuard"/>.</summary>
@@ -72,6 +74,17 @@ namespace UniMutation.Editor.Running
         {
             guardFired.SetValue(null, false);
             guardFiredKind.SetValue(null, null);
+        }
+
+        /// <summary>
+        /// Has the switch mark the mutants the code passes in <paramref name="marks"/>, indexed by mutant id, from now on;
+        /// null ends the marking. Returns the marks made until now, or null when there were none to make.
+        /// </summary>
+        public bool[] ExchangeReached(bool[] marks)
+        {
+            bool[] previous = (bool[])reached.GetValue(null);
+            reached.SetValue(null, marks);
+            return previous;
         }
 
         private static FieldInfo Field(Type switchType, string name, Type fieldType)

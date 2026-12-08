@@ -10,8 +10,9 @@ namespace UniMutation.Worker.Tests.Reporting
     public class MarkdownSummaryTests
     {
         /// <summary>
-        /// The summary names the target and Unity, counts each status, and scores detected mutants against all that
-        /// ran: (Killed + Timeout) / (Killed + Timeout + Survived), with one decimal.
+        /// The summary names the target and Unity, counts each status, and scores detected mutants against all that a
+        /// test could have detected, including those no test reaches:
+        /// (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage), with one decimal.
         /// </summary>
         [TestMethod]
         public void Build_CountsStatusesAndScores()
@@ -27,13 +28,14 @@ namespace UniMutation.Worker.Tests.Reporting
                 ReportFixtures.NotRun(6, "CompileError", "rolled back: does not compile"),
                 ReportFixtures.NotRun(7, "Ignored", "static context: evaluated once"),
                 ReportFixtures.NotRun(8, "Pending", ""),
+                ReportFixtures.Ran(9, "NoCoverage"),
             });
 
             summary.ShouldStartWith("# UniMutation report\n");
             summary.ShouldContain("- Target assembly: `Target`\n");
             summary.ShouldContain("- Unity: 6000.0.85f2\n");
-            summary.ShouldContain("| Killed | 2 |\n| Survived | 2 |\n| Timeout | 1 |\n| RuntimeError | 1 |\n| CompileError | 1 |\n| Ignored | 1 |\n| Pending | 1 |\n");
-            summary.ShouldContain("Mutation score: 60.0%");
+            summary.ShouldContain("| Killed | 2 |\n| Survived | 2 |\n| NoCoverage | 1 |\n| Timeout | 1 |\n| RuntimeError | 1 |\n| CompileError | 1 |\n| Ignored | 1 |\n| Pending | 1 |\n");
+            summary.ShouldContain("Mutation score: 50.0% ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))");
         }
 
         /// <summary>
@@ -53,7 +55,8 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// Tests credited with no killed or timed-out mutant are listed in ordinal order as candidates to remove.
+        /// Tests credited with no killed or timed-out mutant are listed in ordinal order as candidates to remove, with how
+        /// many of the mutants they reach they passed with, which tells how much the result is worth.
         /// </summary>
         [TestMethod]
         public void Build_ListsTestsThatDetectedNoMutant()
@@ -64,7 +67,51 @@ namespace UniMutation.Worker.Tests.Reporting
                 ReportFixtures.Ran(1, "TimeoutGuard", "T.B"),
             });
 
-            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`\n- `T.D`");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`: passed with 2 of the 3 mutants it reaches");
+        }
+
+        /// <summary>
+        /// A test that runs no mutated code had nothing to detect. It says nothing about its worth, since it may well test
+        /// another assembly, so it is listed apart from the tests that passed although their code was broken.
+        /// </summary>
+        [TestMethod]
+        public void Build_ListsTestsThatReachNoMutantApart()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.D`");
+            Section(summary, "## Tests that detected no mutant").ShouldNotContain("T.D");
+        }
+
+        /// <summary>
+        /// The summary of a run that only looked for useless tests leads with them. It has no score and lists no survivors,
+        /// because it stopped using a test once it had failed, so most mutants never met the tests that would detect them.
+        /// </summary>
+        [TestMethod]
+        public void Build_FindUselessTests_ReportsOnlyTheTests()
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = true;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A"),
+                ReportFixtures.Ran(1, "Survived"),
+                ReportFixtures.Ran(2, "TimeoutGuard", "T.B"),
+                ReportFixtures.Ran(3, "Crash"),
+                ReportFixtures.NotRun(4, "Pending", ""),
+                ReportFixtures.NotRun(5, "CompileError", "rolled back: does not compile"),
+            });
+
+            summary.ShouldContain("- Looked only for useless tests: 2 of 4 tests failed with one of the 4 mutants that ran\n");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`: passed with 2 of the 3 mutants it reaches");
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.D`");
+            Section(summary, "## Timeout and runtime errors").ShouldContain("3 RuntimeError");
+            summary.ShouldNotContain("Mutation score");
+            summary.ShouldNotContain("| Survived |");
+            summary.ShouldNotContain("## Survived mutants");
+            summary.ShouldNotContain("## Tests that are the only detector");
+            summary.ShouldNotContain("## Code no test runs");
         }
 
         /// <summary>
@@ -100,6 +147,27 @@ namespace UniMutation.Worker.Tests.Reporting
 
             Section(summary, "## Survived mutants").ShouldBe("- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1`");
             Section(summary, "## Timeout and runtime errors").ShouldBe("- 1 Timeout: guard: Loop\n- 2 RuntimeError: log flood: detail");
+        }
+
+        /// <summary>
+        /// Code no test runs is summed up per file, in ordinal order, and kept out of the survivors: there is no weak test
+        /// to look for, and a target with few tests would fill the list with it.
+        /// </summary>
+        [TestMethod]
+        public void Build_CountsUnreachedMutantsPerFile()
+        {
+            ReportedMutant other = ReportFixtures.Ran(2, "NoCoverage");
+            other.Mutant.RelativePath = "Assets/0.cs";
+
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "NoCoverage"),
+                ReportFixtures.Ran(1, "NoCoverage"),
+                other,
+            });
+
+            Section(summary, "## Code no test runs").ShouldBe("- `Assets/0.cs`: 1 mutant(s)\n- `Assets/A.cs`: 2 mutant(s)");
+            Section(summary, "## Survived mutants").ShouldBe("None.");
         }
 
         /// <summary>
@@ -148,6 +216,7 @@ namespace UniMutation.Worker.Tests.Reporting
             summary.ShouldContain("- Only the files changed since: `origin/main`\n");
             Section(summary, "## Changed files").ShouldBe("- `Assets/A.cs`\n- `Assets/B.cs`");
             summary.ShouldNotContain("## Tests that detected no mutant");
+            summary.ShouldNotContain("## Tests that run no mutated code");
             summary.ShouldNotContain("T.C");
         }
 
@@ -213,9 +282,9 @@ namespace UniMutation.Worker.Tests.Reporting
                 Tests = new[]
                 {
                     new TestRecord { FullName = "T.D", Fixture = "T" },
-                    new TestRecord { FullName = "T.B", Fixture = "T" },
-                    new TestRecord { FullName = "T.A", Fixture = "T" },
-                    new TestRecord { FullName = "T.C", Fixture = "T" },
+                    new TestRecord { FullName = "T.B", Fixture = "T", Reached = 3, Tried = 2 },
+                    new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 2 },
+                    new TestRecord { FullName = "T.C", Fixture = "T", Reached = 3, Tried = 2 },
                 },
             };
         }

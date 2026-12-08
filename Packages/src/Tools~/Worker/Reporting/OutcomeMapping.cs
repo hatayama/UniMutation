@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UniMutation.Worker.Generation;
 using UniMutation.Worker.Protocol;
 
@@ -13,6 +14,7 @@ namespace UniMutation.Worker.Reporting
     {
         public const string Killed = "Killed";
         public const string Survived = "Survived";
+        public const string NoCoverage = "NoCoverage";
         public const string Timeout = "Timeout";
         public const string RuntimeError = "RuntimeError";
         public const string CompileError = "CompileError";
@@ -55,12 +57,15 @@ namespace UniMutation.Worker.Reporting
                     return new ReportedStatus(Killed, result.FailedTests.Length + " test(s) failed", result.FailedTests);
                 case "Survived":
                     return new ReportedStatus(Survived, "", NoTests);
+                case "NoCoverage":
+                    return new ReportedStatus(NoCoverage, "no test runs this code", NoTests);
                 case "TimeoutGuard":
                     // The guard throws inside the test that ran the mutant, so that test usually fails with it.
                     return new ReportedStatus(Timeout, "guard: " + result.GuardKind,
                         result.FailedTests.Length > 0 ? result.FailedTests : LastStarted(result));
                 case "TimeoutRunDeadline":
-                    return new ReportedStatus(Timeout, "run deadline", LastStarted(result));
+                    // The tests that failed before the deadline detected the mutant as well as the one it stopped.
+                    return new ReportedStatus(Timeout, "run deadline", result.FailedTests.Union(LastStarted(result)).ToArray());
                 case "TimeoutWatchdog":
                     return new ReportedStatus(Timeout, "watchdog: " + result.Detail, LastStarted(result));
                 case "LogFlood":

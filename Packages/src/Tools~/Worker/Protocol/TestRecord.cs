@@ -9,5 +9,13 @@ namespace UniMutation.Worker.Protocol
 
         /// <summary>Full name of the test class.</summary>
         public string Fixture { get; set; } = "";
+
+        /// <summary>Number of mutants to run whose code the test runs.</summary>
+        public int Reached { get; set; }
+
+        /// <summary>
+        /// Number of those that ran until every test had a result. A test that never failed passed with all of them.
+        /// </summary>
+        public int Tried { get; set; }
     }
 }

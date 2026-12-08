@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
 
 namespace UniMutation.Worker.Tests.Generation
 {
@@ -28,13 +30,32 @@ namespace UniMutation.Worker.Tests.Generation
         /// </summary>
         public static IReadOnlyList<Diagnostic> Errors(params string[] sources)
         {
+            return Compile(sources).GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();
+        }
+
+        /// <summary>
+        /// Compiles the given sources as C# 9 and loads them. Each call loads an assembly with static fields of its own.
+        /// </summary>
+        public static Assembly Load(params string[] sources)
+        {
+            using MemoryStream stream = new MemoryStream();
+            EmitResult result = Compile(sources).Emit(stream);
+            if (!result.Success)
+            {
+                throw new InvalidOperationException(string.Join("\n", result.Diagnostics));
+            }
+
+            return Assembly.Load(stream.ToArray());
+        }
+
+        private static CSharpCompilation Compile(string[] sources)
+        {
             CSharpParseOptions parseOptions = new CSharpParseOptions(LanguageVersion.CSharp9);
-            CSharpCompilation compilation = CSharpCompilation.Create(
+            return CSharpCompilation.Create(
                 "TestAssembly",
                 sources.Select(source => CSharpSyntaxTree.ParseText(source, parseOptions)),
                 ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            return compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         }
     }
 }

@@ -49,21 +49,37 @@ namespace UniMutation.Launcher.Tests
         }
 
         /// <summary>
+        /// Useless tests cannot be looked for with only the changed files mutated: the tests of the other files would fail for
+        /// no mutant and look useless. The order of the options does not matter.
+        /// </summary>
+        [TestMethod]
+        [DataRow("--find-useless-tests", "--since", "main")]
+        [DataRow("--since", "main", "--find-useless-tests")]
+        public void Parse_FindUselessTestsWithSince_IsAUsageError(string first, string second, string third)
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", first, second, third }));
+
+            error.Message.ShouldBe("--find-useless-tests needs the whole target, so it cannot be used with --since");
+        }
+
+        /// <summary>
         /// The flags take no value and are set only when given.
         /// </summary>
         [TestMethod]
         public void Parse_Flags_AreSet()
         {
-            LauncherOptions given = LauncherOptions.Parse(new[] { "run", "--prepare-only", "--reopen-editor", "--nographics", "--project", "p" });
+            LauncherOptions given = LauncherOptions.Parse(new[] { "run", "--prepare-only", "--reopen-editor", "--nographics", "--find-useless-tests", "--project", "p" });
             LauncherOptions absent = LauncherOptions.Parse(new[] { "run", "--project", "p" });
 
             given.PrepareOnly.ShouldBeTrue();
             given.ReopenEditor.ShouldBeTrue();
             given.NoGraphics.ShouldBeTrue();
+            given.FindUselessTests.ShouldBeTrue();
             given.Project.ShouldBe("p");
             absent.PrepareOnly.ShouldBeFalse();
             absent.ReopenEditor.ShouldBeFalse();
             absent.NoGraphics.ShouldBeFalse();
+            absent.FindUselessTests.ShouldBeFalse();
         }
 
         /// <summary>

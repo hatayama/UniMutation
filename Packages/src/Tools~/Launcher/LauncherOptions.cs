@@ -47,9 +47,12 @@ namespace UniMutation.Launcher
 
         public bool NoGraphics { get; private set; }
 
+        public bool FindUselessTests { get; private set; }
+
         /// <summary>
         /// Reads the command and its options. Throws a UsageException for a missing or unknown command, an unknown
-        /// option, an option without its value, or a watchdog limit that is not a whole number of at least 1.
+        /// option, an option without its value, a watchdog limit that is not a whole number of at least 1, or options that
+        /// exclude each other.
         /// </summary>
         public static LauncherOptions Parse(IReadOnlyList<string> args)
         {
@@ -82,6 +85,12 @@ namespace UniMutation.Launcher
                 i++;
             }
 
+            // With a part of the target mutated, a test of the other part fails for no mutant and would look useless.
+            if (options.FindUselessTests && options.Since != null)
+            {
+                throw new UsageException("--find-useless-tests needs the whole target, so it cannot be used with --since");
+            }
+
             return options;
         }
 
@@ -99,6 +108,9 @@ namespace UniMutation.Launcher
                     return true;
                 case "--nographics":
                     NoGraphics = true;
+                    return true;
+                case "--find-useless-tests":
+                    FindUselessTests = true;
                     return true;
                 default:
                     return false;

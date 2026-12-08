@@ -8,6 +8,9 @@ namespace UniMutation.Editor.Running
         public const string Killed = "Killed";
         public const string Survived = "Survived";
 
+        /// <summary>The mutant was not run, because no test runs its code.</summary>
+        public const string NoCoverage = "NoCoverage";
+
         /// <summary>A guard in the mutated code stopped a loop, recursion or call past its deadline.</summary>
         public const string TimeoutGuard = "TimeoutGuard";
 

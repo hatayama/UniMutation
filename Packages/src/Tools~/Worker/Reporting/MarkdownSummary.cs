@@ -9,14 +9,14 @@ namespace UniMutation.Worker.Reporting
 {
     /// <summary>
     /// Writes a short Markdown summary of a run: the counts and score, the tests worth a second look, and the
-    /// mutants that need attention.
+    /// mutants that need attention. A run that only looked for useless tests has just the tests and the errors.
     /// </summary>
     internal static class MarkdownSummary
     {
         private static readonly string[] CountedStatuses =
         {
-            OutcomeMapping.Killed, OutcomeMapping.Survived, OutcomeMapping.Timeout, OutcomeMapping.RuntimeError,
-            OutcomeMapping.CompileError, OutcomeMapping.Ignored, OutcomeMapping.Pending,
+            OutcomeMapping.Killed, OutcomeMapping.Survived, OutcomeMapping.NoCoverage, OutcomeMapping.Timeout,
+            OutcomeMapping.RuntimeError, OutcomeMapping.CompileError, OutcomeMapping.Ignored, OutcomeMapping.Pending,
         };
 
         public static string Build(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
@@ -36,6 +36,14 @@ namespace UniMutation.Worker.Reporting
                 builder.Append("- Only the files changed since: ").Append(InlineCode(input.Since)).Append('\n');
             }
 
+            if (input.FindUselessTests)
+            {
+                AppendSearch(builder, input, mutants);
+                AppendUndetectingTests(builder, input, mutants);
+                AppendErrors(builder, mutants);
+                return builder.ToString();
+            }
+
             builder.Append('\n');
             AppendCounts(builder, mutants);
             if (onlyChanges)
@@ -46,7 +54,7 @@ namespace UniMutation.Worker.Reporting
             }
             else
             {
-                AppendSection(builder, "## Tests that detected no mutant", UndetectingTests(input, mutants));
+                AppendUndetectingTests(builder, input, mutants);
             }
 
             AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
@@ -54,10 +62,25 @@ namespace UniMutation.Worker.Reporting
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
                 .Select(mutant => "- " + InlineCode(mutant.Mutant.RelativePath + ":" + mutant.Mutant.StartLine + ":" + mutant.Mutant.StartColumn) +
                     " " + mutant.Mutant.MutatorName + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " + InlineCode(mutant.Mutant.Replacement)));
+            AppendSection(builder, "## Code no test runs", UnreachedFiles(mutants));
+            AppendErrors(builder, mutants);
+            return builder.ToString();
+        }
+
+        // No score: a test that has failed once is not used again, so most mutants never meet the tests that detect them.
+        private static void AppendSearch(StringBuilder builder, ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        {
+            HashSet<string> detectors = Detectors(mutants);
+            builder.Append("- Looked only for useless tests: ").Append(input.Tests.Count(test => detectors.Contains(test.FullName)))
+                .Append(" of ").Append(input.Tests.Length).Append(" tests failed with one of the ")
+                .Append(mutants.Count(mutant => mutant.Result != null)).Append(" mutants that ran\n\n");
+        }
+
+        private static void AppendErrors(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
+        {
             AppendSection(builder, "## Timeout and runtime errors", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Timeout || mutant.Reported.Status == OutcomeMapping.RuntimeError)
                 .Select(mutant => "- " + mutant.Mutant.Id + " " + mutant.Reported.Status + ": " + OneLine(mutant.Reported.StatusReason)));
-            return builder.ToString();
         }
 
         private static void AppendCounts(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
@@ -69,23 +92,35 @@ namespace UniMutation.Worker.Reporting
             }
 
             int detected = Count(mutants, OutcomeMapping.Killed) + Count(mutants, OutcomeMapping.Timeout);
-            int scored = detected + Count(mutants, OutcomeMapping.Survived);
+            int scored = detected + Count(mutants, OutcomeMapping.Survived) + Count(mutants, OutcomeMapping.NoCoverage);
             string score = scored == 0
                 ? "n/a"
                 : (100.0 * detected / scored).ToString("F1", CultureInfo.InvariantCulture) + "%";
-            builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived))\n\n");
+            builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))\n\n");
         }
 
-        // Candidates to remove: tests that never detected a mutant in this run.
-        private static IEnumerable<string> UndetectingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        // Candidates to remove: tests that passed although the code they run was broken. The tests that run none of the
+        // mutated code are apart, since they had nothing to detect and may well test another assembly.
+        private static void AppendUndetectingTests(StringBuilder builder, ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
-            HashSet<string> detectors = Detected(mutants).SelectMany(mutant => mutant.Reported.KilledBy).ToHashSet(StringComparer.Ordinal);
-            return input.Tests
-                .Select(test => test.FullName)
-                .Where(name => !detectors.Contains(name))
-                .Distinct()
-                .OrderBy(name => name, StringComparer.Ordinal)
-                .Select(name => "- " + InlineCode(name));
+            HashSet<string> detectors = Detectors(mutants);
+            List<TestRecord> undetecting = input.Tests
+                .Where(test => !detectors.Contains(test.FullName))
+                .GroupBy(test => test.FullName, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .OrderBy(test => test.FullName, StringComparer.Ordinal)
+                .ToList();
+            AppendSection(builder, "## Tests that detected no mutant", undetecting
+                .Where(test => test.Reached > 0)
+                .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached + " mutants it reaches"));
+            AppendSection(builder, "## Tests that run no mutated code", undetecting
+                .Where(test => test.Reached == 0)
+                .Select(test => "- " + InlineCode(test.FullName)));
+        }
+
+        private static HashSet<string> Detectors(IReadOnlyList<ReportedMutant> mutants)
+        {
+            return Detected(mutants).SelectMany(mutant => mutant.Reported.KilledBy).ToHashSet(StringComparer.Ordinal);
         }
 
         // Reasons to keep a test: the mutants nothing else detected.
@@ -97,6 +132,16 @@ namespace UniMutation.Worker.Reporting
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => "- " + InlineCode(group.Key) + ": " +
                     string.Join(", ", group.Select(mutant => mutant.Mutant.Id).OrderBy(id => id)));
+        }
+
+        // Per file, not per mutant: what is missing is a test of the code, and the single changes to it add nothing.
+        private static IEnumerable<string> UnreachedFiles(IReadOnlyList<ReportedMutant> mutants)
+        {
+            return mutants
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage)
+                .GroupBy(mutant => mutant.Mutant.RelativePath, StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => "- " + InlineCode(group.Key) + ": " + group.Count() + " mutant(s)");
         }
 
         private static IEnumerable<ReportedMutant> Detected(IReadOnlyList<ReportedMutant> mutants)

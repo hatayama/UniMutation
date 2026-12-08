@@ -27,6 +27,9 @@ namespace UniMutation.Editor.Protocol
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
         public string[] changedFiles = Array.Empty<string>();
 
+        /// <summary>The run only looked for tests that never fail, and stopped using a test once it had failed.</summary>
+        public bool findUselessTests;
+
         /// <summary>Every mutant the worker generated, including those that did not run.</summary>
         public MutantRecordData[] mutants = Array.Empty<MutantRecordData>();
 

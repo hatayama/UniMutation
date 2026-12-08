@@ -30,6 +30,7 @@ namespace UniMutation.Editor.Finishing
                 testFilters = state.testFilters,
                 since = state.since,
                 changedFiles = state.changedFiles,
+                findUselessTests = state.findUselessTests,
                 mutants = state.catalog.ToArray(),
                 results = state.results.ToArray(),
                 tests = state.tests.ToArray(),

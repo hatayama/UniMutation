@@ -300,7 +300,7 @@ namespace UniMutation.Worker.Tests.Commands
         public void Version_PrintsVersion()
         {
             Execute("--version").ShouldBe(WorkerExitCodes.Success);
-            output.ToString().Trim().ShouldBe("0.3.0");
+            output.ToString().Trim().ShouldBe("0.4.0");
         }
 
         /// <summary>
