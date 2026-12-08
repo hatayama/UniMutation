@@ -62,7 +62,7 @@ namespace UniMutation.Editor.Session
 
         /// <summary>
         /// Ids of the mutants to run, in the order they run: ascending, except that a search for useless tests brings each
-        /// mutant it chooses to <see cref="nextIndex"/>.
+        /// mutant it chooses to <see cref="nextIndex"/>, and adds it again at the end when it has to run with more tests.
         /// </summary>
         public List<int> plan = new List<int>();
 
@@ -87,7 +87,11 @@ namespace UniMutation.Editor.Session
         /// <summary>Every mutant the worker generated, including those that do not run.</summary>
         public List<MutantRecordData> catalog = new List<MutantRecordData>();
 
+        /// <summary>One per mutant that ran.</summary>
         public List<MutantResultData> results = new List<MutantResultData>();
+
+        /// <summary>For the mutants that are in <see cref="plan"/> again, the tests they do not have to run with.</summary>
+        public List<MetTestsData> met = new List<MetTestsData>();
 
         /// <summary>Why the session failed, when <see cref="phase"/> is <see cref="Failed"/>.</summary>
         public string failureReason = "";

@@ -23,6 +23,27 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A mutant that only made a setup fail is Killed, but by no test: the tests of that setup did not run. The same holds
+        /// when a guard stopped the setup.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Killed", "Killed", "0 test(s) failed, a failed setup stopped 3 more")]
+        [DataRow("TimeoutGuard", "Timeout", "guard: Loop")]
+        public void Map_OnlyASetupFailed_CreditsNoTest(string outcome, string expectedStatus, string expectedReason)
+        {
+            MutantResultRecord result = Result(outcome, Array.Empty<string>());
+            result.GuardKind = "Loop";
+            result.LastStartedTest = "T.Last";
+            result.StoppedBySetUp = 3;
+
+            ReportedStatus status = OutcomeMapping.Map(Pending(), result);
+
+            status.Status.ShouldBe(expectedStatus);
+            status.StatusReason.ShouldBe(expectedReason);
+            status.KilledBy.ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// A surviving mutant is Survived with no reason and no killer.
         /// </summary>
         [TestMethod]

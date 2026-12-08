@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UniMutation.Editor.Protocol;
+
+namespace UniMutation.Editor.Running
+{
+    /// <summary>
+    /// Keeps one result per mutant, also for a mutant that a search for useless tests runs in several parts, each with other
+    /// tests.
+    /// </summary>
+    internal static class MutantResults
+    {
+        /// <summary>
+        /// Adds <paramref name="result"/> to <paramref name="results"/>, or joins it with the one its mutant already has.
+        /// </summary>
+        public static void Add(List<MutantResultData> results, MutantResultData result)
+        {
+            MutantResultData earlier = results.Find(other => other.id == result.id);
+            if (earlier == null)
+            {
+                results.Add(result);
+                return;
+            }
+
+            string[] detecting = DetectingTests.Of(earlier).Union(DetectingTests.Of(result)).ToArray();
+            // A mutant that one part detected is detected, whatever happens to the others.
+            if (earlier.outcome == RunnerOutcome.Survived)
+            {
+                earlier.outcome = result.outcome;
+                earlier.lastStartedTest = result.lastStartedTest;
+                earlier.guardKind = result.guardKind;
+                earlier.detail = result.detail;
+            }
+
+            earlier.failedTests = detecting;
+            earlier.stoppedBySetUp += result.stoppedBySetUp;
+            earlier.total = Math.Max(0, earlier.total) + Math.Max(0, result.total);
+            earlier.passed = Math.Max(0, earlier.passed) + Math.Max(0, result.passed);
+            earlier.durationMs += result.durationMs;
+        }
+    }
+}

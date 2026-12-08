@@ -21,7 +21,7 @@ namespace UniMutation.Editor.Running
                 case RunnerOutcome.Killed:
                     return result.failedTests;
                 case RunnerOutcome.TimeoutGuard:
-                    return result.failedTests.Length > 0 ? result.failedTests : LastStarted(result);
+                    return result.failedTests.Length > 0 || result.stoppedBySetUp > 0 ? result.failedTests : LastStarted(result);
                 case RunnerOutcome.TimeoutRunDeadline:
                     return result.failedTests.Union(LastStarted(result)).ToArray();
                 case RunnerOutcome.TimeoutWatchdog:

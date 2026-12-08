@@ -225,12 +225,21 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
 ```
 
-- A test that has failed with one mutant is not useless and does not run again. Each step takes the mutant that can clear
-  the most of the tests that are left, so a few dozen mutants can be enough where a whole run takes thousands.
+- A test that has failed with one mutant is not useless and does not run again. Each step takes the mutant that is likely to
+  clear the most of the tests that are left for the time it takes, so a few dozen mutants can be enough where a whole run
+  takes thousands. With slow tests, a step runs only some of them, and the mutant comes back for the others.
+- A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
+  had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
+  counts as Killed.
+- After a mutant that fails tests, one of them runs again without it. If it still fails, a mutant has left the Editor in a bad
+  state, such as a wrong value in a static field. The mutant is then listed as a runtime error, and a new Editor goes on.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
-  them before you remove them: a test can be right and still meet no mutant that matters to it.
+  them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
+  mutants is not tried with more.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, or code that has no
-  mutants, such as a constant.
+  mutants, such as a constant. The code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count
+  here, because every test would run it. Neither does what a handler of `EditorApplication.update` runs, because a
+  mutant there fails whatever test is running at that moment.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 
@@ -349,7 +358,7 @@ Each mutant ends with one of these statuses. The score is
 | Survived | Every test that runs the code passed. A test is missing, or an assertion is too weak. |
 | NoCoverage | No test runs the code, so the mutant was not run; it counts as not detected. This includes code that only runs before the first test, while the Editor loads or to list test cases. |
 | Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |
-| RuntimeError | The run could not be judged: too many log messages, the memory limit, the Editor exited, or a different number of tests ran than without mutants. |
+| RuntimeError | The run could not be judged: too many log messages, the memory limit, the Editor exited, a different number of tests ran than without mutants, or, in a search for useless tests, a test that failed also failed without the mutant afterwards. |
 | CompileError | The mutant does not compile, so it never runs. |
 | Ignored | The mutant is not run on purpose. Most often it is in a static context, such as a static field initializer or a static constructor: that code runs only once, so switching the mutant on later would change nothing. |
 | Pending | The mutant did not run. |

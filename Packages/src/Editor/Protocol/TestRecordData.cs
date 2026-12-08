@@ -19,12 +19,15 @@ namespace UniMutation.Editor.Protocol
         /// </summary>
         public bool failedWithoutMutants;
 
-        /// <summary>Number of mutants to run whose code the test runs. Set when the session ends.</summary>
+        /// <summary>
+        /// Number of mutants to run whose code the test runs. In a search for useless tests, without the setups that several
+        /// fixtures share.
+        /// </summary>
         public int reached;
 
         /// <summary>
-        /// Number of those that ran until every test had a result. A test that never failed passed with all of them. Set when
-        /// the session ends.
+        /// Number of those that the test ran against, in runs in which every test got a result. A test that never failed passed
+        /// with all of them.
         /// </summary>
         public int tried;
     }

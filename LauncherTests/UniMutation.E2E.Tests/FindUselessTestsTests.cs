@@ -10,12 +10,17 @@ namespace UniMutation.E2E.Tests
     [TestClass]
     public sealed class FindUselessTestsTests
     {
+        private const string UpdateVariable = "UNIMUTATION_SAMPLE_UPDATE";
+
         /// <summary>
-        /// A run with --find-useless-tests names the sample's useless test and no other, with far fewer mutants than a whole
-        /// run. Some of the sample's mutants freeze the Editor, so the search also goes on across launches.
+        /// A run with --find-useless-tests names the sample's useless tests and no other, with far fewer mutants than a whole
+        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. Code that a
+        /// handler runs all the time counts for no test. A mutant that breaks the Editor for the tests after it proves nothing,
+        /// and the search goes on in a new Editor, so its test is listed as one that met no mutant. Some of the sample's mutants
+        /// freeze the Editor, so the search also goes on across launches.
         /// </summary>
         [TestMethod]
-        public void Run_NamesOnlyTheUselessTest()
+        public void Run_NamesOnlyTheUselessTests()
         {
             string project = E2EEnvironment.Project();
             string unity = E2EEnvironment.Unity();
@@ -26,6 +31,7 @@ namespace UniMutation.E2E.Tests
             }
 
             SampleBackup backup = SampleBackup.Take(project, unity);
+            Environment.SetEnvironmentVariable(UpdateVariable, "1");
             try
             {
                 List<string> args = new List<string>
@@ -42,17 +48,33 @@ namespace UniMutation.E2E.Tests
                 Assert.AreEqual(0, result.Code, "the run exited " + result.Code + ":\n" + result.Output);
                 string summary = Path.Combine(output, "summary.md");
                 CollectionAssert.AreEqual(
-                    new List<string> { "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches" },
+                    new List<string>
+                    {
+                        "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleStateTests.Close_IsClosed`: passed with 0 of the 1 mutants it reaches",
+                    },
                     SummarySection.Read(summary, "## Tests that detected no mutant"));
-                StringAssert.Contains(string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code")), "ConstLimit_IsFifteen");
+                StringAssert.Contains(
+                    string.Join("\n", SummarySection.Read(summary, "## Timeout and runtime errors")),
+                    "RuntimeError: tests that failed with it also fail without it afterwards");
+                string idle = string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code"));
+                StringAssert.Contains(idle, "ConstLimit_IsFifteen");
+                StringAssert.Contains(idle, "SharedSetup_ChecksNothing", "a setup that the fixtures of a namespace share counts for its tests");
                 using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
                 int ran = state.RootElement.GetProperty("results").GetArrayLength();
                 int planned = state.RootElement.GetProperty("plan").EnumerateArray().Select(id => id.GetInt32()).Distinct().Count();
                 Assert.IsTrue(ran * 2 < planned, ran + " of " + planned + " mutants ran");
+                // It runs for three updates, and the handler in each of them.
+                int reached = state.RootElement.GetProperty("tests").EnumerateArray()
+                    .Single(test => test.GetProperty("fullName").GetString()!.EndsWith(".FrameTarget_WaitsFrames", StringComparison.Ordinal))
+                    .GetProperty("reached").GetInt32();
+                Assert.AreEqual(1, reached, "the mutants that a test of several updates reaches");
                 Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
             }
             finally
             {
+                Environment.SetEnvironmentVariable(UpdateVariable, null);
                 backup.RestoreBackup();
             }
         }

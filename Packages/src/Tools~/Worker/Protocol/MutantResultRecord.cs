@@ -15,8 +15,11 @@ namespace UniMutation.Worker.Protocol
         /// </summary>
         public string Outcome { get; set; } = "";
 
-        /// <summary>Full names of the tests that failed.</summary>
+        /// <summary>Full names of the tests that ran and failed.</summary>
         public string[] FailedTests { get; set; } = Array.Empty<string>();
+
+        /// <summary>Number of tests that failed without running, because a setup failed. They did not detect the mutant.</summary>
+        public int StoppedBySetUp { get; set; }
 
         /// <summary>Full name of the last test that started; empty when unknown.</summary>
         public string LastStartedTest { get; set; } = "";

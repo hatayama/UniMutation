@@ -17,7 +17,7 @@ namespace UniMutation.Editor.Running
         /// <param name="mutantCount">One more than the highest mutant id.</param>
         /// <param name="reachedByName">By full name of every test, the ids of the mutants it reached.</param>
         /// <param name="countByName">By full name, how many tests of the run have it. Only these tests are selected.</param>
-        /// <param name="hasAllTests">Whether <paramref name="countByName"/> has every test of the run.</param>
+        /// <param name="hasAllTests">Whether <paramref name="countByName"/> has every test of the session.</param>
         public TestReach(
             int mutantCount,
             IReadOnlyDictionary<string, BitArray> reachedByName,
@@ -55,6 +55,14 @@ namespace UniMutation.Editor.Running
             return hasAllTests && selected.Length > 0 && selected.Length == countByName.Count
                 ? TestSelection.All(count)
                 : TestSelection.Named(selected, count);
+        }
+
+        /// <summary>
+        /// The full names of the tests in <paramref name="selection"/>, also when it is all of them.
+        /// </summary>
+        public IReadOnlyCollection<string> NamesOf(TestSelection selection)
+        {
+            return selection.Names.Length > 0 ? selection.Names : Names.ToArray();
         }
 
         /// <summary>

@@ -10,14 +10,18 @@ namespace UniMutation.Editor.Running
     internal sealed class ReachRecorder
     {
         private readonly int mutantCount;
+        private readonly bool countsSharedSuites;
         private readonly BitArray outsideSuites;
         private readonly Stack<BitArray> openSuites = new Stack<BitArray>();
         private readonly Dictionary<string, BitArray> reachedByName = new Dictionary<string, BitArray>();
 
         /// <param name="mutantCount">One more than the highest mutant id.</param>
-        public ReachRecorder(int mutantCount)
+        /// <param name="countsSharedSuites">Whether the tests reach what runs around several fixtures, such as a
+        /// <c>[SetUpFixture]</c>.</param>
+        public ReachRecorder(int mutantCount, bool countsSharedSuites)
         {
             this.mutantCount = mutantCount;
+            this.countsSharedSuites = countsSharedSuites;
             outsideSuites = new BitArray(mutantCount);
         }
 
@@ -28,11 +32,17 @@ namespace UniMutation.Editor.Running
         }
 
         /// <param name="testNames">Full names of all the tests in the suite.</param>
+        /// <param name="isShared">Whether the suite stands above the fixtures, so that its code runs around all of them.</param>
         /// <param name="reached">The mutants reached since the last call.</param>
-        public void SuiteFinished(IEnumerable<string> testNames, bool[] reached)
+        public void SuiteFinished(IEnumerable<string> testNames, bool isShared, bool[] reached)
         {
             AddBetweenTests(reached);
             BitArray mutants = openSuites.Pop();
+            if (isShared && !countsSharedSuites)
+            {
+                return;
+            }
+
             foreach (string name in testNames)
             {
                 Add(name, mutants);
@@ -54,8 +64,9 @@ namespace UniMutation.Editor.Running
         /// </summary>
         /// <param name="testNames">The full name of every test in the results of the run.</param>
         /// <param name="failedNames">The full names of those that failed. The tests with these names are left out.</param>
+        /// <param name="ranAll">Whether the run had all the tests of the session.</param>
         /// <param name="reached">The mutants reached since the last call.</param>
-        public TestReach Finish(IEnumerable<string> testNames, IReadOnlyCollection<string> failedNames, bool[] reached)
+        public TestReach Finish(IEnumerable<string> testNames, IReadOnlyCollection<string> failedNames, bool ranAll, bool[] reached)
         {
             AddBetweenTests(reached);
             // Counted from the results, because the framework can report one test several times while it runs.
@@ -72,10 +83,10 @@ namespace UniMutation.Editor.Running
 
             foreach (string name in countByName.Keys)
             {
-                Add(name, outsideSuites);
+                Add(name, countsSharedSuites ? outsideSuites : new BitArray(mutantCount));
             }
 
-            return new TestReach(mutantCount, reachedByName, countByName, failedNames.Count == 0);
+            return new TestReach(mutantCount, reachedByName, countByName, ranAll && failedNames.Count == 0);
         }
 
         // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test

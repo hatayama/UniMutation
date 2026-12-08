@@ -38,3 +38,8 @@ Assets/UniMutationSample/Target/SampleReach.cs	13	45	Arithmetic	a / 2	Pending	Ki
 Assets/UniMutationSample/Target/SampleReach.cs	16	44	Arithmetic	a / 3	Pending	Killed
 Assets/UniMutationSample/Target/SampleReach.cs	19	47	Arithmetic	a / 4	Pending	Killed
 Assets/UniMutationSample/Target/SampleReach.cs	22	45	Arithmetic	a / 5	Pending	NoCoverage
+Assets/UniMutationSample/Target/SampleSetup.cs	10	40	Boolean	false	Pending	Killed
+Assets/UniMutationSample/Target/SampleSetup.cs	13	41	Boolean	false	Pending	Killed
+Assets/UniMutationSample/Target/SampleSetup.cs	16	43	Boolean	false	Pending	Killed
+Assets/UniMutationSample/Target/SampleSetup.cs	19	43	Boolean	false	Pending	NoCoverage
+Assets/UniMutationSample/Target/SampleState.cs	13	22	Boolean	true	Pending	Killed
