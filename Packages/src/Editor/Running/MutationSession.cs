@@ -48,6 +48,10 @@ namespace UniMutation.Editor.Running
         private Stopwatch runClock = new Stopwatch();
         private bool[] reachedByTests;
 
+        // The result of the mutant that has just run, until a test that failed with it has passed without it.
+        private MutantResultData unconfirmed;
+        private bool isConfirming;
+
         private MutationSession(
             SessionState state, SessionPaths paths, SwitchAccess switchAccess, TestJobs testJobs, LogGuard logGuard, TestRunnerApi api)
         {
@@ -158,6 +162,12 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
+            if (unconfirmed != null)
+            {
+                StartConfirmation();
+                return;
+            }
+
             if (search != null)
             {
                 StartNextOfSearch();
@@ -235,6 +245,12 @@ namespace UniMutation.Editor.Running
                 throw new FatalSessionException("baseline exceeded the " + (overLog ? "log limit" : "run deadline"));
             }
 
+            if ((overLog || overTime) && isConfirming)
+            {
+                FinishConfirmation(false);
+                return;
+            }
+
             if (overLog)
             {
                 Cancel(SessionState.CancelLogFlood);
@@ -250,29 +266,74 @@ namespace UniMutation.Editor.Running
         // No names runs all the tests.
         private void StartRun(int id, string[] testNames)
         {
-            switchAccess.SetActiveId(id);
-            switchAccess.SetGuardsEnabled(true);
-            switchAccess.SetDeadline(DeadlineFromNow());
-            switchAccess.ResetGuard();
-            logGuard.ResetForRun();
             failures.Clear();
             state.currentId = id;
             state.currentCancelReason = "";
             // Saved before the tests start, so an Editor that freezes on this mutant leaves its id on disk.
             SessionStore.Save(paths.StatePath, state);
+            Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
+            Execute(id, testNames);
+        }
+
+        private void Execute(int activeId, string[] testNames)
+        {
+            switchAccess.SetActiveId(activeId);
+            switchAccess.SetGuardsEnabled(true);
+            switchAccess.SetDeadline(DeadlineFromNow());
+            switchAccess.ResetGuard();
+            logGuard.ResetForRun();
             File.WriteAllText(paths.CurrentTestPath, "");
             running = true;
             runClock = Stopwatch.StartNew();
-            Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
             runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
             // The framework has just added its handler behind those of the project.
-            bool setsHandlersApart = id == SessionState.Baseline && state.findUselessTests;
+            bool setsHandlersApart = reach == null && state.findUselessTests;
             EditorApplication.update = UpdateHandlers.Arrange(
                 EditorApplication.update,
                 Tick,
                 TestRunnerAssembly,
                 setsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null,
                 setsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null);
+        }
+
+        // A mutant can leave static state behind that fails tests from then on, also without it. Every mutant after it would
+        // look detected, so a search runs a test that failed, and one that a setup stopped, once more without the mutant.
+        private void StartConfirmation()
+        {
+            string[] names = search.FastestOf(failures.Failed).Concat(search.FastestOf(failures.Stopped)).ToArray();
+            if (names.Length == 0)
+            {
+                // No names would run all the tests.
+                FinishConfirmation(true);
+                return;
+            }
+
+            isConfirming = true;
+            Execute(SessionState.Baseline, names);
+        }
+
+        private void FinishConfirmation(bool passed)
+        {
+            MutantResultData result = unconfirmed;
+            unconfirmed = null;
+            isConfirming = false;
+            if (passed)
+            {
+                RecordAndAdvance(result);
+                return;
+            }
+
+            // Nothing tells whether this mutant left the state behind or an earlier one that failed no test, so its failures do
+            // not count either.
+            result.outcome = RunnerOutcome.RuntimeError;
+            result.failedTests = Array.Empty<string>();
+            result.stoppedBySetUp = 0;
+            result.guardKind = "";
+            result.detail = "tests that failed with it also fail without it afterwards";
+            RecordAndAdvance(result);
+            BeginExit();
+            Debug.Log(LogPrefix + "tests keep failing without a mutant; going on in a new Editor");
+            EditorApplication.Exit(RunnerExitCodes.Relaunch);
         }
 
         // The handlers of the project run between these two. What they reach belongs to no test: a mutant there fails whatever
@@ -350,7 +411,8 @@ namespace UniMutation.Editor.Running
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too. After a
             // log flood it stays in the past, so a later test that floods is stopped as well.
             switchAccess.SetDeadline(logGuard.Tripped ? 0 : DeadlineFromNow());
-            if (state.currentId >= 0)
+            // An Editor that freezes while it confirms leaves no name, because that test did not run against the mutant.
+            if (state.currentId >= 0 && !isConfirming)
             {
                 File.WriteAllText(paths.CurrentTestPath, test.FullName);
             }
@@ -358,7 +420,7 @@ namespace UniMutation.Editor.Running
 
         private void OnTestFinished(ITestResultAdaptor result)
         {
-            if (running && !result.Test.IsSuite && result.TestStatus == TestStatus.Failed)
+            if (running && !isConfirming && !result.Test.IsSuite && result.TestStatus == TestStatus.Failed)
             {
                 failures.Add(result.FullName, result.ResultState, result.Message);
             }
@@ -396,6 +458,12 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
+            if (isConfirming)
+            {
+                FinishConfirmation(tests.Count > 0 && failed.Count == 0 && !switchAccess.GuardFired && !logGuard.Tripped);
+                return;
+            }
+
             // The results are complete, while the framework can report one test several times as the tests run.
             failures.Clear();
             failed.ForEach(test => failures.Add(test.FullName, test.ResultState, test.Message));
@@ -403,7 +471,16 @@ namespace UniMutation.Editor.Running
             OutcomeClassification classification = OutcomeClassifier.Classify(
                 logGuard.Tripped, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count);
             string detail = classification.Outcome == RunnerOutcome.LogFlood ? LogFloodDetail() : classification.Detail;
-            RecordAndAdvance(classification.Outcome, tests.Count, passed, classification.GuardKind, detail);
+            MutantResultData ended = EndMutant(classification.Outcome, tests.Count, passed, classification.GuardKind, detail);
+            if (search == null || failures.Count == 0)
+            {
+                RecordAndAdvance(ended);
+                return;
+            }
+
+            // The confirmation starts on a later update, once the test framework has cleaned this run up.
+            unconfirmed = ended;
+            running = false;
         }
 
         // The suite of a fixture has the type of its tests, and the one of a test method with several cases has the method. A
@@ -533,12 +610,12 @@ namespace UniMutation.Editor.Running
             if (TestRunnerApi.CancelTestRun(runGuid))
             {
                 bool flood = reason == SessionState.CancelLogFlood;
-                RecordAndAdvance(
+                RecordAndAdvance(EndMutant(
                     flood ? RunnerOutcome.LogFlood : RunnerOutcome.TimeoutRunDeadline,
                     -1,
                     -1,
                     "",
-                    flood ? LogFloodDetail() : "tests ran longer than " + state.runSeconds + " s");
+                    flood ? LogFloodDetail() : "tests ran longer than " + state.runSeconds + " s"));
                 return;
             }
 
@@ -549,11 +626,11 @@ namespace UniMutation.Editor.Running
             }
         }
 
-        private void RecordAndAdvance(string outcome, int total, int passed, string guardKind, string detail)
+        // Ends the mutant that is running and returns how it went.
+        private MutantResultData EndMutant(string outcome, int total, int passed, string guardKind, string detail)
         {
-            RequireCurrentIsNext(state);
             switchAccess.SetActiveId(SessionState.Baseline);
-            MutantResultData result = new MutantResultData
+            return new MutantResultData
             {
                 id = state.currentId,
                 outcome = outcome,
@@ -566,9 +643,14 @@ namespace UniMutation.Editor.Running
                 guardKind = guardKind,
                 detail = detail,
             };
+        }
+
+        private void RecordAndAdvance(MutantResultData result)
+        {
+            RequireCurrentIsNext(state);
             MutantResults.Add(state.results, result);
-            TakeInTests(result.id, outcome, DetectingTests.Of(result));
-            Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + outcome);
+            TakeInTests(result.id, result.outcome, DetectingTests.Of(result));
+            Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + result.outcome);
             state.currentId = SessionState.NothingRunning;
             state.currentCancelReason = "";
             state.nextIndex += 1;

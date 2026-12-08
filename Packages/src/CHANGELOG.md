@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `--find-useless-tests` no longer takes tests for useful that fail because an earlier mutant left a wrong value behind, such as
+  in a static field. It notices that they also fail without a mutant, and goes on in a new Editor.
 - A test that did not run because a setup failed no longer counts as having detected the mutant. One mutant in a common setup
   hid every useless test behind it. The mutant still counts as Killed.
 - A handler of `EditorApplication.update` that a mutant or a guard made throw no longer stops the tests. The Editor looked

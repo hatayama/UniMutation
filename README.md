@@ -231,6 +231,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
   had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
   counts as Killed.
+- After a mutant that fails tests, one of them runs again without it. If it still fails, a mutant has left the Editor in a bad
+  state, such as a wrong value in a static field. The mutant is then listed as a runtime error, and a new Editor goes on.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
   mutants is not tried with more.

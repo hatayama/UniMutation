@@ -155,6 +155,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// The name that takes the least time of <paramref name="candidates"/>, or none when there are none.
+        /// </summary>
+        public IEnumerable<string> FastestOf(IEnumerable<string> candidates)
+        {
+            return candidates.Where(positions.ContainsKey).OrderBy(name => positions[name]).Take(1);
+        }
+
+        /// <summary>
         /// Whether a test is left that reaches <paramref name="mutantId"/> and has not met it.
         /// </summary>
         public bool HasWaiting(int mutantId)

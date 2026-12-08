@@ -13,5 +13,8 @@ namespace UniMutation.Editor.Session
 
         /// <summary>The mutated sources are in place; the Editor has to be relaunched to compile them.</summary>
         public const int Prepared = 5;
+
+        /// <summary>A mutant left the Editor in a state that fails tests; a new one has to go on with the next mutant.</summary>
+        public const int Relaunch = 8;
     }
 }

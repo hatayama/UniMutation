@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UniMutation.Editor.Protocol;
@@ -19,7 +20,7 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Next_TakesTheMutantOfTheMostTests()
         {
-            UselessTestSearch search = Search(0.1, ("A", new[] { 0, 2 }), ("B", new[] { 2 }), ("C", new[] { 1 }));
+            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 0, 2 }), ("B", new[] { 2 }), ("C", new[] { 1 }));
 
             SearchStep step = search.NextOrNull(Plan, 0);
 
@@ -36,7 +37,7 @@ namespace UniMutation.Editor.Tests.Running
         public void Next_PutsOffMutantsLikeTheOnesThatClearedNothing()
         {
             (string, int[])[] tests = Enumerable.Range(0, 20).Select(index => ("T" + index, index < 15 ? new[] { 0, 1, 2 } : new[] { 0, 1 })).ToArray();
-            UselessTestSearch search = Search(0.1, tests);
+            UselessTestSearch search = SearchWithEqualTests(0.1, tests);
 
             SearchStep first = search.NextOrNull(Plan, 0);
             search.Record(0, first.Selection.Names, Array.Empty<string>());
@@ -52,7 +53,7 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Clear_LeavesTheFailedTestsOut()
         {
-            UselessTestSearch search = Search(0.1, ("A", new[] { 1 }), ("B", new[] { 1, 2 }), ("C", new[] { 2 }), ("D", new[] { 2, 1 }));
+            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 1 }), ("B", new[] { 1, 2 }), ("C", new[] { 2 }), ("D", new[] { 2, 1 }));
 
             search.Clear(new[] { "A", "D" });
             SearchStep step = search.NextOrNull(Plan, 0);
@@ -67,7 +68,7 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Clear_TwiceOrUnknown_IsIgnored()
         {
-            UselessTestSearch search = Search(0.1, ("A", new[] { 1 }), ("B", new[] { 1 }));
+            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 1 }), ("B", new[] { 1 }));
 
             search.Clear(new[] { "A", "Unknown" });
             search.Clear(new[] { "A" });
@@ -82,7 +83,7 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Next_SlowTests_RunInParts()
         {
-            UselessTestSearch search = Search(4, ("A", new[] { 1 }), ("B", new[] { 1 }), ("C", new[] { 1 }));
+            UselessTestSearch search = SearchWithEqualTests(4, ("A", new[] { 1 }), ("B", new[] { 1 }), ("C", new[] { 1 }));
 
             SearchStep first = search.NextOrNull(Plan, 0);
             search.Record(1, first.Selection.Names, Array.Empty<string>());
@@ -103,7 +104,7 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Next_TestLongerThanAStep_Runs()
         {
-            UselessTestSearch search = Search(60, ("A", new[] { 1 }), ("B", new[] { 1 }));
+            UselessTestSearch search = SearchWithEqualTests(60, ("A", new[] { 1 }), ("B", new[] { 1 }));
 
             Assert.That(search.NextOrNull(Plan, 0).Selection.Count, Is.EqualTo(1));
         }
@@ -115,7 +116,7 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Next_EndsWhenTheTestsLeftHaveMetTheirMutants()
         {
-            UselessTestSearch search = Search(0.1, ("A", new[] { 0 }), ("B", new[] { 0, 1 }), ("C", Array.Empty<int>()));
+            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 0 }), ("B", new[] { 0, 1 }), ("C", Array.Empty<int>()));
             search.Clear(new[] { "A" });
 
             Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(1));
@@ -123,6 +124,18 @@ namespace UniMutation.Editor.Tests.Running
             search.Record(0, new[] { "B" }, Array.Empty<string>());
             search.Record(1, new[] { "B" }, Array.Empty<string>());
             Assert.That(search.NextOrNull(Plan, 0), Is.Null);
+        }
+
+        /// <summary>
+        /// The test to confirm a failure with is the fastest of the given ones, and none when there are none.
+        /// </summary>
+        [Test]
+        public void FastestOf_IsTheFastestOfTheGivenTests()
+        {
+            UselessTestSearch search = Search(new Dictionary<string, double> { ["A"] = 1, ["B"] = 3, ["C"] = 2 }, ("A", new[] { 1 }), ("B", new[] { 1 }), ("C", new[] { 1 }));
+
+            Assert.That(search.FastestOf(new[] { "B", "C" }), Is.EqualTo(new[] { "C" }));
+            Assert.That(search.FastestOf(Array.Empty<string>()), Is.Empty);
         }
 
         /// <summary>
@@ -146,7 +159,12 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(UselessTestSearch.TestsLeft(tests, results), Is.EqualTo(new[] { "Left" }));
         }
 
-        private static UselessTestSearch Search(double seconds, params (string Name, int[] Mutants)[] tests)
+        private static UselessTestSearch SearchWithEqualTests(double seconds, params (string Name, int[] Mutants)[] tests)
+        {
+            return Search(tests.ToDictionary(test => test.Name, test => seconds), tests);
+        }
+
+        private static UselessTestSearch Search(Dictionary<string, double> seconds, params (string Name, int[] Mutants)[] tests)
         {
             ReachRecorder recorder = new ReachRecorder(MutantCount, true);
             foreach ((string name, int[] mutants) in tests)
@@ -166,7 +184,7 @@ namespace UniMutation.Editor.Tests.Running
                 .Select(id => new MutantRecordData { id = id, relativePath = id < 2 ? "A.cs" : "B.cs", mutatorName = id < 2 ? "Block" : "Equality" })
                 .ToArray();
             return new UselessTestSearch(
-                recorder.Finish(names, Array.Empty<string>(), true, new bool[MutantCount]), names.ToDictionary(name => name, name => seconds), mutantRecords);
+                recorder.Finish(names, Array.Empty<string>(), true, new bool[MutantCount]), names.ToDictionary(name => name, name => seconds.TryGetValue(name, out double own) ? own : 1), mutantRecords);
         }
     }
 }
