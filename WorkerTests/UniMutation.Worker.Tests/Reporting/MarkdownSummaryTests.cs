@@ -72,6 +72,29 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A test that failed only because the code threw may check nothing, so it is listed with the number of mutants it failed
+        /// with. One failed check in any mutant shows that it checks something. The test that a timeout stopped did not check.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Build_ListsTestsWhoseChecksNeverFailed(bool findUselessTests)
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = findUselessTests;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.RanWithChecks(0, "Killed", new[] { "T.A", "T.B" }, new[] { "T.A" }),
+                ReportFixtures.RanWithChecks(1, "TimeoutGuard", new[] { "T.A", "T.B" }, new string[0]),
+            });
+
+            Section(summary, "## Tests that failed only when the code threw, logged an error or hung")
+                .ShouldBe("- `T.B`: failed with 2 of the 3 mutants it reaches");
+            Section(summary, "## Tests that detected no mutant").ShouldNotContain("T.B");
+        }
+
+        /// <summary>
         /// A test that runs no mutated code had nothing to detect. It says nothing about its worth, since it may well test
         /// another assembly, so it is listed apart from the tests that passed although their code was broken.
         /// </summary>

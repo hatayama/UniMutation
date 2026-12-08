@@ -39,7 +39,7 @@ namespace UniMutation.Editor.Tests.Session
             SessionState loaded = SessionStore.LoadOrNull(path);
 
             Assert.That(loaded, Is.Not.Null);
-            Assert.That(loaded.schemaVersion, Is.EqualTo(2));
+            Assert.That(loaded.schemaVersion, Is.EqualTo(3));
             Assert.That(loaded.phase, Is.EqualTo(SessionState.Running));
             Assert.That(loaded.targetAssemblies, Is.EqualTo(new[] { "Core", "Game" }));
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
@@ -69,6 +69,7 @@ namespace UniMutation.Editor.Tests.Session
             MutantResultData result = loaded.results[0];
             Assert.That(new[] { result.outcome, result.lastStartedTest, result.guardKind, result.detail }, Is.EqualTo(new[] { "Killed", "T.A", "Loop", "d" }));
             Assert.That(result.failedTests, Is.EqualTo(new[] { "T.A" }));
+            Assert.That(result.failedByCheck, Is.EqualTo(new[] { "T.A" }));
             Assert.That(new[] { result.id, result.total, result.passed, result.stoppedBySetUp }, Is.EqualTo(new[] { 7, 14, 13, 2 }));
             Assert.That(result.durationMs, Is.EqualTo(1234L));
             Assert.That(loaded.met[0].mutantId, Is.EqualTo(9));
@@ -92,7 +93,7 @@ namespace UniMutation.Editor.Tests.Session
         public void LoadOrNull_OtherSchemaVersion_Throws()
         {
             SessionState state = FullState();
-            state.schemaVersion = 1;
+            state.schemaVersion = 2;
             SessionStore.Save(path, state);
 
             Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(path));
@@ -168,7 +169,7 @@ namespace UniMutation.Editor.Tests.Session
                 {
                     new MutantResultData
                     {
-                        id = 7, outcome = "Killed", failedTests = new[] { "T.A" }, lastStartedTest = "T.A", total = 14, passed = 13,
+                        id = 7, outcome = "Killed", failedTests = new[] { "T.A" }, failedByCheck = new[] { "T.A" }, lastStartedTest = "T.A", total = 14, passed = 13,
                         stoppedBySetUp = 2,
                         durationMs = 1234, guardKind = "Loop", detail = "d",
                     },

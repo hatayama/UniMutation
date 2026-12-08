@@ -31,6 +31,15 @@ namespace UniMutation.Editor.Running
             }
         }
 
+        /// <summary>
+        /// Full names of the tests that detected the mutant of <paramref name="result"/> by a check of their own. A test that a
+        /// timeout stopped did not get to its check.
+        /// </summary>
+        public static IReadOnlyCollection<string> ByCheck(MutantResultData result)
+        {
+            return Of(result).Intersect(result.failedByCheck).ToArray();
+        }
+
         private static string[] LastStarted(MutantResultData result)
         {
             return result.lastStartedTest.Length > 0 ? new[] { result.lastStartedTest } : Array.Empty<string>();

@@ -13,11 +13,12 @@ namespace UniMutation.E2E.Tests
         private const string UpdateVariable = "UNIMUTATION_SAMPLE_UPDATE";
 
         /// <summary>
-        /// A run with --find-useless-tests names the sample's useless tests and no other, with far fewer mutants than a whole
-        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. Code that a
-        /// handler runs all the time counts for no test. A mutant that breaks the Editor for the tests after it proves nothing,
-        /// and the search goes on in a new Editor, so its test is listed as one that met no mutant. Some of the sample's mutants
-        /// freeze the Editor, so the search also goes on across launches.
+        /// A run with --find-useless-tests names the sample's useless tests and no other, with fewer mutants than a whole
+        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. The tests that
+        /// fail only because the code throws, logs an error or hangs are in a list of their own. Code that a handler runs all the
+        /// time counts for no test. A mutant that breaks the Editor for the tests after it proves nothing, and the search goes on in a new
+        /// Editor, so its test is listed as one that met no mutant. Some of the sample's mutants freeze the Editor, so the search
+        /// also goes on across launches.
         /// </summary>
         [TestMethod]
         public void Run_NamesOnlyTheUselessTests()
@@ -55,6 +56,16 @@ namespace UniMutation.E2E.Tests
                         "- `UniMutationSample.Tests.SampleStateTests.Close_IsClosed`: passed with 0 of the 1 mutants it reaches",
                     },
                     SummarySection.Read(summary, "## Tests that detected no mutant"));
+                CollectionAssert.AreEqual(
+                    new List<string>
+                    {
+                        "- `UniMutationSample.Tests.SampleLoopsTests.FrameTarget_WaitsFrames`: failed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleLoopsTests.Limit_LoopReachesLimit`: failed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleLoopsTests.Step_LoopReachesTen`: failed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleShelfTests.Report_ChecksNothing`: failed with 2 of the 3 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleShelfTests.Take_ChecksNothing`: failed with 1 of the 1 mutants it reaches",
+                    },
+                    SummarySection.Read(summary, "## Tests that failed only when the code threw, logged an error or hung"));
                 StringAssert.Contains(
                     string.Join("\n", SummarySection.Read(summary, "## Timeout and runtime errors")),
                     "RuntimeError: tests that failed with it also fail without it afterwards");
@@ -64,7 +75,8 @@ namespace UniMutation.E2E.Tests
                 using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
                 int ran = state.RootElement.GetProperty("results").GetArrayLength();
                 int planned = state.RootElement.GetProperty("plan").EnumerateArray().Select(id => id.GetInt32()).Distinct().Count();
-                Assert.IsTrue(ran * 2 < planned, ran + " of " + planned + " mutants ran");
+                // Not fewer, because the tests that check nothing meet all their mutants, and the order depends on how long tests take.
+                Assert.IsTrue(ran * 3 < planned * 2, ran + " of " + planned + " mutants ran");
                 // It runs for three updates, and the handler in each of them.
                 int reached = state.RootElement.GetProperty("tests").EnumerateArray()
                     .Single(test => test.GetProperty("fullName").GetString()!.EndsWith(".FrameTarget_WaitsFrames", StringComparison.Ordinal))

@@ -11,7 +11,7 @@ namespace UniMutation.Editor.Session
     [Serializable]
     internal sealed class SessionState
     {
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
 
         public const string Prepared = "Prepared";
         public const string Running = "Running";

@@ -265,9 +265,9 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
 ```
 
-- A test that has failed with one mutant is not useless and does not run again. Each step takes the mutant that is likely to
-  clear the most of the tests that are left for the time it takes, so a few dozen mutants can be enough where a whole run
-  takes thousands. With slow tests, a step runs only some of them, and the mutant comes back for the others.
+- A test whose own check has failed with one mutant is not useless and does not run again. Each step takes the mutant that
+  is likely to clear the most of the tests that are left for the time it takes, so a few dozen mutants can be enough where a
+  whole run takes thousands. With slow tests, a step runs only some of them, and the mutant comes back for the others.
 - A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
   had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
   counts as Killed.
@@ -276,6 +276,11 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
   mutants is not tried with more.
+- A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
+  does not end the search for that test. If none of its own checks ever fails, the test is listed under "Tests that failed
+  only when the code threw, logged an error or hung". Some of them are right: all they have to show is that the code runs.
+  A whole run has this list too. An exception that the test itself throws counts as a check, for example from `Single()` on a
+  list that the code returned. An error that the test itself logs does not, such as one from `Debug.Assert` in the test.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, which you can add to
   `--target`, or code that has no mutants, such as a constant. The code of a setup that several fixtures share, such as a
   `[SetUpFixture]`, does not count here, because every test would run it. Neither does what a handler of
@@ -353,7 +358,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

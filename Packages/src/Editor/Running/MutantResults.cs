@@ -24,6 +24,7 @@ namespace UniMutation.Editor.Running
             }
 
             string[] detecting = DetectingTests.Of(earlier).Union(DetectingTests.Of(result)).ToArray();
+            string[] byCheck = DetectingTests.ByCheck(earlier).Union(DetectingTests.ByCheck(result)).ToArray();
             // A mutant that one part detected is detected, whatever happens to the others.
             if (earlier.outcome == RunnerOutcome.Survived)
             {
@@ -34,6 +35,7 @@ namespace UniMutation.Editor.Running
             }
 
             earlier.failedTests = detecting;
+            earlier.failedByCheck = byCheck;
             earlier.stoppedBySetUp += result.stoppedBySetUp;
             earlier.total = Math.Max(0, earlier.total) + Math.Max(0, result.total);
             earlier.passed = Math.Max(0, earlier.passed) + Math.Max(0, result.passed);

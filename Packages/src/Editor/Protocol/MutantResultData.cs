@@ -16,6 +16,12 @@ namespace UniMutation.Editor.Protocol
         /// <summary>Full names of the tests that ran and failed.</summary>
         public string[] failedTests = Array.Empty<string>();
 
+        /// <summary>
+        /// Those of <see cref="failedTests"/> that found something wrong themselves. The others failed because the target threw an
+        /// exception or logged an error.
+        /// </summary>
+        public string[] failedByCheck = Array.Empty<string>();
+
         /// <summary>Number of tests that failed without running, because a setup failed. They did not detect the mutant.</summary>
         public int stoppedBySetUp;
 

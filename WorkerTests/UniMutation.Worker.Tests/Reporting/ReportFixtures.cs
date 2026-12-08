@@ -18,12 +18,19 @@ namespace UniMutation.Worker.Tests.Reporting
             };
         }
 
+        /// <summary>A mutant with which every one of <paramref name="failedTests"/> failed by a check of its own.</summary>
         public static ReportedMutant Ran(int id, string outcome, params string[] failedTests)
+        {
+            return RanWithChecks(id, outcome, failedTests, failedTests);
+        }
+
+        /// <summary>A mutant with which only <paramref name="failedByCheck"/> failed by a check of their own.</summary>
+        public static ReportedMutant RanWithChecks(int id, string outcome, string[] failedTests, string[] failedByCheck)
         {
             MutantRecord mutant = Mutant(id, "Pending", "");
             MutantResultRecord result = new MutantResultRecord
             {
-                Id = id, Outcome = outcome, FailedTests = failedTests, GuardKind = "Loop", Detail = "detail",
+                Id = id, Outcome = outcome, FailedTests = failedTests, FailedByCheck = failedByCheck, GuardKind = "Loop", Detail = "detail",
             };
             return new ReportedMutant(mutant, result, OutcomeMapping.Map(mutant, result));
         }

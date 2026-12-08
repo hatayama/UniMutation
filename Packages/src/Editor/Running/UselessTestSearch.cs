@@ -6,9 +6,9 @@ using UniMutation.Editor.Protocol;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Chooses what to run next when a run only looks for tests that never fail. A test that has failed once is not useless
+    /// Chooses what to run next when a run only looks for useless tests. A test whose own check has failed once is not useless
     /// and is not run again, so each step takes the mutant that is likely to clear the most tests for the time it takes. A
-    /// test is only left at the end when it has passed with every mutant it reaches, or with enough of them.
+    /// test is only left at the end when its checks have passed with every mutant it reaches, or with enough of them.
     /// </summary>
     internal sealed class UselessTestSearch
     {
@@ -68,7 +68,7 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public static string[] TestsLeft(IEnumerable<TestRecordData> tests, IEnumerable<MutantResultData> results)
         {
-            HashSet<string> useful = new HashSet<string>(results.SelectMany(DetectingTests.Of));
+            HashSet<string> useful = new HashSet<string>(results.SelectMany(DetectingTests.ByCheck));
             return tests
                 .Where(test => !test.failedWithoutMutants && test.reached > 0 && test.tried < EnoughMutants && !useful.Contains(test.fullName))
                 .Select(test => test.fullName)
@@ -116,7 +116,7 @@ namespace UniMutation.Editor.Running
 
         /// <summary>
         /// Takes in a step in which every test got a result: the tests named <paramref name="ran"/> have met
-        /// <paramref name="mutantId"/>, and those named <paramref name="detecting"/> failed.
+        /// <paramref name="mutantId"/>, and a check of those named <paramref name="detecting"/> failed.
         /// </summary>
         public void Record(int mutantId, IReadOnlyCollection<string> ran, IReadOnlyCollection<string> detecting)
         {
