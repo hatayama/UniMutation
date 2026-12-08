@@ -5,6 +5,13 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `--target` takes several assemblies, separated by commas. They are mutated in one run with one report, so
+  `--find-useless-tests` no longer takes a test for useless that tests another of them.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
