@@ -34,6 +34,25 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// Only the tests whose check failed detected the mutant by a check: not the others that failed, and not the one a timeout
+        /// stopped. When the run could not be judged, none did.
+        /// </summary>
+        [TestCase(RunnerOutcome.Killed, "T.A")]
+        [TestCase(RunnerOutcome.TimeoutGuard, "T.A")]
+        [TestCase(RunnerOutcome.TimeoutRunDeadline, "T.A")]
+        [TestCase(RunnerOutcome.TimeoutWatchdog, "")]
+        [TestCase(RunnerOutcome.LogFlood, "")]
+        public void ByCheck_FailedTests(string outcome, string expected)
+        {
+            MutantResultData result = new MutantResultData
+            {
+                outcome = outcome, failedTests = new[] { "T.A", "T.B" }, failedByCheck = new[] { "T.A" }, lastStartedTest = "T.Last",
+            };
+
+            Assert.That(string.Join(",", DetectingTests.ByCheck(result)), Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// A guard timeout in which no test failed, because the code caught the guard's exception, is credited to the test
         /// that ran last, and to none when that is unknown.
         /// </summary>

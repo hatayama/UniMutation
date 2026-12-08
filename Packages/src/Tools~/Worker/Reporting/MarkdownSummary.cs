@@ -137,9 +137,25 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Tests that detected no mutant", undetecting
                 .Where(test => test.Reached > 0)
                 .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached + " mutants it reaches"));
+            AppendSection(builder, "## Tests that failed only when the code threw, logged an error or hung", UncheckingTests(input, mutants));
             AppendSection(builder, "## Tests that run no mutated code", undetecting
                 .Where(test => test.Reached == 0)
                 .Select(test => "- " + InlineCode(test.FullName)));
+        }
+
+        // They may check nothing, because any test that runs the code fails when it throws.
+        private static IEnumerable<string> UncheckingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        {
+            HashSet<string> checking = Detected(mutants)
+                .SelectMany(mutant => mutant.Result?.FailedByCheck ?? Array.Empty<string>())
+                .ToHashSet(StringComparer.Ordinal);
+            ILookup<string, TestRecord> tests = input.Tests.Where(test => !test.FailedWithoutMutants).ToLookup(test => test.FullName, StringComparer.Ordinal);
+            return Detected(mutants)
+                .SelectMany(mutant => mutant.Reported.KilledBy.Distinct())
+                .Where(name => !checking.Contains(name) && tests.Contains(name))
+                .GroupBy(name => name, StringComparer.Ordinal)
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => "- " + InlineCode(group.Key) + ": failed with " + group.Count() + " of the " + tests[group.Key].First().Reached + " mutants it reaches");
         }
 
         private static HashSet<string> Detectors(IReadOnlyList<ReportedMutant> mutants)

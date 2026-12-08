@@ -139,8 +139,9 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
-        /// A later launch goes on with the tests that can still turn out useful: not with one that detected a mutant, has met
-        /// enough of them, reaches none, or fails without mutants.
+        /// A later launch goes on with the tests that can still turn out useful: not with one whose check
+        /// failed, that has met enough mutants, reaches none, or that fails without mutants. One that only failed because the code threw may
+        /// check nothing, so it goes on.
         /// </summary>
         [Test]
         public void TestsLeft_LeavesOutTheTestsThatAreDone()
@@ -148,15 +149,19 @@ namespace UniMutation.Editor.Tests.Running
             TestRecordData[] tests =
             {
                 new TestRecordData { fullName = "Left", reached = 500, tried = UselessTestSearch.EnoughMutants - 1 },
+                new TestRecordData { fullName = "Threw", reached = 500, tried = 1 },
                 new TestRecordData { fullName = "Detected", reached = 500, tried = 1 },
                 new TestRecordData { fullName = "Tried", reached = 500, tried = UselessTestSearch.EnoughMutants },
                 new TestRecordData { fullName = "Idle" },
                 new TestRecordData { fullName = "Failing", reached = 500, failedWithoutMutants = true },
                 new TestRecordData { fullName = "Left", reached = 500, tried = 1 },
             };
-            MutantResultData[] results = { new MutantResultData { outcome = RunnerOutcome.Killed, failedTests = new[] { "Detected" } } };
+            MutantResultData[] results =
+            {
+                new MutantResultData { outcome = RunnerOutcome.Killed, failedTests = new[] { "Threw", "Detected" }, failedByCheck = new[] { "Detected" } },
+            };
 
-            Assert.That(UselessTestSearch.TestsLeft(tests, results), Is.EqualTo(new[] { "Left" }));
+            Assert.That(UselessTestSearch.TestsLeft(tests, results), Is.EqualTo(new[] { "Left", "Threw" }));
         }
 
         private static UselessTestSearch SearchWithEqualTests(double seconds, params (string Name, int[] Mutants)[] tests)

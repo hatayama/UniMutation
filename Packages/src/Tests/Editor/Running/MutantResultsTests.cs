@@ -44,6 +44,24 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A test whose check failed in one part stays apart from those that failed for another reason.
+        /// </summary>
+        [Test]
+        public void Add_SameMutant_JoinsTheFailedChecks()
+        {
+            MutantResultData first = Result(1, RunnerOutcome.Killed, "A", "B");
+            first.failedByCheck = new[] { "A" };
+            MutantResultData second = Result(1, RunnerOutcome.Killed, "C", "D");
+            second.failedByCheck = new[] { "D" };
+            List<MutantResultData> results = new List<MutantResultData> { first };
+
+            MutantResults.Add(results, second);
+
+            Assert.That(results[0].failedTests, Is.EqualTo(new[] { "A", "B", "C", "D" }));
+            Assert.That(results[0].failedByCheck, Is.EqualTo(new[] { "A", "D" }));
+        }
+
+        /// <summary>
         /// The test that a timeout stopped detected the mutant, and stays credited when another part had been detected.
         /// </summary>
         [Test]

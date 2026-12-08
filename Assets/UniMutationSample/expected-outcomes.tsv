@@ -42,4 +42,8 @@ Assets/UniMutationSample/Target/SampleSetup.cs	10	40	Boolean	false	Pending	Kille
 Assets/UniMutationSample/Target/SampleSetup.cs	13	41	Boolean	false	Pending	Killed
 Assets/UniMutationSample/Target/SampleSetup.cs	16	43	Boolean	false	Pending	Killed
 Assets/UniMutationSample/Target/SampleSetup.cs	19	43	Boolean	false	Pending	NoCoverage
+Assets/UniMutationSample/Target/SampleShelf.cs	14	26	Arithmetic	number + 1	Pending	Killed
+Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Equality	missing < 0	Pending	Survived
+Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Equality	missing >= 0	Pending	Killed
+Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Boolean	!(missing > 0)	Pending	Killed
 Assets/UniMutationSample/Target/SampleState.cs	13	22	Boolean	true	Pending	Killed
