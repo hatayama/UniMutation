@@ -46,6 +46,7 @@ namespace UniMutation.Editor.Running
         private bool exiting;
         private string runGuid = "";
         private Stopwatch runClock = new Stopwatch();
+        private bool[] reachedByTests;
 
         private MutationSession(
             SessionState state, SessionPaths paths, SwitchAccess switchAccess, TestJobs testJobs, LogGuard logGuard, TestRunnerApi api)
@@ -84,7 +85,7 @@ namespace UniMutation.Editor.Running
             api.hideFlags = HideFlags.HideAndDontSave;
             MutationSession session = new MutationSession(state, paths, switchAccess, testJobs, logGuard, api);
             api.RegisterCallbacks(new Callbacks(session));
-            session.PutUpdatesFirst();
+            EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, session.Tick, TestRunnerAssembly, null, null);
         }
 
         // Whether an earlier launch of this search has run all the tests without mutants.
@@ -136,6 +137,8 @@ namespace UniMutation.Editor.Running
         private void TickBody()
         {
             heartbeat.WriteThrottled();
+            // Still to do when a handler has thrown, because Unity then skips the ones behind it.
+            BringReachedByTestsBack();
             if (running)
             {
                 CheckRunningLimits();
@@ -263,12 +266,33 @@ namespace UniMutation.Editor.Running
             Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
             runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
             // The framework has just added its handler behind those of the project.
-            PutUpdatesFirst();
+            bool setsHandlersApart = id == SessionState.Baseline && state.findUselessTests;
+            EditorApplication.update = UpdateHandlers.Arrange(
+                EditorApplication.update,
+                Tick,
+                TestRunnerAssembly,
+                setsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null,
+                setsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null);
         }
 
-        private void PutUpdatesFirst()
+        // The handlers of the project run between these two. What they reach belongs to no test: a mutant there fails whatever
+        // test is running at that moment, and a search would take that test for a useful one.
+        private void PutReachedByTestsAside()
         {
-            EditorApplication.update = UpdateHandlers.PutFirst(EditorApplication.update, Tick, TestRunnerAssembly);
+            // Without a recorder the tests have not started or are over, and nothing is marked.
+            if (recorder != null)
+            {
+                reachedByTests = TakeReached();
+            }
+        }
+
+        private void BringReachedByTestsBack()
+        {
+            if (reachedByTests != null)
+            {
+                switchAccess.ExchangeReached(reachedByTests);
+                reachedByTests = null;
+            }
         }
 
         private Filter FilterFor(string[] testNames)

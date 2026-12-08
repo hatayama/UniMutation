@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   when more than half of the tests fail.
 - `--find-useless-tests` no longer runs all the tests at once with a mutant in code that they share, which took as long as the
   whole test suite each time. A step runs as many tests as fit in a small part of that time.
+- `--find-useless-tests` leaves out code that belongs to no test: the setups that several fixtures share, and the handlers of
+  `EditorApplication.update`. It tries a test with 100 mutants at most, and after a frozen mutant it goes on with only the
+  tests that are left.
 
 ### Fixed
 

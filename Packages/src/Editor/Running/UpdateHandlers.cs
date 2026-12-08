@@ -12,19 +12,27 @@ namespace UniMutation.Editor.Running
     internal static class UpdateHandlers
     {
         /// <summary>
-        /// Returns <paramref name="handlers"/>, which can be null, with <paramref name="first"/> in front, the ones that
-        /// <paramref name="nextAssembly"/> declares after it, and the others behind them.
+        /// Returns <paramref name="handlers"/>, which can be null, in this order: <paramref name="first"/>, the ones that
+        /// <paramref name="nextAssembly"/> declares, <paramref name="beforeOthers"/>, the others, and <paramref name="last"/>. The
+        /// last two parameters can be null. The handlers that the object of <paramref name="first"/> already has there are
+        /// replaced.
         /// </summary>
-        public static EditorApplication.CallbackFunction PutFirst(
-            EditorApplication.CallbackFunction handlers, EditorApplication.CallbackFunction first, string nextAssembly)
+        public static EditorApplication.CallbackFunction Arrange(
+            EditorApplication.CallbackFunction handlers,
+            EditorApplication.CallbackFunction first,
+            string nextAssembly,
+            EditorApplication.CallbackFunction beforeOthers,
+            EditorApplication.CallbackFunction last)
         {
-            IEnumerable<Delegate> others = handlers == null
-                ? Enumerable.Empty<Delegate>()
-                : handlers.GetInvocationList().Where(handler => !handler.Equals(first));
-            // The sort keeps the order of the handlers that compare equal.
-            IEnumerable<Delegate> ordered = others
-                .OrderBy(handler => handler.Method.Module.Assembly.GetName().Name == nextAssembly ? 0 : 1)
-                .Prepend(first);
+            ILookup<bool, Delegate> isNext = (handlers == null ? Array.Empty<Delegate>() : handlers.GetInvocationList())
+                .Where(handler => !ReferenceEquals(handler.Target, first.Target))
+                .ToLookup(handler => handler.Method.Module.Assembly.GetName().Name == nextAssembly);
+            IEnumerable<Delegate> ordered = new Delegate[] { first }
+                .Concat(isNext[true])
+                .Append(beforeOthers)
+                .Concat(isNext[false])
+                .Append(last);
+            // Combine skips the ones that are null.
             return (EditorApplication.CallbackFunction)Delegate.Combine(ordered.ToArray());
         }
     }

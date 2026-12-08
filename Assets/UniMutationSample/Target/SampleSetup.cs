@@ -1,8 +1,8 @@
 namespace UniMutationSample
 {
     /// <summary>
-    /// Methods that only setups call, so the UniMutation end-to-end test sees what counts as detected when a
-    /// setup fails.
+    /// Methods that run around the tests, so the UniMutation end-to-end test sees what counts as detected when a setup fails,
+    /// and which code belongs to no test.
     /// </summary>
     public static class SampleSetup
     {
@@ -14,5 +14,8 @@ namespace UniMutationSample
 
         /// <summary>The setup that the fixtures of a namespace share fails without this.</summary>
         public static bool IsStarted() => true;
+
+        /// <summary>No test calls this. A handler of the Editor's update does when an E2E test asks for it.</summary>
+        public static bool IsUpdated() => true;
     }
 }

@@ -10,9 +10,12 @@ namespace UniMutation.E2E.Tests
     [TestClass]
     public sealed class FindUselessTestsTests
     {
+        private const string UpdateVariable = "UNIMUTATION_SAMPLE_UPDATE";
+
         /// <summary>
         /// A run with --find-useless-tests names the sample's useless tests and no other, with far fewer mutants than a whole
-        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. Some of the sample's mutants freeze the Editor, so the search also goes on across launches.
+        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. Code that a
+        /// handler runs all the time counts for no test. Some of the sample's mutants freeze the Editor, so the search also goes on across launches.
         /// </summary>
         [TestMethod]
         public void Run_NamesOnlyTheUselessTests()
@@ -26,6 +29,7 @@ namespace UniMutation.E2E.Tests
             }
 
             SampleBackup backup = SampleBackup.Take(project, unity);
+            Environment.SetEnvironmentVariable(UpdateVariable, "1");
             try
             {
                 List<string> args = new List<string>
@@ -55,10 +59,16 @@ namespace UniMutation.E2E.Tests
                 int ran = state.RootElement.GetProperty("results").GetArrayLength();
                 int planned = state.RootElement.GetProperty("plan").EnumerateArray().Select(id => id.GetInt32()).Distinct().Count();
                 Assert.IsTrue(ran * 2 < planned, ran + " of " + planned + " mutants ran");
+                // It runs for three updates, and the handler in each of them.
+                int reached = state.RootElement.GetProperty("tests").EnumerateArray()
+                    .Single(test => test.GetProperty("fullName").GetString()!.EndsWith(".FrameTarget_WaitsFrames", StringComparison.Ordinal))
+                    .GetProperty("reached").GetInt32();
+                Assert.AreEqual(1, reached, "the mutants that a test of several updates reaches");
                 Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
             }
             finally
             {
+                Environment.SetEnvironmentVariable(UpdateVariable, null);
                 backup.RestoreBackup();
             }
         }

@@ -8,41 +8,71 @@ namespace UniMutation.Editor.Tests.Running
 {
     public class UpdateHandlersTests
     {
+        private static readonly string OwnAssembly = typeof(UpdateHandlersTests).Assembly.GetName().Name;
+
         /// <summary>
-        /// The given handler comes first and the ones of the given assembly next, so that no other handler can keep them from
-        /// running by throwing. The others stay in order, and none is lost or added.
+        /// The session's handler comes first and the ones of the given assembly next, so that no other handler can keep them from
+        /// running by throwing. The session's other two enclose the rest, which stay in order.
         /// </summary>
         [Test]
-        public void PutFirst_OrdersTheHandlers()
+        public void Arrange_OrdersTheHandlers()
         {
-            EditorApplication.CallbackFunction first = First;
+            Session session = new Session();
             EditorApplication.CallbackFunction own = Own;
             EditorApplication.CallbackFunction otherA = AssetDatabase.Refresh;
             EditorApplication.CallbackFunction otherB = AssetDatabase.SaveAssets;
-            string assembly = typeof(UpdateHandlersTests).Assembly.GetName().Name;
 
-            EditorApplication.CallbackFunction ordered = UpdateHandlers.PutFirst(otherA + otherB + own + first, first, assembly);
+            EditorApplication.CallbackFunction arranged = UpdateHandlers.Arrange(
+                otherA + otherB + own, session.First, OwnAssembly, session.Before, session.Last);
 
-            Assert.That(ordered.GetInvocationList(), Is.EqualTo(new Delegate[] { first, own, otherA, otherB }));
+            Assert.That(
+                arranged.GetInvocationList().Select(handler => handler.Method.Name),
+                Is.EqualTo(new[] { "First", "Own", "Before", "Refresh", "SaveAssets", "Last" }));
         }
 
         /// <summary>
-        /// Without any other handler, the given one is all there is.
+        /// Arranging again leaves none of the session's earlier handlers behind.
         /// </summary>
         [Test]
-        public void PutFirst_NoHandlers_IsTheFirstAlone()
+        public void Arrange_Again_ReplacesTheHandlersOfTheSession()
         {
-            EditorApplication.CallbackFunction ordered = UpdateHandlers.PutFirst(null, First, "Any");
+            Session session = new Session();
+            EditorApplication.CallbackFunction other = AssetDatabase.Refresh;
+            EditorApplication.CallbackFunction before = UpdateHandlers.Arrange(other, session.First, OwnAssembly, session.Before, session.Last);
 
-            Assert.That(ordered.GetInvocationList().Single(), Is.EqualTo((EditorApplication.CallbackFunction)First));
+            EditorApplication.CallbackFunction arranged = UpdateHandlers.Arrange(before, session.First, OwnAssembly, null, null);
+
+            Assert.That(arranged.GetInvocationList().Select(handler => handler.Method.Name), Is.EqualTo(new[] { "First", "Refresh" }));
         }
 
-        private static void First()
+        /// <summary>
+        /// Without any other handler, the session's is all there is.
+        /// </summary>
+        [Test]
+        public void Arrange_NoHandlers_IsTheFirstAlone()
         {
+            EditorApplication.CallbackFunction arranged = UpdateHandlers.Arrange(null, new Session().First, OwnAssembly, null, null);
+
+            Assert.That(arranged.GetInvocationList().Select(handler => handler.Method.Name), Is.EqualTo(new[] { "First" }));
         }
 
         private static void Own()
         {
+        }
+
+        private sealed class Session
+        {
+            public void First()
+            {
+            }
+
+            public void Before()
+            {
+            }
+
+            public void Last()
+            {
+            }
         }
     }
 }

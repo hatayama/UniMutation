@@ -236,7 +236,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   mutants is not tried with more.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, or code that has no
   mutants, such as a constant. The code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count
-  here, because every test would run it.
+  here, because every test would run it. Neither does what a handler of `EditorApplication.update` runs, because a
+  mutant there fails whatever test is running at that moment.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 
