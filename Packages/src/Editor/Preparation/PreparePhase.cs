@@ -69,7 +69,7 @@ namespace UniMutation.Editor.Preparation
             bool noMutants = result.ExitCode == NoMutantsExitCode;
             if (noMutants && options.Since.Length == 0)
             {
-                throw new PrepareFailedException("no mutants to run in " + request.assemblyName);
+                throw new PrepareFailedException("no mutants to run in " + string.Join(", ", options.RequireTargets()));
             }
 
             if (result.ExitCode != 0 && !noMutants)
@@ -79,9 +79,9 @@ namespace UniMutation.Editor.Preparation
 
             PrepareResponseData response = JsonUtility.FromJson<PrepareResponseData>(File.ReadAllText(paths.PrepareResponsePath));
             List<int> plan = response.mutants.Where(mutant => mutant.status == PendingStatus).Select(mutant => mutant.id).OrderBy(id => id).ToList();
-            // The worker reports no mutants with its own exit code, so a plan that disagrees with it, or an empty switch,
-            // means the response was not read as the worker wrote it.
-            if (response.switchTypeName == "" || (plan.Count == 0) != noMutants)
+            // The worker reports no mutants with its own exit code, so a plan or switches that disagree with it
+            // mean the response was not read as the worker wrote it.
+            if ((plan.Count == 0) != noMutants || (response.switches.Length == 0) != noMutants)
             {
                 throw new PrepareFailedException("the worker's response at " + paths.PrepareResponsePath + " does not fit its exit code " + result.ExitCode);
             }
@@ -89,7 +89,7 @@ namespace UniMutation.Editor.Preparation
             SessionState state = new SessionState
             {
                 phase = SessionState.Prepared,
-                targetAssembly = request.assemblyName,
+                targetAssemblies = options.RequireTargets().ToArray(),
                 testAssemblies = options.RequireTests().ToArray(),
                 outputDirectory = output,
                 guardSeconds = options.GuardSeconds,
@@ -100,7 +100,7 @@ namespace UniMutation.Editor.Preparation
                 since = options.Since,
                 changedFiles = response.changedFiles,
                 exclude = options.Exclude,
-                switchTypeName = response.switchTypeName,
+                switches = response.switches,
                 plan = plan,
                 catalog = response.mutants.ToList(),
             };
@@ -114,10 +114,24 @@ namespace UniMutation.Editor.Preparation
 
         private static PrepareRequestData BuildRequest(CommandLineOptions options, SessionPaths paths, bool dryRun)
         {
-            TargetAssembly target = TargetAssembly.Resolve(options.RequireTarget(), options.RequireTests(), paths.ProjectRoot);
             return new PrepareRequestData
             {
                 projectRoot = paths.ProjectRoot,
+                targets = options.RequireTargets()
+                    .Select(name => ToData(TargetAssembly.Resolve(name, options.RequireTests(), paths.ProjectRoot)))
+                    .ToArray(),
+                mutatorTypes = options.Mutators.ToArray(),
+                since = options.Since,
+                exclude = options.Exclude,
+                dryRun = dryRun,
+                sessionDirectory = paths.SessionDirectory,
+            };
+        }
+
+        private static PrepareTargetData ToData(TargetAssembly target)
+        {
+            return new PrepareTargetData
+            {
                 assemblyName = target.AssemblyName,
                 asmdefDirectory = target.AsmdefDirectory,
                 sourceFiles = target.SourceFiles.ToArray(),
@@ -125,11 +139,6 @@ namespace UniMutation.Editor.Preparation
                 references = target.References.ToArray(),
                 languageVersion = target.LanguageVersion,
                 allowUnsafeCode = target.AllowUnsafeCode,
-                mutatorTypes = options.Mutators.ToArray(),
-                since = options.Since,
-                exclude = options.Exclude,
-                dryRun = dryRun,
-                sessionDirectory = paths.SessionDirectory,
             };
         }
 

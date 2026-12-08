@@ -11,7 +11,7 @@ namespace UniMutation.Editor.Protocol
     {
         public string projectRoot = "";
 
-        public string targetAssembly = "";
+        public string[] targetAssemblies = Array.Empty<string>();
 
         public string unityVersion = "";
 
@@ -21,7 +21,7 @@ namespace UniMutation.Editor.Protocol
         /// <summary>The regular expressions that chose the tests by name, or none when all the tests ran.</summary>
         public string[] testFilters = Array.Empty<string>();
 
-        /// <summary>The git revision the run was limited to the changes since, or "" when it mutated the whole target.</summary>
+        /// <summary>The git revision the run was limited to the changes since, or "" when it mutated all the sources.</summary>
         public string since = "";
 
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>

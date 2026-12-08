@@ -57,8 +57,7 @@ namespace UniMutation.Worker.Tests.Reporting
             SessionWorkspace.Apply(sessionDirectory, new GenerationResult(
                 new List<MutantRecord>(),
                 new[] { new ModifiedFile(sourcePath, ContentHash.Sha256Hex(File.ReadAllBytes(sourcePath)), "class A { /* mutated */ }") },
-                Path.Combine(root, "Assets", "Target", SwitchSource.FileName),
-                "namespace UniMutation.Generated { }",
+                Array.Empty<GeneratedSwitch>(),
                 Array.Empty<string>()));
 
             ReportBuilder.Write(Input(), manifestPath, outputDirectory);
@@ -130,7 +129,7 @@ namespace UniMutation.Worker.Tests.Reporting
             return new ReportInput
             {
                 ProjectRoot = root,
-                TargetAssembly = "Target",
+                TargetAssemblies = new[] { "Target" },
                 UnityVersion = "6000.0.85f2",
                 FrameworkVersion = "0.1.0",
                 Mutants = new[]

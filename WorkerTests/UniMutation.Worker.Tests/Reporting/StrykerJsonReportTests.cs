@@ -101,7 +101,7 @@ namespace UniMutation.Worker.Tests.Reporting
             ReportInput input = new ReportInput
             {
                 ProjectRoot = "/project",
-                TargetAssembly = "Target",
+                TargetAssemblies = new[] { "Target" },
                 UnityVersion = "6000.0.85f2",
                 FrameworkVersion = "0.1.0",
                 Tests = new[]

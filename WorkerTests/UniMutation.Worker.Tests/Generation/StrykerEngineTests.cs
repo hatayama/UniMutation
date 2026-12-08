@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using Stryker.Abstractions;
+using Stryker.Configuration;
 using Stryker.Core.Mutants;
 using UniMutation.Worker.Generation;
 
@@ -72,7 +73,7 @@ class C
             string text = mutated.ToString();
             text.ShouldContain("global::UniMutation.Generated.MutantSwitch.Is(");
             text.ShouldContain("UniMutation.Generated.MutantContext.TrackValue(");
-            TestCompilation.Errors(text, SwitchSource.Text).ShouldBeEmpty();
+            TestCompilation.Errors(text, new SwitchSource(1).Text).ShouldBeEmpty();
             CompileTrees(mutated).ShouldBeEmpty();
         }
 
@@ -102,7 +103,7 @@ class C
             SyntaxTree mutated = Mutate(source, new[] { type }, out CsharpMutantOrchestrator orchestrator);
 
             orchestrator.Mutants.Select(mutant => mutant.Mutation.Type.ToString()).Distinct().ShouldBe(new[] { type });
-            TestCompilation.Errors(mutated.ToString(), SwitchSource.Text).ShouldBeEmpty();
+            TestCompilation.Errors(mutated.ToString(), new SwitchSource(1).Text).ShouldBeEmpty();
             CompileTrees(mutated).ShouldBeEmpty();
         }
 
@@ -112,7 +113,7 @@ class C
         [TestMethod]
         public void CreateOrchestrator_NoTypes_Throws()
         {
-            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(Array.Empty<string>()));
+            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(Array.Empty<string>(), new SwitchSource(1), new BasicIdProvider()));
         }
 
         /// <summary>
@@ -121,7 +122,7 @@ class C
         [TestMethod]
         public void CreateOrchestrator_UnknownType_Throws()
         {
-            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(new[] { "Arithmetic", "NoSuchMutator" }));
+            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(new[] { "Arithmetic", "NoSuchMutator" }, new SwitchSource(1), new BasicIdProvider()));
         }
 
         /// <summary>
@@ -130,7 +131,7 @@ class C
         [TestMethod]
         public void CreateOrchestrator_UnsupportedType_Throws()
         {
-            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(new[] { "Regex" }));
+            Should.Throw<ArgumentException>(() => StrykerEngine.CreateOrchestrator(new[] { "Regex" }, new SwitchSource(1), new BasicIdProvider()));
         }
 
         private static IReadOnlyCollection<Mutator> MutateAndGetTypes(string source, string[] mutatorTypes)
@@ -147,7 +148,7 @@ class C
                 new[] { tree },
                 TestCompilation.ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            orchestrator = StrykerEngine.CreateOrchestrator(mutatorTypes);
+            orchestrator = StrykerEngine.CreateOrchestrator(mutatorTypes, new SwitchSource(1), new BasicIdProvider());
             return orchestrator.Mutate(tree, compilation.GetSemanticModel(tree));
         }
 
@@ -157,7 +158,7 @@ class C
             CSharpParseOptions parseOptions = new CSharpParseOptions(LanguageVersion.CSharp9);
             CSharpCompilation compilation = CSharpCompilation.Create(
                 "Target",
-                new[] { mutated, CSharpSyntaxTree.ParseText(SwitchSource.Text, parseOptions) },
+                new[] { mutated, CSharpSyntaxTree.ParseText(new SwitchSource(1).Text, parseOptions) },
                 TestCompilation.ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             return compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();

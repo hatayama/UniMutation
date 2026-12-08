@@ -31,20 +31,20 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
-        /// Every option is read, wherever it sits among Unity's arguments, and the test assemblies are split at commas.
+        /// Every option is read, wherever it sits among Unity's arguments, and the assemblies are split at commas.
         /// </summary>
         [Test]
         public void Parse_AllOptions_ReadsEach()
         {
             CommandLineOptions options = CommandLineOptions.Parse(new[]
             {
-                "-batchmode", "-uniMutationTarget", "Game.Core", "-projectPath", "/project",
+                "-batchmode", "-uniMutationTarget", "Game.Core, Game.Other", "-projectPath", "/project",
                 "-uniMutationTests", "Game.Core.Tests,Game.Other.Tests", "-uniMutationOutput", Output,
                 "-uniMutationGuardSeconds", "3", "-uniMutationRunSeconds", "40", "-uniMutationLogLimit", "500",
                 "-uniMutationDryRun", "-uniMutationFindUselessTests",
             });
 
-            Assert.That(options.RequireTarget(), Is.EqualTo("Game.Core"));
+            Assert.That(options.RequireTargets(), Is.EqualTo(new List<string> { "Game.Core", "Game.Other" }));
             Assert.That(options.RequireTests(), Is.EqualTo(new List<string> { "Game.Core.Tests", "Game.Other.Tests" }));
             Assert.That(options.RequireOutput(), Is.EqualTo(Output));
             Assert.That(options.GuardSeconds, Is.EqualTo(3));
@@ -95,11 +95,14 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
-        /// The output folder must be an absolute path, and the test assembly list must not have empty or blank names.
+        /// The output folder must be an absolute path, the lists of assemblies must not have empty or blank names, and a target must
+        /// not be named twice.
         /// </summary>
         [TestCase("-uniMutationOutput reports/run")]
         [TestCase("-uniMutationTests A,,B")]
         [TestCase("-uniMutationTests A,\t")]
+        [TestCase("-uniMutationTarget A,,B")]
+        [TestCase("-uniMutationTarget A,B,A")]
         public void Parse_BadValue_Throws(string args)
         {
             Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(args.Split(' ')));
@@ -114,7 +117,7 @@ namespace UniMutation.Editor.Tests.Cli
         {
             CommandLineOptions options = CommandLineOptions.Parse(new[] { "-batchmode" });
 
-            Assert.Throws<ArgumentException>(() => options.RequireTarget());
+            Assert.Throws<ArgumentException>(() => options.RequireTargets());
             Assert.Throws<ArgumentException>(() => options.RequireTests());
             Assert.Throws<ArgumentException>(() => options.RequireOutput());
         }

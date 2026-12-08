@@ -84,8 +84,10 @@ namespace UniMutation.Worker
                 {
                     Mutants = result.Mutants.ToArray(),
                     ModifiedFiles = result.ModifiedFiles.Select(file => file.Path).ToArray(),
-                    CreatedFiles = new[] { result.SwitchPath },
-                    SwitchTypeName = SwitchSource.TypeName,
+                    CreatedFiles = result.Switches.Select(added => added.Path).ToArray(),
+                    Switches = result.Switches
+                        .Select(added => new SwitchRecord { AssemblyName = added.AssemblyName, TypeName = added.TypeName })
+                        .ToArray(),
                     ChangedFiles = result.ChangedFiles.ToArray(),
                 };
                 if (request.DryRun)

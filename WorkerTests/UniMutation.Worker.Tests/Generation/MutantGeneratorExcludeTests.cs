@@ -70,11 +70,17 @@ namespace UniMutation.Worker.Tests.Generation
             return new PrepareRequest
             {
                 ProjectRoot = root,
-                AssemblyName = "Target",
-                AsmdefDirectory = Path.GetDirectoryName(own)!,
-                SourceFiles = new[] { own, shared },
-                References = TestCompilation.ReferencePaths().ToArray(),
-                LanguageVersion = "9.0",
+                Targets = new[]
+                {
+                    new PrepareTarget
+                    {
+                        AssemblyName = "Target",
+                        AsmdefDirectory = Path.GetDirectoryName(own)!,
+                        SourceFiles = new[] { own, shared },
+                        References = TestCompilation.ReferencePaths().ToArray(),
+                        LanguageVersion = "9.0",
+                    },
+                },
                 MutatorTypes = new[] { "Arithmetic" },
                 Exclude = exclude,
                 DryRun = true,

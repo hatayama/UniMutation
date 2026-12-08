@@ -32,15 +32,15 @@ namespace UniMutation.Editor.Cli
         private const string TestFilterName = "-uniMutationTestFilter";
         private const string FindUselessTestsName = "-uniMutationFindUselessTests";
 
-        private readonly string target;
+        private readonly IReadOnlyList<string> targets;
         private readonly IReadOnlyList<string> tests;
         private readonly string output;
 
         private CommandLineOptions(
-            string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
+            IReadOnlyList<string> targets, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
             IReadOnlyList<string> mutators, string since, string exclude, IReadOnlyList<string> testFilters, bool findUselessTests)
         {
-            this.target = target;
+            this.targets = targets;
             this.tests = tests;
             this.output = output;
             GuardSeconds = guardSeconds;
@@ -128,8 +128,8 @@ namespace UniMutation.Editor.Cli
             }
 
             return new CommandLineOptions(
-                ValueOrEmpty(values, TargetName),
-                values.TryGetValue(TestsName, out string testList) ? SplitNames(testList) : Array.Empty<string>(),
+                values.TryGetValue(TargetName, out string targetList) ? SplitTargets(targetList) : Array.Empty<string>(),
+                values.TryGetValue(TestsName, out string testList) ? SplitNames(TestsName, testList) : Array.Empty<string>(),
                 values.TryGetValue(OutputName, out string outputPath) ? AbsolutePath(outputPath) : "",
                 PositiveOrDefault(values, GuardSecondsName, DefaultGuardSeconds),
                 PositiveOrDefault(values, RunSecondsName, DefaultRunSeconds),
@@ -142,23 +142,18 @@ namespace UniMutation.Editor.Cli
                 flags.Contains(FindUselessTestsName));
         }
 
-        /// <summary>The name of the assembly to mutate.</summary>
+        /// <summary>The names of the assemblies to mutate, each once.</summary>
         /// <exception cref="ArgumentException">-uniMutationTarget was not given.</exception>
-        public string RequireTarget()
+        public IReadOnlyList<string> RequireTargets()
         {
-            return Require(target, TargetName);
+            return RequireNames(targets, TargetName);
         }
 
-        /// <summary>The names of the test assemblies that test the target.</summary>
+        /// <summary>The names of the test assemblies that test the targets.</summary>
         /// <exception cref="ArgumentException">-uniMutationTests was not given.</exception>
         public IReadOnlyList<string> RequireTests()
         {
-            if (tests.Count == 0)
-            {
-                throw new ArgumentException(LauncherName(TestsName) + " is required.");
-            }
-
-            return tests;
+            return RequireNames(tests, TestsName);
         }
 
         /// <summary>The absolute path of the folder the reports go to.</summary>
@@ -188,25 +183,27 @@ namespace UniMutation.Editor.Cli
             return values.TryGetValue(name, out string value) ? value : "";
         }
 
-        private static IReadOnlyList<string> SplitNames(string list)
+        private static IReadOnlyList<string> SplitNames(string option, string list)
         {
             string[] names = list.Split(',').Select(name => name.Trim()).ToArray();
             if (names.Any(name => name.Length == 0))
             {
-                throw new ArgumentException(LauncherName(TestsName) + " has an empty name: '" + list + "'.");
+                throw new ArgumentException(LauncherName(option) + " has an empty name: '" + list + "'.");
             }
 
             return names;
         }
 
+        private static IReadOnlyList<string> SplitTargets(string list)
+        {
+            IReadOnlyList<string> names = SplitNames(TargetName, list);
+            RejectRepeatedName(TargetName, names, list);
+            return names;
+        }
+
         private static IReadOnlyList<string> SplitMutators(string list)
         {
-            string[] names = list.Split(',').Select(name => name.Trim()).ToArray();
-            if (names.Any(name => name.Length == 0))
-            {
-                throw new ArgumentException(LauncherName(MutatorsName) + " has an empty name: '" + list + "'.");
-            }
-
+            IReadOnlyList<string> names = SplitNames(MutatorsName, list);
             string unknown = names.FirstOrDefault(name => !MutatorNames.All.Contains(name));
             if (unknown != null)
             {
@@ -214,14 +211,18 @@ namespace UniMutation.Editor.Cli
                     "Unknown mutator type '" + unknown + "'. Supported: " + string.Join(", ", MutatorNames.All) + ".");
             }
 
-            // A name given twice is most likely a typo for another type, which would then be left out without a word.
+            RejectRepeatedName(MutatorsName, names, list);
+            return names;
+        }
+
+        // A name given twice is most likely a typo for another one, which would then be left out without a word.
+        private static void RejectRepeatedName(string option, IReadOnlyList<string> names, string list)
+        {
             string repeated = names.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key).FirstOrDefault();
             if (repeated != null)
             {
-                throw new ArgumentException(LauncherName(MutatorsName) + " names '" + repeated + "' more than once: '" + list + "'.");
+                throw new ArgumentException(LauncherName(option) + " names '" + repeated + "' more than once: '" + list + "'.");
             }
-
-            return names;
         }
 
         // The same form as Unity's own -testFilter. The Test Framework would only meet a bad expression when the tests
@@ -311,6 +312,16 @@ namespace UniMutation.Editor.Cli
             }
 
             return value;
+        }
+
+        private static IReadOnlyList<string> RequireNames(IReadOnlyList<string> names, string option)
+        {
+            if (names.Count == 0)
+            {
+                throw new ArgumentException(LauncherName(option) + " is required.");
+            }
+
+            return names;
         }
 
         private static string Require(string value, string name)

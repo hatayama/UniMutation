@@ -11,7 +11,7 @@ namespace UniMutation.Editor.Session
     [Serializable]
     internal sealed class SessionState
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         public const string Prepared = "Prepared";
         public const string Running = "Running";
@@ -32,7 +32,7 @@ namespace UniMutation.Editor.Session
         /// <summary><see cref="Prepared"/>, <see cref="Running"/>, <see cref="Finished"/> or <see cref="Failed"/>.</summary>
         public string phase = "";
 
-        public string targetAssembly = "";
+        public string[] targetAssemblies = Array.Empty<string>();
 
         public string[] testAssemblies = Array.Empty<string>();
 
@@ -51,7 +51,7 @@ namespace UniMutation.Editor.Session
         /// <summary>Only look for tests that never fail, and stop using a test once it has failed.</summary>
         public bool findUselessTests;
 
-        /// <summary>The git revision the run is limited to the changes since, or "" when it mutates the whole target.</summary>
+        /// <summary>The git revision the run is limited to the changes since, or "" when it mutates all the sources.</summary>
         public string since = "";
 
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
@@ -60,8 +60,8 @@ namespace UniMutation.Editor.Session
         /// <summary>The regular expression for the sources that are not mutated, or "" when none are left out.</summary>
         public string exclude = "";
 
-        /// <summary>Full name of the generated switch type in the target assembly.</summary>
-        public string switchTypeName = "";
+        /// <summary>The generated switches: one for every target with a mutant to run.</summary>
+        public SwitchData[] switches = Array.Empty<SwitchData>();
 
         /// <summary>
         /// Ids of the mutants to run, in the order they run: ascending, except that a search for useless tests brings each

@@ -3,31 +3,15 @@ using System;
 namespace UniMutation.Worker.Protocol
 {
     /// <summary>
-    /// What the editor asks the worker to mutate: one assembly's sources with the settings Unity compiles them with.
+    /// What the editor asks the worker to mutate, and how.
     /// </summary>
     internal sealed class PrepareRequest
     {
         /// <summary>Absolute path of the Unity project root.</summary>
         public string ProjectRoot { get; set; } = "";
 
-        /// <summary>Assembly name of the target asmdef.</summary>
-        public string AssemblyName { get; set; } = "";
-
-        /// <summary>Absolute path of the folder holding the target asmdef; the switch file is created here.</summary>
-        public string AsmdefDirectory { get; set; } = "";
-
-        /// <summary>Absolute paths of the target sources.</summary>
-        public string[] SourceFiles { get; set; } = Array.Empty<string>();
-
-        public string[] Defines { get; set; } = Array.Empty<string>();
-
-        /// <summary>Absolute paths of the referenced DLLs.</summary>
-        public string[] References { get; set; } = Array.Empty<string>();
-
-        /// <summary>C# language version, for example "9.0".</summary>
-        public string LanguageVersion { get; set; } = "";
-
-        public bool AllowUnsafeCode { get; set; }
+        /// <summary>The assemblies to mutate. Their mutants share one sequence of ids.</summary>
+        public PrepareTarget[] Targets { get; set; } = Array.Empty<PrepareTarget>();
 
         /// <summary>Stryker mutator names to apply, for example "Arithmetic".</summary>
         public string[] MutatorTypes { get; set; } = Array.Empty<string>();

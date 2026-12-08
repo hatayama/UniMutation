@@ -14,11 +14,11 @@ namespace UniMutation.Editor.Protocol
         /// <summary>Absolute paths of the rewritten sources.</summary>
         public string[] modifiedFiles = Array.Empty<string>();
 
-        /// <summary>Absolute paths of the files created, such as the switch.</summary>
+        /// <summary>Absolute paths of the files created, which are the switches.</summary>
         public string[] createdFiles = Array.Empty<string>();
 
-        /// <summary>Full name of the generated switch type the runner sets the active mutant on.</summary>
-        public string switchTypeName = "";
+        /// <summary>One for every target with a mutant to run.</summary>
+        public SwitchData[] switches = Array.Empty<SwitchData>();
 
         /// <summary>
         /// The sources changed since the request's revision, relative to the project with '/'. Empty without a revision.

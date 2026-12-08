@@ -33,13 +33,19 @@ namespace UniMutation.Worker.Tests.Commands
             PrepareRequest request = new PrepareRequest
             {
                 ProjectRoot = "/p",
-                AssemblyName = "Target",
-                AsmdefDirectory = "/p/Assets/Target",
-                SourceFiles = new[] { "/p/Assets/Target/A.cs", "/p/Assets/Target/B.cs" },
-                Defines = new[] { "UNITY_EDITOR" },
-                References = new[] { "/r/UnityEngine.dll" },
-                LanguageVersion = "9.0",
-                AllowUnsafeCode = true,
+                Targets = new[]
+                {
+                    new PrepareTarget
+                    {
+                        AssemblyName = "Target",
+                        AsmdefDirectory = "/p/Assets/Target",
+                        SourceFiles = new[] { "/p/Assets/Target/A.cs", "/p/Assets/Target/B.cs" },
+                        Defines = new[] { "UNITY_EDITOR" },
+                        References = new[] { "/r/UnityEngine.dll" },
+                        LanguageVersion = "9.0",
+                        AllowUnsafeCode = true,
+                    },
+                },
                 MutatorTypes = new[] { "Arithmetic", "Equality" },
                 Since = "origin/main",
                 Exclude = "/Generated/",
@@ -63,7 +69,7 @@ namespace UniMutation.Worker.Tests.Commands
                 Mutants = new[] { SampleMutant() },
                 ModifiedFiles = new[] { "/p/Assets/Target/A.cs" },
                 CreatedFiles = new[] { "/p/Assets/Target/UniMutation.MutantSwitch.g.cs" },
-                SwitchTypeName = "UniMutation.Generated.MutantSwitch",
+                Switches = new[] { new SwitchRecord { AssemblyName = "Target", TypeName = "UniMutation.Generated.MutantSwitch" } },
                 ChangedFiles = new[] { "Assets/Target/A.cs" },
             };
 
@@ -81,7 +87,7 @@ namespace UniMutation.Worker.Tests.Commands
             ReportInput input = new ReportInput
             {
                 ProjectRoot = "/p",
-                TargetAssembly = "Target",
+                TargetAssemblies = new[] { "Target" },
                 UnityVersion = "6000.0.85f2",
                 FrameworkVersion = "0.1.0",
                 TestFilters = new[] { "^Game", "!Slow" },
@@ -126,7 +132,7 @@ namespace UniMutation.Worker.Tests.Commands
             string text = File.ReadAllText(path);
             text.ShouldContain("\"projectRoot\":\"/p\"");
             text.ShouldContain("\"dryRun\":true");
-            text.ShouldContain("\"sourceFiles\":[]");
+            text.ShouldContain("\"targets\":[]");
         }
 
         /// <summary>

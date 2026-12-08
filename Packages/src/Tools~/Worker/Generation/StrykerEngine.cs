@@ -27,21 +27,19 @@ namespace UniMutation.Worker.Generation
             Mutator.Linq, Mutator.Initializer, Mutator.Statement, Mutator.Block, Mutator.Math, Mutator.StringMethod,
         };
 
-        // The generated switch defines MutantContext in this namespace. global:: keeps a namespace or type named
-        // UniMutation in the user's code from capturing the lookup, as in the selector.
-        private const string HelperNamespace = "global::UniMutation.Generated";
-
         /// <summary>
-        /// Creates an orchestrator that produces only <paramref name="mutatorTypes"/>, given as Stryker mutator names.
+        /// Creates an orchestrator that produces only <paramref name="mutatorTypes"/>, given as Stryker mutator names. Its mutants
+        /// are selected through <paramref name="switchSource"/> and get their ids from <paramref name="ids"/>.
         /// </summary>
         /// <exception cref="ArgumentException">The list is empty, or a name is not one of <see cref="SupportedTypes"/>.</exception>
-        public static CsharpMutantOrchestrator CreateOrchestrator(IReadOnlyCollection<string> mutatorTypes)
+        public static CsharpMutantOrchestrator CreateOrchestrator(
+            IReadOnlyCollection<string> mutatorTypes, SwitchSource switchSource, IProvideId ids)
         {
             IReadOnlyCollection<Mutator> allowedTypes = ParseTypes(mutatorTypes);
             CodeInjection injection = new CodeInjection
             {
-                SelectorExpression = SwitchSource.SelectorExpression,
-                HelperNamespace = HelperNamespace,
+                SelectorExpression = switchSource.SelectorExpression,
+                HelperNamespace = switchSource.HelperNamespace,
             };
             // OptimizationMode None keeps Stryker from adding coverage markers to static constructors and static
             // field initializers; property initializers are still wrapped, which the switch source handles.
@@ -49,6 +47,7 @@ namespace UniMutation.Worker.Generation
             {
                 MutationLevel = MutationLevel.Complete,
                 OptimizationMode = OptimizationModes.None,
+                MutantIdProvider = ids,
             };
             // Stryker's own default list, in its order, without the two mutators that were not ported. The filter goes by
             // the type of each mutation, not by the mutator, so a mutator can add mutants to another requested type: the

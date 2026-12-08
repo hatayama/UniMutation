@@ -9,7 +9,7 @@ namespace UniMutation.Worker.Protocol
     {
         public string ProjectRoot { get; set; } = "";
 
-        public string TargetAssembly { get; set; } = "";
+        public string[] TargetAssemblies { get; set; } = Array.Empty<string>();
 
         public string UnityVersion { get; set; } = "";
 
@@ -19,7 +19,7 @@ namespace UniMutation.Worker.Protocol
         /// <summary>The regular expressions that chose the tests by name, or none when all the tests ran.</summary>
         public string[] TestFilters { get; set; } = Array.Empty<string>();
 
-        /// <summary>The git revision the run was limited to the changes since, or "" when it mutated the whole target.</summary>
+        /// <summary>The git revision the run was limited to the changes since, or "" when it mutated all the sources.</summary>
         public string Since { get; set; } = "";
 
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>

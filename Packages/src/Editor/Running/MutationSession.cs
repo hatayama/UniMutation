@@ -81,7 +81,7 @@ namespace UniMutation.Editor.Running
             SessionStore.Save(paths.StatePath, state);
             Debug.Log(LogPrefix + "attempt " + state.attempt + ": " + state.nextIndex + " of " + state.plan.Count + " mutants done");
 
-            SwitchAccess switchAccess = SwitchAccess.Resolve(state.switchTypeName, state.targetAssembly);
+            SwitchAccess switchAccess = SwitchAccess.Resolve(state.switches);
             TestJobs testJobs = TestJobs.Resolve();
             LogGuard logGuard = LogGuard.Install(state.logLimit, switchAccess);
             TestRunnerApi api = ScriptableObject.CreateInstance<TestRunnerApi>();
