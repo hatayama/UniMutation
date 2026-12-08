@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `--find-useless-tests` goes on with a test until one of its own checks fails, so it takes more mutants than before.
+- With `--test-filter`, a mutant that needs all the matching tests starts faster in a project with many tests.
 
 ### Fixed
 

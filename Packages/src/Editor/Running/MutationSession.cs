@@ -362,6 +362,13 @@ namespace UniMutation.Editor.Running
 
         private Filter FilterFor(string[] testNames)
         {
+            // Once the tests are known, their names replace the filter of the user. The framework matches a regular expression with
+            // every test of the project several times per run, which took 18 seconds for 26 tests in a project with 10,000.
+            if (testNames.Length == 0 && reach != null && state.testFilters.Length > 0)
+            {
+                testNames = state.tests.Select(test => test.fullName).Distinct().ToArray();
+            }
+
             if (testNames.Length == 0)
             {
                 return new Filter { testMode = TestMode.EditMode, assemblyNames = state.testAssemblies, groupNames = state.testFilters };
