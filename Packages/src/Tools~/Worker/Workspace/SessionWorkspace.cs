@@ -45,11 +45,11 @@ namespace UniMutation.Worker.Workspace
 
         /// <summary>
         /// Backs up the sources in <paramref name="result"/>, records them in the session's manifest, then writes the
-        /// mutated sources and the switch. Nothing is written when a check fails.
+        /// mutated sources and the switches. Nothing is written when a check fails.
         /// </summary>
         /// <exception cref="ManifestExistsException">An earlier session has not been restored.</exception>
         /// <exception cref="InvalidRequestException">The session folder is not absolute, a source changed after the
-        /// generation, or the switch file already exists.</exception>
+        /// generation, or a switch file already exists.</exception>
         public static void Apply(string sessionDirectory, GenerationResult result)
         {
             EnsureRestored(sessionDirectory);
@@ -58,9 +58,10 @@ namespace UniMutation.Worker.Workspace
             List<ModifiedFile> files = result.ModifiedFiles.OrderBy(file => file.Path, StringComparer.Ordinal).ToList();
             // The backups are written from the bytes that were checked, so a backup is exactly what the hash vouches for.
             List<byte[]> originals = files.Select(ReadUnchanged).ToList();
-            if (File.Exists(result.SwitchPath))
+            GeneratedSwitch? leftOver = result.Switches.FirstOrDefault(added => File.Exists(added.Path));
+            if (leftOver != null)
             {
-                throw new InvalidRequestException("The switch file already exists: " + result.SwitchPath);
+                throw new InvalidRequestException("The switch file already exists: " + leftOver.Path);
             }
 
             string backupDirectory = Path.Combine(sessionDirectory, BackupDirectoryName);
@@ -82,13 +83,13 @@ namespace UniMutation.Worker.Workspace
                 });
             }
 
-            byte[] switchBytes = Utf8WithoutBom.GetBytes(result.SwitchText);
-            entries.Add(new ManifestEntry
+            List<byte[]> switchBytes = result.Switches.Select(added => Utf8WithoutBom.GetBytes(added.Text)).ToList();
+            entries.AddRange(result.Switches.Select((added, index) => new ManifestEntry
             {
-                Path = result.SwitchPath,
+                Path = added.Path,
                 Kind = ManifestEntry.Created,
-                MutatedSha256 = ContentHash.Sha256Hex(switchBytes),
-            });
+                MutatedSha256 = ContentHash.Sha256Hex(switchBytes[index]),
+            }));
 
             WriteManifest(manifestPath, WorkspaceManifest.Applying, entries);
             for (int index = 0; index < files.Count; index++)
@@ -96,7 +97,11 @@ namespace UniMutation.Worker.Workspace
                 File.WriteAllBytes(files[index].Path, mutated[index]);
             }
 
-            File.WriteAllBytes(result.SwitchPath, switchBytes);
+            for (int index = 0; index < switchBytes.Count; index++)
+            {
+                File.WriteAllBytes(result.Switches[index].Path, switchBytes[index]);
+            }
+
             WriteManifest(manifestPath, WorkspaceManifest.Applied, entries);
         }
 
@@ -228,7 +233,7 @@ namespace UniMutation.Worker.Workspace
                 throw new InvalidManifestException(manifestPath + " has the unknown status '" + manifest.Status + "'.");
             }
 
-            // Apply always records at least the switch it creates, so an empty list means the manifest lost its entries.
+            // Apply always records at least one switch it creates, so an empty list means the manifest lost its entries.
             if (manifest.Entries == null || manifest.Entries.Length == 0)
             {
                 throw new InvalidManifestException(manifestPath + " has no entries.");

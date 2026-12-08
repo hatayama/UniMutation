@@ -1,7 +1,9 @@
 {
     "name": "UniMutation.Sample.ExtendedTarget",
     "rootNamespace": "",
-    "references": [],
+    "references": [
+        "UniMutation.Sample.Target"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Stryker.Abstractions;
+using Stryker.Configuration;
 using Stryker.Core.Mutants;
 using UniMutation.Worker.Changes;
 using UniMutation.Worker.Protocol;
@@ -14,9 +15,10 @@ using UniMutation.Worker.Protocol;
 namespace UniMutation.Worker.Generation
 {
     /// <summary>
-    /// Entry point of mutant generation: from one assembly's sources to the mutants and the rewritten sources that
-    /// compile with the switch, with guards in place. A request with a revision gets mutants only in the sources changed
-    /// since it, and one with an expression to exclude gets none in the sources that match. It only reads files; writing them is the caller's job.
+    /// Entry point of mutant generation: from the sources of the target assemblies to the mutants and the rewritten sources
+    /// that compile with the switches, with guards in place. A request with a revision gets mutants only in the sources
+    /// changed since it, and one with an expression to exclude gets none in the sources that match. It only reads files;
+    /// writing them is the caller's job.
     /// </summary>
     internal static class MutantGenerator
     {
@@ -30,13 +32,32 @@ namespace UniMutation.Worker.Generation
         /// <exception cref="InternalGenerationException">The generated text does not compile, which is a bug.</exception>
         public static GenerationResult Generate(PrepareRequest request)
         {
-            LanguageVersion languageVersion = Validate(request);
-            CsharpMutantOrchestrator orchestrator = StrykerEngine.CreateOrchestrator(request.MutatorTypes);
+            Validate(request);
+            IReadOnlySet<string> excluded = Excluded(request);
+            // One provider for all the targets: a run switches mutants by id, whatever assembly they are in.
+            BasicIdProvider ids = new BasicIdProvider();
+            List<GenerationResult> results = request.Targets
+                .Select((target, index) => GenerateTarget(request, target, excluded, new SwitchSource(index + 1), ids))
+                .ToList();
+            return new GenerationResult(
+                results.SelectMany(result => result.Mutants).ToList(),
+                results.SelectMany(result => result.ModifiedFiles).ToList(),
+                results.SelectMany(result => result.Switches).ToList(),
+                results.SelectMany(result => result.ChangedFiles).ToList());
+        }
+
+        // The other targets take part as the assemblies they were compiled to. Mutating one changes no declaration, so this
+        // one also compiles against its mutated code.
+        private static GenerationResult GenerateTarget(
+            PrepareRequest request, PrepareTarget target, IReadOnlySet<string> excluded, SwitchSource switchSource, IProvideId ids)
+        {
+            LanguageVersion languageVersion = ValidateTarget(target);
+            CsharpMutantOrchestrator orchestrator = StrykerEngine.CreateOrchestrator(request.MutatorTypes, switchSource, ids);
             CSharpParseOptions parseOptions = new CSharpParseOptions(
-                languageVersion, DocumentationMode.Parse, SourceCodeKind.Regular, request.Defines);
+                languageVersion, DocumentationMode.Parse, SourceCodeKind.Regular, target.Defines);
 
             // Ordinal order makes the mutant ids the same on every run, whatever order the editor lists the files in.
-            List<string> sourcePaths = request.SourceFiles.OrderBy(path => path, StringComparer.Ordinal).ToList();
+            List<string> sourcePaths = target.SourceFiles.OrderBy(path => path, StringComparer.Ordinal).ToList();
             Dictionary<string, string> originalSha256 = new Dictionary<string, string>(StringComparer.Ordinal);
             Dictionary<string, string> originalText = new Dictionary<string, string>(StringComparer.Ordinal);
             List<SyntaxTree> trees = new List<SyntaxTree>();
@@ -48,30 +69,30 @@ namespace UniMutation.Worker.Generation
                 trees.Add(CSharpSyntaxTree.ParseText(originalText[path], parseOptions, path, Encoding.UTF8));
             }
 
-            string switchPath = Path.Combine(request.AsmdefDirectory, SwitchSource.FileName);
+            string switchPath = Path.Combine(target.AsmdefDirectory, SwitchSource.FileName);
             if (File.Exists(switchPath))
             {
                 throw new InvalidRequestException("The switch file of an earlier run is still there: " + switchPath);
             }
 
-            SyntaxTree switchTree = CSharpSyntaxTree.ParseText(SwitchSource.Text, parseOptions, switchPath, Encoding.UTF8);
+            SyntaxTree switchTree = CSharpSyntaxTree.ParseText(switchSource.Text, parseOptions, switchPath, Encoding.UTF8);
             CSharpCompilation original = CSharpCompilation.Create(
-                request.AssemblyName,
+                target.AssemblyName,
                 trees.Append(switchTree),
-                request.References.Distinct(StringComparer.Ordinal).Select(path => MetadataReference.CreateFromFile(path)),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: request.AllowUnsafeCode));
+                target.References.Distinct(StringComparer.Ordinal).Select(path => MetadataReference.CreateFromFile(path)),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: target.AllowUnsafeCode));
             List<Diagnostic> originalErrors = Errors(original.GetDiagnostics());
             if (originalErrors.Count > 0)
             {
-                throw new OriginalDoesNotCompileException(Describe("The target sources do not compile:", originalErrors));
+                throw new OriginalDoesNotCompileException(Describe("The sources of " + target.AssemblyName + " do not compile:", originalErrors));
             }
 
             // The sources that are not mutated still take part in the compilation, because the others use them.
             IReadOnlyList<string> changed = request.Since.Length == 0
                 ? Array.Empty<string>()
-                : ChangedSources.Since(request.Since, request.AsmdefDirectory, sourcePaths);
+                : ChangedSources.Since(request.Since, target.AsmdefDirectory, sourcePaths);
             IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed)
-                .Except(Excluded(request, sourcePaths), StringComparer.Ordinal)
+                .Where(path => !excluded.Contains(path))
                 .ToHashSet(StringComparer.Ordinal);
             CompilationContent content = new CompilationContent(original);
             foreach (SyntaxTree tree in trees.Where(tree => mutated.Contains(tree.FilePath)))
@@ -85,14 +106,20 @@ namespace UniMutation.Worker.Generation
                 .Select(mutant => MutantRecords.ToRecord(mutant, rolledBack, request.ProjectRoot))
                 .ToList();
 
+            List<string> changedFiles = changed.Select(path => ProjectPath.Relative(request.ProjectRoot, path)).ToList();
             // Only mutants that are actually switched in the source get guards; the others never run.
             IReadOnlySet<int> pending = records
                 .Where(record => record.Status == MutantRecords.Pending)
                 .Select(record => record.Id)
                 .ToHashSet();
+            if (pending.Count == 0)
+            {
+                return new GenerationResult(records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles);
+            }
+
             foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => tree.FilePath != switchPath).ToList())
             {
-                content.ReplaceSyntaxTree(tree, TokenSeparator.SeparateMutations(GuardInjector.Inject(tree, pending)));
+                content.ReplaceSyntaxTree(tree, TokenSeparator.SeparateMutations(GuardInjector.Inject(tree, pending, switchSource)));
             }
 
             // Unity compiles the text, not the in-memory trees, so the check parses the text again. A tree whose text
@@ -129,58 +156,78 @@ namespace UniMutation.Worker.Generation
             return new GenerationResult(
                 records,
                 modifiedFiles,
-                switchPath,
-                SwitchSource.Text,
-                changed.Select(path => ProjectPath.Relative(request.ProjectRoot, path)).ToList());
+                new[] { new GeneratedSwitch(target.AssemblyName, switchSource.TypeName, switchPath, switchSource.Text) },
+                changedFiles);
         }
 
-        private static IReadOnlyList<string> Excluded(PrepareRequest request, IReadOnlyList<string> sourcePaths)
+        private static IReadOnlySet<string> Excluded(PrepareRequest request)
         {
             if (request.Exclude.Length == 0)
             {
-                return Array.Empty<string>();
+                return new HashSet<string>();
             }
 
             Regex expression = new Regex(request.Exclude, RegexOptions.CultureInvariant);
-            List<string> excluded = sourcePaths.Where(path => expression.IsMatch(ProjectPath.Relative(request.ProjectRoot, path))).ToList();
+            HashSet<string> excluded = request.Targets
+                .SelectMany(target => target.SourceFiles)
+                .Where(path => expression.IsMatch(ProjectPath.Relative(request.ProjectRoot, path)))
+                .ToHashSet(StringComparer.Ordinal);
             // Most likely a typo, and the files it was meant for would be mutated without a word.
             if (excluded.Count == 0)
             {
-                throw new InvalidRequestException("--exclude " + request.Exclude + ": no source file of " + request.AssemblyName + " matches");
+                throw new InvalidRequestException("--exclude " + request.Exclude + ": no source file of "
+                    + string.Join(", ", request.Targets.Select(target => target.AssemblyName)) + " matches");
             }
 
             return excluded;
         }
 
-        private static LanguageVersion Validate(PrepareRequest request)
+        private static void Validate(PrepareRequest request)
         {
-            if (request.AssemblyName.Length == 0)
-            {
-                throw new InvalidRequestException("The assembly name is empty.");
-            }
-
             if (!Directory.Exists(request.ProjectRoot))
             {
                 throw new InvalidRequestException("The project root does not exist: '" + request.ProjectRoot + "'.");
             }
 
-            if (!Directory.Exists(request.AsmdefDirectory))
+            if (request.Targets.Length == 0)
             {
-                throw new InvalidRequestException("The asmdef folder does not exist: '" + request.AsmdefDirectory + "'.");
+                throw new InvalidRequestException("No target to mutate.");
             }
 
-            if (request.SourceFiles.Length == 0)
+            // Its files would be mutated twice, and the second time would overwrite the first.
+            string? duplicate = request.Targets
+                .GroupBy(target => target.AssemblyName, StringComparer.Ordinal)
+                .FirstOrDefault(group => group.Count() > 1)?.Key;
+            if (duplicate != null)
             {
-                throw new InvalidRequestException("No source files to mutate.");
+                throw new InvalidRequestException("The target is listed more than once: '" + duplicate + "'.");
+            }
+        }
+
+        private static LanguageVersion ValidateTarget(PrepareTarget target)
+        {
+            if (target.AssemblyName.Length == 0)
+            {
+                throw new InvalidRequestException("The assembly name is empty.");
             }
 
-            string? missing = request.SourceFiles.Concat(request.References).FirstOrDefault(path => !File.Exists(path));
+            if (!Directory.Exists(target.AsmdefDirectory))
+            {
+                throw new InvalidRequestException("The asmdef folder does not exist: '" + target.AsmdefDirectory + "'.");
+            }
+
+            if (target.SourceFiles.Length == 0)
+            {
+                throw new InvalidRequestException("No source files to mutate in " + target.AssemblyName + ".");
+            }
+
+            string? missing = target.SourceFiles.Concat(target.References).FirstOrDefault(path => !File.Exists(path));
             if (missing != null)
             {
                 throw new InvalidRequestException("The file does not exist: '" + missing + "'.");
             }
 
-            string? duplicate = request.SourceFiles
+            string? duplicate = target.SourceFiles
                 .GroupBy(path => Path.GetFullPath(path), StringComparer.Ordinal)
                 .FirstOrDefault(group => group.Count() > 1)?.Key;
             if (duplicate != null)
@@ -188,9 +235,9 @@ namespace UniMutation.Worker.Generation
                 throw new InvalidRequestException("The source file is listed more than once: '" + duplicate + "'.");
             }
 
-            if (!LanguageVersionFacts.TryParse(request.LanguageVersion, out LanguageVersion languageVersion))
+            if (!LanguageVersionFacts.TryParse(target.LanguageVersion, out LanguageVersion languageVersion))
             {
-                throw new InvalidRequestException("Unknown C# language version: '" + request.LanguageVersion + "'.");
+                throw new InvalidRequestException("Unknown C# language version: '" + target.LanguageVersion + "'.");
             }
 
             return languageVersion;

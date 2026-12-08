@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
+using Stryker.Configuration;
 using Stryker.Core.Mutants;
 using UniMutation.Worker.Generation;
 
@@ -502,10 +503,10 @@ class C
             AccessorDeclarationSyntax before = Setter(mutated.GetRoot());
             before.Body.ShouldNotBeNull("Stryker no longer turns the mutated setter into a block; pick another fragment");
 
-            SyntaxNode root = GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet()).GetRoot();
+            SyntaxNode root = GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet(), new SwitchSource(1)).GetRoot();
 
             CountEnter(Setter(root)).ShouldBe(1);
-            TestCompilation.Errors(root.ToFullString(), SwitchSource.Text).ShouldBeEmpty();
+            TestCompilation.Errors(root.ToFullString(), new SwitchSource(1).Text).ShouldBeEmpty();
         }
 
 
@@ -566,7 +567,7 @@ class C
         {
             CompilationUnitSyntax root = InjectAllPending();
 
-            TestCompilation.Errors(root.ToFullString(), SwitchSource.Text).ShouldBeEmpty();
+            TestCompilation.Errors(root.ToFullString(), new SwitchSource(1).Text).ShouldBeEmpty();
         }
 
         /// <summary>
@@ -577,7 +578,7 @@ class C
         {
             SyntaxTree mutated = Mutate(Source, out _);
 
-            SyntaxTree result = GuardInjector.Inject(mutated, new HashSet<int>());
+            SyntaxTree result = GuardInjector.Inject(mutated, new HashSet<int>(), new SwitchSource(1));
 
             result.ShouldBeSameAs(mutated);
         }
@@ -594,7 +595,7 @@ class C
                 .Select(mutant => mutant.Id)
                 .ToHashSet();
 
-            CompilationUnitSyntax root = (CompilationUnitSyntax)GuardInjector.Inject(mutated, pending).GetRoot();
+            CompilationUnitSyntax root = (CompilationUnitSyntax)GuardInjector.Inject(mutated, pending, new SwitchSource(1)).GetRoot();
 
             CountEnter(Method(root, "WithMutant")).ShouldBe(0);
             Body(root, "Loops").Statements.First().ToString().ShouldBe(Enter);
@@ -611,14 +612,14 @@ class C
             arrow.ShouldNotBeNull("Stryker turned the member into a block before the guards; pick a fragment it leaves alone");
 
             CompilationUnitSyntax root =
-                (CompilationUnitSyntax)GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet()).GetRoot();
+                (CompilationUnitSyntax)GuardInjector.Inject(mutated, orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet(), new SwitchSource(1)).GetRoot();
 
             string beforeRoot = mutated.GetRoot().ToFullString();
             string afterRoot = root.ToFullString();
             afterRoot.Split('\n').Length.ShouldBe(beforeRoot.Split('\n').Length);
             if (compile)
             {
-                TestCompilation.Errors(DirectiveResolver.Write(root), SwitchSource.Text).ShouldBeEmpty();
+                TestCompilation.Errors(DirectiveResolver.Write(root), new SwitchSource(1).Text).ShouldBeEmpty();
             }
 
             return new ExpressionBodyCase(before.ToString(), arrow!.ToString() + ";", arrow.Expression.ToString(), find(root), beforeRoot, afterRoot);
@@ -644,7 +645,7 @@ class C
         {
             SyntaxTree mutated = Mutate(Source, out CsharpMutantOrchestrator orchestrator);
             HashSet<int> pending = orchestrator.Mutants.Select(mutant => mutant.Id).ToHashSet();
-            return (CompilationUnitSyntax)GuardInjector.Inject(mutated, pending).GetRoot();
+            return (CompilationUnitSyntax)GuardInjector.Inject(mutated, pending, new SwitchSource(1)).GetRoot();
         }
 
         private static SyntaxTree Mutate(string source, out CsharpMutantOrchestrator orchestrator)
@@ -660,7 +661,7 @@ class C
                 new[] { tree },
                 TestCompilation.ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            orchestrator = StrykerEngine.CreateOrchestrator(types);
+            orchestrator = StrykerEngine.CreateOrchestrator(types, new SwitchSource(1), new BasicIdProvider());
             return orchestrator.Mutate(tree, compilation.GetSemanticModel(tree));
         }
 

@@ -1,90 +1,113 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using UniMutation.Editor.Protocol;
 
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Reads and sets the static fields of the mutant switch the worker added to the target assembly. The switch is
-    /// generated code compiled into the target, so it is reached by reflection.
+    /// Reads and sets the static fields of the mutant switches the worker added to the target assemblies, as if they were one.
+    /// No two targets have a mutant with the same id, so every switch gets the same values. The switches are generated code
+    /// compiled into the targets, so they are reached by reflection.
     /// </summary>
     internal sealed class SwitchAccess
     {
         private const BindingFlags StaticFields = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-        private readonly FieldInfo activeId;
-        private readonly FieldInfo guardsEnabled;
-        private readonly FieldInfo deadlineTimestamp;
-        private readonly FieldInfo guardFired;
-        private readonly FieldInfo guardFiredKind;
-        private readonly FieldInfo reached;
+        private readonly FieldInfo[] activeId;
+        private readonly FieldInfo[] guardsEnabled;
+        private readonly FieldInfo[] deadlineTimestamp;
+        private readonly FieldInfo[] guardFired;
+        private readonly FieldInfo[] guardFiredKind;
+        private readonly FieldInfo[] reached;
 
-        private SwitchAccess(Type switchType)
+        private SwitchAccess(IReadOnlyCollection<Type> switchTypes)
         {
-            activeId = Field(switchType, "ActiveId", typeof(int));
-            guardsEnabled = Field(switchType, "GuardsEnabled", typeof(bool));
-            deadlineTimestamp = Field(switchType, "DeadlineTimestamp", typeof(long));
-            guardFired = Field(switchType, "GuardFired", typeof(bool));
-            guardFiredKind = Field(switchType, "GuardFiredKind", typeof(string));
-            reached = Field(switchType, "Reached", typeof(bool[]));
+            activeId = Fields(switchTypes, "ActiveId", typeof(int));
+            guardsEnabled = Fields(switchTypes, "GuardsEnabled", typeof(bool));
+            deadlineTimestamp = Fields(switchTypes, "DeadlineTimestamp", typeof(long));
+            guardFired = Fields(switchTypes, "GuardFired", typeof(bool));
+            guardFiredKind = Fields(switchTypes, "GuardFiredKind", typeof(string));
+            reached = Fields(switchTypes, "Reached", typeof(bool[]));
         }
 
         /// <summary>Whether a guard fired since the last <see cref="ResetGuard"/>.</summary>
-        public bool GuardFired => (bool)guardFired.GetValue(null);
-
-        /// <summary>The kind of the first guard that fired, or null when none fired.</summary>
-        public string GuardFiredKind => (string)guardFiredKind.GetValue(null);
+        public bool GuardFired => guardFired.Any(field => (bool)field.GetValue(null));
 
         /// <summary>
-        /// Finds the switch type in the loaded target assembly.
+        /// The kind of the first guard that fired, or null when none fired. When guards of several targets fired, it is that of
+        /// the target that comes first.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The switch or one of its fields is missing.</exception>
-        public static SwitchAccess Resolve(string typeName, string assemblyName)
+        public string GuardFiredKind => guardFiredKind.Select(field => (string)field.GetValue(null)).FirstOrDefault(kind => kind != null);
+
+        /// <summary>
+        /// Finds the switch types in the loaded target assemblies.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">There is no switch, or one of them or of their fields is missing.</exception>
+        public static SwitchAccess Resolve(IReadOnlyCollection<SwitchData> switches)
         {
-            Type switchType = Type.GetType(typeName + ", " + assemblyName);
-            if (switchType == null)
+            if (switches.Count == 0)
             {
-                // Running without the switch would run the original code for every mutant, and they would all look
-                // like survivors.
-                throw new InvalidOperationException(
-                    "The mutant switch " + typeName + " is not in the loaded " + assemblyName + "; the mutated code was not compiled.");
+                throw new InvalidOperationException("The session has no mutant switch.");
             }
 
-            return new SwitchAccess(switchType);
+            return new SwitchAccess(switches.Select(FindType).ToArray());
         }
 
         /// <summary>Selects the mutant to run; -1 runs the original code.</summary>
         public void SetActiveId(int id)
         {
-            activeId.SetValue(null, id);
+            SetAll(activeId, id);
         }
 
         public void SetGuardsEnabled(bool enabled)
         {
-            guardsEnabled.SetValue(null, enabled);
+            SetAll(guardsEnabled, enabled);
         }
 
         /// <summary>Sets when the guards fire, in <see cref="System.Diagnostics.Stopwatch.GetTimestamp"/> units.</summary>
         public void SetDeadline(long timestamp)
         {
-            deadlineTimestamp.SetValue(null, timestamp);
+            SetAll(deadlineTimestamp, timestamp);
         }
 
         /// <summary>Clears the record of a fired guard. The guards never clear it themselves.</summary>
         public void ResetGuard()
         {
-            guardFired.SetValue(null, false);
-            guardFiredKind.SetValue(null, null);
+            SetAll(guardFired, false);
+            SetAll(guardFiredKind, null);
         }
 
         /// <summary>
-        /// Has the switch mark the mutants the code passes in <paramref name="marks"/>, indexed by mutant id, from now on;
+        /// Has the switches mark the mutants the code passes in <paramref name="marks"/>, indexed by mutant id, from now on;
         /// null ends the marking. Returns the marks made until now, or null when there were none to make.
         /// </summary>
         public bool[] ExchangeReached(bool[] marks)
         {
-            bool[] previous = (bool[])reached.GetValue(null);
-            reached.SetValue(null, marks);
+            // They all mark in the same array, so any of them has it.
+            bool[] previous = (bool[])reached[0].GetValue(null);
+            SetAll(reached, marks);
             return previous;
+        }
+
+        private static Type FindType(SwitchData data)
+        {
+            Type switchType = Type.GetType(data.typeName + ", " + data.assemblyName);
+            if (switchType == null)
+            {
+                // Running without the switch would run the original code for every mutant, and they would all look
+                // like survivors.
+                throw new InvalidOperationException(
+                    "The mutant switch " + data.typeName + " is not in the loaded " + data.assemblyName + "; the mutated code was not compiled.");
+            }
+
+            return switchType;
+        }
+
+        private static FieldInfo[] Fields(IReadOnlyCollection<Type> switchTypes, string name, Type fieldType)
+        {
+            return switchTypes.Select(switchType => Field(switchType, name, fieldType)).ToArray();
         }
 
         private static FieldInfo Field(Type switchType, string name, Type fieldType)
@@ -96,6 +119,14 @@ namespace UniMutation.Editor.Running
             }
 
             return field;
+        }
+
+        private static void SetAll(FieldInfo[] fields, object value)
+        {
+            foreach (FieldInfo field in fields)
+            {
+                field.SetValue(null, value);
+            }
         }
     }
 }

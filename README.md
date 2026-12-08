@@ -120,6 +120,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --since origin/main
 
+# Mutate several assemblies in one run.
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY>,<TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+
 # Only mutate the target and stop; run the mutants later with resume.
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
@@ -166,11 +170,29 @@ error with the restore command the next time you open the project.
 | 0 | Finished. Also after `--prepare-only`, when the changes since `--since` have no mutant to run, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
 | 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
-| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`, a `--test-filter` that is not a regular expression), a test assembly that does not exist, a `--test-filter` no test matches, a `--since` revision git does not know, an `--exclude` that is not a regular expression or that no file of the target matches, or more than half of the tests failing without mutants. The launcher prints the Editor's reason. The files were restored. |
+| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`, a `--test-filter` that is not a regular expression), a test assembly that does not exist, a `--test-filter` no test matches, a `--since` revision git does not know, an `--exclude` that is not a regular expression or that no file of the targets matches, or more than half of the tests failing without mutants. The launcher prints the Editor's reason. The files were restored. |
 | 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
 | 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--exclude` or `--test-filter`, `--find-useless-tests` together with `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+
+### Mutate several assemblies
+
+When the tests of one assembly test several others, name all of those in `--target`, separated by commas:
+
+```sh
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target Game.Core,Game.Shop,Game.Inventory --tests Game.Tests --find-useless-tests
+```
+
+- The run goes through the mutants of all of them, and there is one report. The tests run only once without a mutant, so it
+  takes less time than a run for each.
+- A test counts as detecting no mutant only when it detects none in any of the targets. That is what you need to look for
+  [useless tests](#find-useless-tests): in a run on `Game.Core` alone, the tests of `Game.Shop` have nothing to detect.
+- A target without a mutant to run is left as it is. The run stops only when none of them has one.
+- The other options are for all the targets. `--exclude` has to match a file in one of them.
+
+The window mutates one assembly.
 
 ### Mutate only what changed
 
@@ -254,10 +276,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
   mutants is not tried with more.
-- The tests that run no code with a mutant in it are listed apart. They may test another assembly, or code that has no
-  mutants, such as a constant. The code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count
-  here, because every test would run it. Neither does what a handler of `EditorApplication.update` runs, because a
-  mutant there fails whatever test is running at that moment.
+- The tests that run no code with a mutant in it are listed apart. They may test another assembly, which you can add to
+  `--target`, or code that has no mutants, such as a constant. The code of a setup that several fixtures share, such as a
+  `[SetUpFixture]`, does not count here, because every test would run it. Neither does what a handler of
+  `EditorApplication.update` runs, because a mutant there fails whatever test is running at that moment.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UniMutation.Editor.Protocol;
 using UniMutation.Editor.Session;
@@ -38,9 +39,9 @@ namespace UniMutation.Editor.Tests.Session
             SessionState loaded = SessionStore.LoadOrNull(path);
 
             Assert.That(loaded, Is.Not.Null);
-            Assert.That(loaded.schemaVersion, Is.EqualTo(1));
+            Assert.That(loaded.schemaVersion, Is.EqualTo(2));
             Assert.That(loaded.phase, Is.EqualTo(SessionState.Running));
-            Assert.That(loaded.targetAssembly, Is.EqualTo("Target"));
+            Assert.That(loaded.targetAssemblies, Is.EqualTo(new[] { "Core", "Game" }));
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
             Assert.That(loaded.outputDirectory, Is.EqualTo("/reports/run"));
             Assert.That(new[] { loaded.guardSeconds, loaded.runSeconds, loaded.logLimit }, Is.EqualTo(new[] { 3, 30, 500 }));
@@ -49,7 +50,8 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.since, Is.EqualTo("origin/main"));
             Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
             Assert.That(loaded.exclude, Is.EqualTo("/Generated/"));
-            Assert.That(loaded.switchTypeName, Is.EqualTo("UniMutation.Generated.MutantSwitch"));
+            Assert.That(loaded.switches.Single().assemblyName, Is.EqualTo("Core"));
+            Assert.That(loaded.switches.Single().typeName, Is.EqualTo("UniMutation.Generated.MutantSwitch"));
             Assert.That(loaded.plan, Is.EqualTo(new[] { 2, 5, 9 }));
             Assert.That(new[] { loaded.nextIndex, loaded.currentId, loaded.attempt, loaded.baselineTotal }, Is.EqualTo(new[] { 1, 5, 4, 14 }));
             Assert.That(loaded.currentCancelReason, Is.EqualTo(SessionState.CancelRunDeadline));
@@ -90,7 +92,7 @@ namespace UniMutation.Editor.Tests.Session
         public void LoadOrNull_OtherSchemaVersion_Throws()
         {
             SessionState state = FullState();
-            state.schemaVersion = 2;
+            state.schemaVersion = 1;
             SessionStore.Save(path, state);
 
             Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(path));
@@ -133,7 +135,7 @@ namespace UniMutation.Editor.Tests.Session
             return new SessionState
             {
                 phase = SessionState.Running,
-                targetAssembly = "Target",
+                targetAssemblies = new[] { "Core", "Game" },
                 testAssemblies = new[] { "Tests.A", "Tests.B" },
                 outputDirectory = "/reports/run",
                 guardSeconds = 3,
@@ -144,7 +146,7 @@ namespace UniMutation.Editor.Tests.Session
                 since = "origin/main",
                 changedFiles = new[] { "A.cs", "B.cs" },
                 exclude = "/Generated/",
-                switchTypeName = "UniMutation.Generated.MutantSwitch",
+                switches = new[] { new SwitchData { assemblyName = "Core", typeName = "UniMutation.Generated.MutantSwitch" } },
                 plan = new List<int> { 2, 5, 9 },
                 nextIndex = 1,
                 currentId = 5,

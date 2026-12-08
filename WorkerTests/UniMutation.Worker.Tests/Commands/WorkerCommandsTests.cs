@@ -58,7 +58,8 @@ namespace UniMutation.Worker.Tests.Commands
             response.Mutants.ShouldNotBeEmpty();
             response.ModifiedFiles.ShouldBe(new[] { sourcePath });
             response.CreatedFiles.ShouldBe(new[] { Path.Combine(targetDirectory, SwitchSource.FileName) });
-            response.SwitchTypeName.ShouldBe(SwitchSource.TypeName);
+            response.Switches.ShouldHaveSingleItem().TypeName.ShouldBe(new SwitchSource(1).TypeName);
+            response.Switches[0].AssemblyName.ShouldBe("Target");
             string[] catalog = File.ReadAllLines(Path.Combine(projectRoot, "response.tsv"));
             catalog.Length.ShouldBe(response.Mutants.Length + 1);
             catalog[0].ShouldStartWith("id\trelativePath\t");
@@ -85,6 +86,42 @@ namespace UniMutation.Worker.Tests.Commands
             File.ReadAllText(sourcePath).ShouldBe(Source);
             File.Exists(SwitchPath()).ShouldBeFalse();
             File.Exists(ManifestPath()).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// A prepare with two targets mutates both in one session, and one restore puts both back.
+        /// </summary>
+        [TestMethod]
+        public void Prepare_TwoTargets_AreRestoredTogether()
+        {
+            string otherDirectory = Path.Combine(projectRoot, "Assets", "Other");
+            Directory.CreateDirectory(otherDirectory);
+            string otherSource = Path.Combine(otherDirectory, "B.cs");
+            File.WriteAllText(otherSource, "class B { int M(int a) { return a - 1; } }");
+            string[] before = Directory.GetFiles(Path.Combine(projectRoot, "Assets"), "*", SearchOption.AllDirectories)
+                .OrderBy(path => path, StringComparer.Ordinal).ToArray();
+            PrepareRequest request = Request(false);
+            PrepareTarget other = Request(false).Targets[0];
+            other.AssemblyName = "Other";
+            other.AsmdefDirectory = otherDirectory;
+            other.SourceFiles = new[] { otherSource };
+            request.Targets = request.Targets.Append(other).ToArray();
+            ProtocolJson.Write(requestPath, request);
+
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.Success, error.ToString());
+
+            PrepareResponse response = ProtocolJson.Read<PrepareResponse>(responsePath);
+            response.Switches.Select(added => added.AssemblyName).ShouldBe(new[] { "Target", "Other" });
+            response.CreatedFiles.All(File.Exists).ShouldBeTrue();
+            File.ReadAllText(sourcePath).ShouldContain("MutantSwitch.Is(");
+            File.ReadAllText(otherSource).ShouldContain("MutantSwitch.Is(");
+
+            Execute("restore", ManifestPath()).ShouldBe(WorkerExitCodes.Success, error.ToString());
+
+            File.ReadAllText(sourcePath).ShouldBe(Source);
+            File.ReadAllText(otherSource).ShouldBe("class B { int M(int a) { return a - 1; } }");
+            Directory.GetFiles(Path.Combine(projectRoot, "Assets"), "*", SearchOption.AllDirectories)
+                .OrderBy(path => path, StringComparer.Ordinal).ShouldBe(before);
         }
 
         /// <summary>
@@ -258,7 +295,7 @@ namespace UniMutation.Worker.Tests.Commands
             ProtocolJson.Write(inputPath, new ReportInput
             {
                 ProjectRoot = projectRoot,
-                TargetAssembly = "Target",
+                TargetAssemblies = new[] { "Target" },
                 Mutants = mutants,
                 Results = new[] { new MutantResultRecord { Id = ran.Id, Outcome = "Survived" } },
             });
@@ -347,11 +384,17 @@ namespace UniMutation.Worker.Tests.Commands
             return new PrepareRequest
             {
                 ProjectRoot = projectRoot,
-                AssemblyName = "Target",
-                AsmdefDirectory = targetDirectory,
-                SourceFiles = new[] { sourcePath },
-                References = TestCompilation.ReferencePaths().ToArray(),
-                LanguageVersion = "9.0",
+                Targets = new[]
+                {
+                    new PrepareTarget
+                    {
+                        AssemblyName = "Target",
+                        AsmdefDirectory = targetDirectory,
+                        SourceFiles = new[] { sourcePath },
+                        References = TestCompilation.ReferencePaths().ToArray(),
+                        LanguageVersion = "9.0",
+                    },
+                },
                 MutatorTypes = new[] { "Arithmetic", "Equality", "Logical", "Boolean" },
                 DryRun = dryRun,
                 SessionDirectory = SessionDirectory(),

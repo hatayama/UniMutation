@@ -189,12 +189,24 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// The summary names every target.
+        /// </summary>
+        [TestMethod]
+        public void Build_SeveralTargets_NamesAll()
+        {
+            MarkdownSummary.Build(new ReportInput { TargetAssemblies = new[] { "Core" } }, new List<ReportedMutant>())
+                .ShouldContain("- Target assembly: `Core`\n");
+            MarkdownSummary.Build(new ReportInput { TargetAssemblies = new[] { "Core", "Game" } }, new List<ReportedMutant>())
+                .ShouldContain("- Target assemblies: `Core`, `Game`\n");
+        }
+
+        /// <summary>
         /// Empty sections say so instead of being left blank.
         /// </summary>
         [TestMethod]
         public void Build_EmptySections_SayNone()
         {
-            string summary = MarkdownSummary.Build(new ReportInput { TargetAssembly = "Target" }, new List<ReportedMutant>());
+            string summary = MarkdownSummary.Build(new ReportInput { TargetAssemblies = new[] { "Target" } }, new List<ReportedMutant>());
 
             Section(summary, "## Survived mutants").ShouldBe("None.");
             Section(summary, "## Tests that detected no mutant").ShouldBe("None.");
@@ -330,7 +342,7 @@ namespace UniMutation.Worker.Tests.Reporting
         {
             return new ReportInput
             {
-                TargetAssembly = "Target",
+                TargetAssemblies = new[] { "Target" },
                 UnityVersion = "6000.0.85f2",
                 Tests = new[]
                 {

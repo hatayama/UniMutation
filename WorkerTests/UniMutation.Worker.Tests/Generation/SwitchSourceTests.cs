@@ -15,7 +15,7 @@ namespace UniMutation.Worker.Tests.Generation
         [TestMethod]
         public void Text_CompilesAsCSharp9()
         {
-            TestCompilation.Errors(SwitchSource.Text).ShouldBeEmpty();
+            TestCompilation.Errors(new SwitchSource(1).Text).ShouldBeEmpty();
         }
 
         /// <summary>
@@ -32,7 +32,7 @@ class C
     int Y { get; } = UniMutation.Generated.MutantContext.TrackValue(() => 2);
 }";
 
-            TestCompilation.Errors(SwitchSource.Text, User).ShouldBeEmpty();
+            TestCompilation.Errors(new SwitchSource(1).Text, User).ShouldBeEmpty();
         }
 
         /// <summary>
@@ -42,7 +42,7 @@ class C
         [TestMethod]
         public void Is_MarksTheMutantsItIsAskedAbout_OnlyWhileRecording()
         {
-            Type switchType = TestCompilation.Load(SwitchSource.Text).GetType(SwitchSource.TypeName, true)!;
+            Type switchType = TestCompilation.Load(new SwitchSource(1).Text).GetType(new SwitchSource(1).TypeName, true)!;
             FieldInfo reached = switchType.GetField("Reached", BindingFlags.Static | BindingFlags.Public)!;
             MethodInfo isActive = switchType.GetMethod("Is", BindingFlags.Static | BindingFlags.Public)!;
 
@@ -68,13 +68,13 @@ class C
 {
     int M(int a)
     {
-        " + SwitchSource.EnterStatement + @"
-        while (a > 0) { " + SwitchSource.LoopTickStatement + @" a--; }
-        return " + SwitchSource.SelectorExpression.Replace("ID", "0") + @" ? 1 : 2;
+        " + new SwitchSource(1).EnterStatement + @"
+        while (a > 0) { " + new SwitchSource(1).LoopTickStatement + @" a--; }
+        return " + new SwitchSource(1).SelectorExpression.Replace("ID", "0") + @" ? 1 : 2;
     }
 }";
 
-            TestCompilation.Errors(SwitchSource.Text, user).ShouldBeEmpty();
+            TestCompilation.Errors(new SwitchSource(1).Text, user).ShouldBeEmpty();
         }
     }
 }

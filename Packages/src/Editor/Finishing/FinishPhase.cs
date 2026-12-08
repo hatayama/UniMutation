@@ -24,7 +24,7 @@ namespace UniMutation.Editor.Finishing
             ReportInputData input = new ReportInputData
             {
                 projectRoot = paths.ProjectRoot,
-                targetAssembly = state.targetAssembly,
+                targetAssemblies = state.targetAssemblies,
                 unityVersion = Application.unityVersion,
                 frameworkVersion = PackageInfo.FindForAssembly(typeof(UniMutationCommand).Assembly).version,
                 testFilters = state.testFilters,

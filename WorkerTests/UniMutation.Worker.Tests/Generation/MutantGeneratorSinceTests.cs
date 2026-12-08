@@ -59,8 +59,8 @@ static class Untouched
             mutant.Status.ShouldBe("Pending");
             result.ModifiedFiles.ShouldHaveSingleItem().Path.ShouldBe(changed);
             result.ChangedFiles.ShouldBe(new[] { ChangedPath });
-            string untouched = File.ReadAllText(request.SourceFiles.Single(path => path != changed));
-            TestCompilation.Errors(new[] { result.ModifiedFiles[0].NewText, untouched, result.SwitchText }).ShouldBeEmpty();
+            string untouched = File.ReadAllText(request.Targets[0].SourceFiles.Single(path => path != changed));
+            TestCompilation.Errors(new[] { result.ModifiedFiles[0].NewText, untouched, result.Switches.Single().Text }).ShouldBeEmpty();
         }
 
         /// <summary>
@@ -85,11 +85,17 @@ static class Untouched
             return new PrepareRequest
             {
                 ProjectRoot = repository.Root,
-                AssemblyName = "Target",
-                AsmdefDirectory = Path.GetDirectoryName(changed)!,
-                SourceFiles = new[] { changed, untouched },
-                References = TestCompilation.ReferencePaths().ToArray(),
-                LanguageVersion = "9.0",
+                Targets = new[]
+                {
+                    new PrepareTarget
+                    {
+                        AssemblyName = "Target",
+                        AsmdefDirectory = Path.GetDirectoryName(changed)!,
+                        SourceFiles = new[] { changed, untouched },
+                        References = TestCompilation.ReferencePaths().ToArray(),
+                        LanguageVersion = "9.0",
+                    },
+                },
                 MutatorTypes = new[] { "Arithmetic", "Equality", "Update" },
                 Since = "HEAD",
                 DryRun = true,

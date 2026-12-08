@@ -23,7 +23,8 @@ namespace UniMutation.Worker.Reporting
         {
             StringBuilder builder = new StringBuilder();
             builder.Append("# UniMutation report\n\n");
-            builder.Append("- Target assembly: ").Append(InlineCode(input.TargetAssembly)).Append('\n');
+            builder.Append(input.TargetAssemblies.Length == 1 ? "- Target assembly: " : "- Target assemblies: ")
+                .Append(string.Join(", ", input.TargetAssemblies.Select(InlineCode))).Append('\n');
             builder.Append("- Unity: ").Append(input.UnityVersion).Append('\n');
             if (input.TestFilters.Length > 0)
             {

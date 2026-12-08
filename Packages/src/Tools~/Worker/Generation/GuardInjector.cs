@@ -15,9 +15,10 @@ namespace UniMutation.Worker.Generation
     internal static class GuardInjector
     {
         /// <summary>
-        /// Returns <paramref name="tree"/> itself when it has no pending mutant.
+        /// Adds calls to the guards of <paramref name="switchSource"/>. Returns <paramref name="tree"/> itself when it has no
+        /// pending mutant.
         /// </summary>
-        public static SyntaxTree Inject(SyntaxTree tree, IReadOnlySet<int> pendingIds)
+        public static SyntaxTree Inject(SyntaxTree tree, IReadOnlySet<int> pendingIds, SwitchSource switchSource)
         {
             SyntaxNode root = tree.GetRoot();
             if (!ContainsPending(root, pendingIds))
@@ -26,7 +27,7 @@ namespace UniMutation.Worker.Generation
             }
 
             string newLine = root.ToFullString().Contains("\r\n") ? "\r\n" : "\n";
-            GuardRewriter rewriter = new GuardRewriter(pendingIds, newLine);
+            GuardRewriter rewriter = new GuardRewriter(pendingIds, switchSource, newLine);
             return tree.WithRootAndOptions(rewriter.Visit(root), tree.Options);
         }
 
@@ -39,11 +40,13 @@ namespace UniMutation.Worker.Generation
         private sealed class GuardRewriter : CSharpSyntaxRewriter
         {
             private readonly IReadOnlySet<int> pendingIds;
+            private readonly SwitchSource switchSource;
             private readonly string newLine;
 
-            public GuardRewriter(IReadOnlySet<int> pendingIds, string newLine)
+            public GuardRewriter(IReadOnlySet<int> pendingIds, SwitchSource switchSource, string newLine)
             {
                 this.pendingIds = pendingIds;
+                this.switchSource = switchSource;
                 this.newLine = newLine;
             }
 
@@ -229,7 +232,7 @@ namespace UniMutation.Worker.Generation
 
             // "=> expression;" becomes "{ Enter(); return expression; }" on the same lines: the arrow's own trivia
             // stays where the arrow was, and what followed the semicolon (a comment, the line break) follows the brace.
-            private static BlockSyntax ToBlock(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon, bool returnsValue)
+            private BlockSyntax ToBlock(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon, bool returnsValue)
             {
                 return OneLineBlock(arrow, Body(arrow.Expression, semicolon, returnsValue))
                     .WithLeadingTrivia(arrow.GetLeadingTrivia())
@@ -237,7 +240,7 @@ namespace UniMutation.Worker.Generation
             }
 
             // "=> expression;" of a property or an indexer becomes "{ get { Enter(); return expression; } }".
-            private static AccessorListSyntax ToGetter(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon)
+            private AccessorListSyntax ToGetter(ArrowExpressionClauseSyntax arrow, SyntaxToken semicolon)
             {
                 AccessorDeclarationSyntax getter = SyntaxFactory.AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
                     .WithKeyword(SyntaxFactory.Token(SyntaxKind.GetKeyword).WithTrailingTrivia(SyntaxFactory.Space))
@@ -250,9 +253,9 @@ namespace UniMutation.Worker.Generation
 
             // "{ Enter(); statement }" where Enter keeps the arrow's trailing trivia, so an expression that started the
             // next line still does.
-            private static BlockSyntax OneLineBlock(ArrowExpressionClauseSyntax arrow, StatementSyntax statement)
+            private BlockSyntax OneLineBlock(ArrowExpressionClauseSyntax arrow, StatementSyntax statement)
             {
-                StatementSyntax enter = SyntaxFactory.ParseStatement(SwitchSource.EnterStatement)
+                StatementSyntax enter = SyntaxFactory.ParseStatement(switchSource.EnterStatement)
                     .WithTrailingTrivia(arrow.ArrowToken.TrailingTrivia);
                 return SyntaxFactory.Block(
                     SyntaxFactory.Token(SyntaxKind.OpenBraceToken).WithTrailingTrivia(SyntaxFactory.Space),
@@ -302,21 +305,21 @@ namespace UniMutation.Worker.Generation
 
             private BlockSyntax PrependEnter(BlockSyntax body)
             {
-                return Prepend(body, SwitchSource.EnterStatement);
+                return Prepend(body, switchSource.EnterStatement);
             }
 
             private BlockSyntax PrependLoopTick(StatementSyntax body)
             {
                 if (body is BlockSyntax block)
                 {
-                    return Prepend(block, SwitchSource.LoopTickStatement);
+                    return Prepend(block, switchSource.LoopTickStatement);
                 }
 
                 // A directive must start its own line, so a body that begins with one goes below the guard.
                 SyntaxTrivia separator = body.GetLeadingTrivia().Any(trivia => trivia.IsDirective)
                     ? SyntaxFactory.EndOfLine(newLine)
                     : SyntaxFactory.Space;
-                StatementSyntax guard = SyntaxFactory.ParseStatement(SwitchSource.LoopTickStatement)
+                StatementSyntax guard = SyntaxFactory.ParseStatement(switchSource.LoopTickStatement)
                     .WithLeadingTrivia(SyntaxFactory.Space)
                     .WithTrailingTrivia(separator);
                 // The body's trailing trivia (its line break, a comment) moves behind the closing brace, so the brace

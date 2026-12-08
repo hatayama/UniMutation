@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using Stryker.Abstractions;
+using Stryker.Configuration;
 using Stryker.Core.Mutants;
 using UniMutation.Worker.Generation;
 
@@ -73,10 +74,10 @@ class C
             SyntaxTree tree = CSharpSyntaxTree.ParseText(source, parseOptions);
             CSharpCompilation compilation = CSharpCompilation.Create(
                 "Target",
-                new[] { tree, CSharpSyntaxTree.ParseText(SwitchSource.Text, parseOptions) },
+                new[] { tree, CSharpSyntaxTree.ParseText(new SwitchSource(1).Text, parseOptions) },
                 TestCompilation.ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            orchestrator = StrykerEngine.CreateOrchestrator(new[] { "Arithmetic", "Equality", "Logical", "Boolean" });
+            orchestrator = StrykerEngine.CreateOrchestrator(new[] { "Arithmetic", "Equality", "Logical", "Boolean" }, new SwitchSource(1), new BasicIdProvider());
             CompilationContent content = new CompilationContent(compilation);
             content.ReplaceSyntaxTree(tree, orchestrator.Mutate(tree, compilation.GetSemanticModel(tree)));
             return content;

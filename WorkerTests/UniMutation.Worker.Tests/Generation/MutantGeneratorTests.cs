@@ -108,7 +108,7 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.Single(mutant => mutant.OriginalText == "a + 1").Status.ShouldBe("Pending");
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
         }
 
@@ -136,7 +136,7 @@ class A
             broken.Status.ShouldBe("CompileError");
             broken.StatusReason.ShouldBe("rolled back: does not compile");
             result.Mutants.Single(mutant => mutant.OriginalText == "a.X + b.X").Status.ShouldBe("Pending");
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
         }
 
@@ -176,7 +176,7 @@ class A
 
             GenerationResult result = MutantGenerator.Generate(request);
 
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
             string text = result.ModifiedFiles.Single().NewText;
             CountOf(text, "#region body").ShouldBe(0);
@@ -209,7 +209,7 @@ class A
                 .OfType<ConditionalExpressionSyntax>()
                 .Single(conditional => conditional.Condition.ToString().EndsWith("Is(" + mutant.Id + ")"));
             SyntaxFactory.AreEquivalent(placed.WhenTrue, expectedExpression, false).ShouldBeTrue(placed.WhenTrue.ToString());
-            TestCompilation.Errors(text, result.SwitchText).ShouldBeEmpty();
+            TestCompilation.Errors(text, result.Switches.Single().Text).ShouldBeEmpty();
         }
 
         /// <summary>
@@ -241,7 +241,7 @@ class A
                 .Single(conditional => conditional.Condition.ToString().EndsWith("Is(" + mutant.Id + ")"));
             SyntaxFactory.AreEquivalent(placed.WhenTrue, SyntaxFactory.ParseExpression(replacement), false)
                 .ShouldBeTrue(placed.WhenTrue.ToString());
-            TestCompilation.Errors(text, result.SwitchText).ShouldBeEmpty();
+            TestCompilation.Errors(text, result.Switches.Single().Text).ShouldBeEmpty();
         }
 
         /// <summary>
@@ -356,8 +356,8 @@ class A
             result.ModifiedFiles.Select(file => file.Path).ShouldBe(new[] { mutated });
             result.ModifiedFiles.Single().OriginalSha256.ShouldBe(Sha256Hex(File.ReadAllBytes(mutated)));
             result.ModifiedFiles.Single().NewText.ShouldContain("global::UniMutation.Generated.MutantSwitch.Enter();");
-            result.SwitchPath.ShouldBe(Path.Combine(targetDirectory, SwitchSource.FileName));
-            result.SwitchText.ShouldBe(SwitchSource.Text);
+            result.Switches.Single().Path.ShouldBe(Path.Combine(targetDirectory, SwitchSource.FileName));
+            result.Switches.Single().Text.ShouldBe(new SwitchSource(1).Text);
         }
 
         /// <summary>
@@ -373,7 +373,7 @@ class A
     int M(int a) { return a + 1; }
 #endif
 }"));
-            request.Defines = new[] { "FEATURE" };
+            request.Targets[0].Defines = new[] { "FEATURE" };
 
             MutantGenerator.Generate(request).Mutants.ShouldNotBeEmpty();
         }
@@ -473,7 +473,7 @@ class A
         public void Generate_UnreadableLanguageVersion_Throws()
         {
             PrepareRequest request = Request(WriteSource("A.cs", "class A { }"));
-            request.LanguageVersion = "nine";
+            request.Targets[0].LanguageVersion = "nine";
 
             Should.Throw<InvalidRequestException>(() => MutantGenerator.Generate(request));
         }
@@ -641,7 +641,7 @@ class A
         return n + m;
     }
 }"));
-            request.Defines = new[] { "ON" };
+            request.Targets[0].Defines = new[] { "ON" };
 
             GenerationResult result = MutantGenerator.Generate(request);
 
@@ -910,7 +910,7 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.Select(mutant => mutant.Replacement).ShouldContain(replacement);
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
         }
 
@@ -939,7 +939,7 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.Select(mutant => mutant.Replacement).ShouldContain(replacement);
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
         }
 
@@ -964,7 +964,7 @@ class A
             GenerationResult result = MutantGenerator.Generate(request);
 
             result.Mutants.ShouldHaveSingleItem().MutatorName.ShouldBe("Initializer");
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
         }
 
@@ -992,11 +992,17 @@ class A
             return new PrepareRequest
             {
                 ProjectRoot = projectRoot,
-                AssemblyName = "Target",
-                AsmdefDirectory = targetDirectory,
-                SourceFiles = sourceFiles,
-                References = TestCompilation.ReferencePaths().ToArray(),
-                LanguageVersion = "9.0",
+                Targets = new[]
+                {
+                    new PrepareTarget
+                    {
+                        AssemblyName = "Target",
+                        AsmdefDirectory = targetDirectory,
+                        SourceFiles = sourceFiles,
+                        References = TestCompilation.ReferencePaths().ToArray(),
+                        LanguageVersion = "9.0",
+                    },
+                },
                 MutatorTypes = new[] { "Arithmetic", "Equality", "Logical", "Boolean" },
                 DryRun = true,
                 SessionDirectory = Path.Combine(projectRoot, "Library", "UniMutation", "session"),
@@ -1006,7 +1012,7 @@ class A
         // The generated text compiles with the switch and holds none of the source's conditional or region directives.
         private static void ShouldResolveTheDirectives(GenerationResult result)
         {
-            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.SwitchText).ToArray();
+            string[] generated = result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray();
             TestCompilation.Errors(generated).ShouldBeEmpty();
             string text = result.ModifiedFiles.Single().NewText;
             foreach (string directive in new[] { "#if", "#elif", "#else", "#endif", "#region", "#endregion" })
