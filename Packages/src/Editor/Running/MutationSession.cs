@@ -410,6 +410,7 @@ namespace UniMutation.Editor.Running
             }
 
             recorder?.TestStarted(TakeReached());
+            logGuard.ResetForTest();
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too. After a
             // log flood it stays in the past, so a later test that floods is stopped as well.
             switchAccess.SetDeadline(logGuard.Tripped ? 0 : DeadlineFromNow());
@@ -762,7 +763,7 @@ namespace UniMutation.Editor.Running
 
         private string LogFloodDetail()
         {
-            return "more than " + state.logLimit + " log messages";
+            return "more than " + state.logLimit + " log messages in one test";
         }
 
         private static void CollectTests(ITestResultAdaptor result, List<ITestResultAdaptor> tests)

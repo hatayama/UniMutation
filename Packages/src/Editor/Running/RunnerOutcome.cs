@@ -20,7 +20,7 @@ namespace UniMutation.Editor.Running
         /// <summary>The watchdog killed an Editor that stopped writing its heartbeat.</summary>
         public const string TimeoutWatchdog = "TimeoutWatchdog";
 
-        /// <summary>The tests wrote more log messages than the limit.</summary>
+        /// <summary>A test wrote more log messages than the limit.</summary>
         public const string LogFlood = "LogFlood";
 
         /// <summary>The watchdog killed an Editor that used more memory than the limit.</summary>
