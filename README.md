@@ -150,7 +150,7 @@ of each status.
 | `--run-seconds N` | 20 | The tests of a mutant may run this long before the run is cancelled. |
 | `--log-limit N` | 10000 | A mutant's tests may write this many log messages before the run is stopped. |
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. |
-| `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this. |
+| `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this, including what the system has compressed or swapped out. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
 | `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |

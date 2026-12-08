@@ -245,7 +245,7 @@ namespace FakeUnity
 
         private static void HoldMemory()
         {
-            // Every page is written, or the memory is reserved without counting in the resident set the watchdog reads.
+            // Every page is written, or the memory is reserved without counting in what the watchdog reads.
             byte[] block = new byte[512 * 1024 * 1024];
             for (int i = 0; i < block.Length; i += 4096)
             {

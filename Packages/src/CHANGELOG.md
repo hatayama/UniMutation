@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `--find-useless-tests` goes on with a test until one of its own checks fails, so it takes more mutants than before.
 
+### Fixed
+
+- `--memory-limit-mb` also counts the memory of the Editor that the system has compressed or swapped out. An Editor that filled
+  the machine's memory could stay under the limit.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

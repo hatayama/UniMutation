@@ -239,7 +239,7 @@ namespace UniMutation.Launcher
 
                 if (seenHeartbeat)
                 {
-                    long memoryMb = ProcessTree.WorkingSetMb(editor);
+                    long memoryMb = ProcessMemory.UsedMb(editor);
                     if (memoryMb > settings.MemoryLimitMb)
                     {
                         log.Line("the Editor uses " + memoryMb + " MB -> kill " + editor.Id);
