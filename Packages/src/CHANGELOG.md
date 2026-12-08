@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `--target` takes several assemblies, separated by commas. They are mutated in one run with one report, so
   `--find-useless-tests` no longer takes a test for useless that tests another of them.
+- `summary.md` lists the tests that failed only when the code threw an exception, logged an error or hung. They may check
+  nothing.
+
+### Changed
+
+- `--find-useless-tests` goes on with a test until one of its own checks fails, so it takes more mutants than before.
 
 ## [0.4.0] - 2026-12-08
 
