@@ -60,6 +60,23 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// --exclude reaches the Editor of a run and of a dry run as one argument, whatever characters the regular expression
+        /// has, and without it the Editor gets none.
+        /// </summary>
+        [TestMethod]
+        [DataRow("run")]
+        [DataRow("dry-run")]
+        public void Exclude_IsPassedToTheEditor(string command)
+        {
+            const string Exclude = @"/Generated Code/|\.g\.cs$";
+            string[] with = EditorArguments(command, "--exclude", Exclude);
+            string[] without = EditorArguments(command);
+
+            with[Array.IndexOf(with, "-uniMutationExclude") + 1].ShouldBe(Exclude);
+            without.ShouldNotContain("-uniMutationExclude");
+        }
+
+        /// <summary>
         /// --test-filter reaches the Editor of a run as one argument, whatever characters the regular expression has, and
         /// without it the Editor gets no filter and runs all the tests.
         /// </summary>

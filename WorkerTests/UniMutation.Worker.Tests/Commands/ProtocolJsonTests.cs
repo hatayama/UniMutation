@@ -42,6 +42,7 @@ namespace UniMutation.Worker.Tests.Commands
                 AllowUnsafeCode = true,
                 MutatorTypes = new[] { "Arithmetic", "Equality" },
                 Since = "origin/main",
+                Exclude = "/Generated/",
                 DryRun = true,
                 SessionDirectory = "/p/Library/UniMutation/session",
             };
@@ -86,6 +87,7 @@ namespace UniMutation.Worker.Tests.Commands
                 TestFilters = new[] { "^Game", "!Slow" },
                 Since = "origin/main",
                 ChangedFiles = new[] { "Assets/Target/A.cs" },
+                Exclude = "/Generated/",
                 FindUselessTests = true,
                 Mutants = new[] { SampleMutant() },
                 Results = new[]

@@ -215,5 +215,17 @@ namespace UniMutation.Launcher.Tests
 
             error.Message.ShouldBe("--test-filter needs a regular expression");
         }
+
+        /// <summary>
+        /// An empty expression for the files to leave out, such as an unset shell variable, is a usage error: it would match
+        /// every file.
+        /// </summary>
+        [TestMethod]
+        public void Parse_EmptyExclude_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--exclude", "" }));
+
+            error.Message.ShouldBe("--exclude needs a regular expression");
+        }
     }
 }

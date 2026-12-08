@@ -43,6 +43,12 @@ namespace UniMutation.Launcher.Commands
                 arguments.Add(options.Since);
             }
 
+            if (!string.IsNullOrEmpty(options.Exclude))
+            {
+                arguments.Add("-uniMutationExclude");
+                arguments.Add(options.Exclude);
+            }
+
             foreach (string argument in arguments)
             {
                 startInfo.ArgumentList.Add(argument);

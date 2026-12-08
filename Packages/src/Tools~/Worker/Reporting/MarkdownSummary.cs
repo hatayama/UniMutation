@@ -36,6 +36,11 @@ namespace UniMutation.Worker.Reporting
                 builder.Append("- Only the files changed since: ").Append(InlineCode(input.Since)).Append('\n');
             }
 
+            if (input.Exclude.Length > 0)
+            {
+                builder.Append("- Files that match were not mutated: ").Append(InlineCode(input.Exclude)).Append('\n');
+            }
+
             if (input.FindUselessTests)
             {
                 AppendSearch(builder, input, mutants);

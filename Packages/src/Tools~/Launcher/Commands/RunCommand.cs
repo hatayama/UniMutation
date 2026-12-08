@@ -34,6 +34,7 @@ namespace UniMutation.Launcher.Commands
             AddIfGiven(arguments, "-uniMutationLogLimit", options.LogLimit);
             AddIfGiven(arguments, "-uniMutationMutators", options.Mutators);
             AddIfGiven(arguments, "-uniMutationSince", options.Since);
+            AddIfGiven(arguments, "-uniMutationExclude", options.Exclude);
             AddIfGiven(arguments, "-uniMutationTestFilter", options.TestFilter);
             if (options.FindUselessTests)
             {

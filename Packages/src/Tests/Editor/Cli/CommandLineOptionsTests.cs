@@ -171,6 +171,27 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
+        /// -uniMutationExclude gives the regular expression for the files that are not mutated; without it there is none.
+        /// </summary>
+        [Test]
+        public void Parse_Exclude_IsTheExpressionOrEmpty()
+        {
+            Assert.That(CommandLineOptions.Parse(new[] { "-uniMutationExclude", @"/Generated/|\.g\.cs$" }).Exclude, Is.EqualTo(@"/Generated/|\.g\.cs$"));
+            Assert.That(CommandLineOptions.Parse(new[] { "-batchmode" }).Exclude, Is.Empty);
+        }
+
+        /// <summary>
+        /// An expression for the files that is not a regular expression is rejected with the name of its own option.
+        /// </summary>
+        [Test]
+        public void Parse_InvalidExclude_Throws()
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(new[] { "-uniMutationExclude", "(Bad" }));
+
+            Assert.That(error.Message, Does.StartWith("--exclude has an invalid regular expression '(Bad': "));
+        }
+
+        /// <summary>
         /// Without -uniMutationMutators a run uses the default types, which leave out Math and StringMethod.
         /// </summary>
         [Test]
