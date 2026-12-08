@@ -23,6 +23,13 @@ namespace FakeUnity
                 return 0;
             }
 
+            if (args.Length > 0 && args[0] == "hold-memory")
+            {
+                // A process that the code under test starts.
+                HoldMemory();
+                return 0;
+            }
+
             if (args.Length > 0 && args[0] == "worker")
             {
                 return FakeWorker(args);
@@ -104,7 +111,7 @@ namespace FakeUnity
                     if (count == 1)
                     {
                         Heartbeat(session);
-                        StartChild(session);
+                        StartChild(session, "sleep");
                         Thread.Sleep(Hang);
                     }
 
@@ -114,6 +121,15 @@ namespace FakeUnity
                     {
                         Heartbeat(session);
                         HoldMemory();
+                    }
+
+                    return FinishDone(session);
+                case "child-memory":
+                    if (count == 1)
+                    {
+                        Heartbeat(session);
+                        StartChild(session, "hold-memory");
+                        Thread.Sleep(Hang);
                     }
 
                     return FinishDone(session);
@@ -166,7 +182,7 @@ namespace FakeUnity
 
                     return FinishDone(session);
                 case "startup-hang":
-                    StartChild(session);
+                    StartChild(session, "sleep");
                     Thread.Sleep(Hang);
                     return 0;
                 case "always-crash":
@@ -237,9 +253,9 @@ namespace FakeUnity
             return 0;
         }
 
-        private static void StartChild(string session)
+        private static void StartChild(string session, string role)
         {
-            using Process child = Process.Start(Environment.ProcessPath!, "sleep");
+            using Process child = Process.Start(Environment.ProcessPath!, role);
             File.WriteAllText(Path.Combine(session, "child-pid"), child.Id + "\n");
         }
 

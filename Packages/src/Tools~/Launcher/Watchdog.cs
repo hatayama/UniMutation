@@ -8,8 +8,8 @@ namespace UniMutation.Launcher
 {
     /// <summary>
     /// Launches the Unity Editor for a mutation session and relaunches it until the runner writes its done marker. It
-    /// kills the Editor, with every process it started, when the runner's heartbeat goes stale, when the Editor uses more
-    /// memory than the limit, or when the runner never starts. Before each relaunch it writes how the Editor ended to the
+    /// kills the Editor, with every process it started, when the runner's heartbeat goes stale, when they use more memory
+    /// than the limit together, or when the runner never starts. Before each relaunch it writes how the Editor ended to the
     /// session's last-exit file, which the next Editor reads to record the mutant that was running.
     /// </summary>
     /// <remarks>
@@ -239,10 +239,10 @@ namespace UniMutation.Launcher
 
                 if (seenHeartbeat)
                 {
-                    long memoryMb = ProcessMemory.UsedMb(editor);
+                    long memoryMb = ProcessMemory.FamilyMb(editor);
                     if (memoryMb > settings.MemoryLimitMb)
                     {
-                        log.Line("the Editor uses " + memoryMb + " MB -> kill " + editor.Id);
+                        log.Line("the Editor and the processes it started use " + memoryMb + " MB -> kill " + editor.Id);
                         ProcessTree.Kill(editor);
                         return "memory";
                     }

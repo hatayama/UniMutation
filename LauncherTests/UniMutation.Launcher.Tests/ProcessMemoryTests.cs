@@ -32,15 +32,15 @@ namespace UniMutation.Launcher.Tests
         /// The number follows what the process allocates, on every system.
         /// </summary>
         [TestMethod]
-        public void UsedMb_GrowsWithTheAllocatedMemory()
+        public void FamilyMb_GrowsWithTheAllocatedMemory()
         {
             const int megabytes = 256;
             using Process self = Process.GetCurrentProcess();
-            long before = ProcessMemory.UsedMb(self);
+            long before = ProcessMemory.FamilyMb(self);
 
             byte[] held = new byte[megabytes * 1024 * 1024];
             new Random(1).NextBytes(held);
-            long after = ProcessMemory.UsedMb(self);
+            long after = ProcessMemory.FamilyMb(self);
             GC.KeepAlive(held);
 
             before.ShouldBeGreaterThan(0);
@@ -51,13 +51,13 @@ namespace UniMutation.Launcher.Tests
         /// A process that has ended uses nothing, so the watchdog goes on to see that it ended.
         /// </summary>
         [TestMethod]
-        public void UsedMb_EndedProcess_IsZero()
+        public void FamilyMb_EndedProcess_IsZero()
         {
             using Process process = Process.Start(new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true })!;
             process.StandardOutput.ReadToEnd();
             process.WaitForExit();
 
-            ProcessMemory.UsedMb(process).ShouldBe(0);
+            ProcessMemory.FamilyMb(process).ShouldBe(0);
         }
     }
 }

@@ -20,8 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- `--memory-limit-mb` also counts the memory of the Editor that the system has compressed or swapped out. An Editor that filled
-  the machine's memory could stay under the limit.
+- `--memory-limit-mb` also counts the processes that the Editor started, and the memory that the system has compressed or swapped
+  out. A mutant could fill the machine's memory while the Editor stayed under the limit.
 
 ## [0.4.0] - 2026-12-08
 

@@ -18,7 +18,7 @@ namespace UniMutation.Launcher.Tests.Watchdog
     {
         private const int GraceSeconds = 5;
 
-        // A .NET process uses some tens of MB doing nothing; the memory case holds 512 MB.
+        // A .NET process uses some tens of MB doing nothing; the memory cases hold 512 MB.
         private const int MemoryLimitMb = 256;
 
         private const string Killed = "{killed}";
@@ -45,6 +45,8 @@ namespace UniMutation.Launcher.Tests.Watchdog
         [DataRow("stale-heartbeat", "stale", 3, false, 0, "code=" + Killed + " reason=stale", 2, 0, DisplayName = "stale-heartbeat")]
         // The case writes its heartbeat once, so a short stale limit would fire before the memory check.
         [DataRow("memory-limit", "memory", 60, false, 0, "code=" + Killed + " reason=memory", 2, 0, DisplayName = "memory-limit")]
+        // A mutant can make the code start one process after another, while the Editor itself stays small.
+        [DataRow("child-memory-limit", "child-memory", 20, false, 0, "code=" + Killed + " reason=memory", 2, 0, DisplayName = "child-memory-limit")]
         [DataRow("crash-after-heartbeat", "crash", 3, false, 0, "code=139 reason=exited", 2, 0, DisplayName = "crash-after-heartbeat")]
         // An Editor that finds the project still open waits and launches once more, under the same attempt number.
         [DataRow("project-locked", "locked", 3, false, 0, "", 2, 0, DisplayName = "project-locked")]

@@ -1,13 +1,13 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace UniMutation.Launcher
 {
     /// <summary>
-    /// Reads how much memory a process takes from the machine, including what the system has compressed or swapped out.
+    /// Reads how much memory processes take from the machine, including what the system has compressed or swapped out.
     /// </summary>
     internal static class ProcessMemory
     {
@@ -19,20 +19,12 @@ namespace UniMutation.Launcher
         private const int FootprintIndex = 9;
 
         /// <summary>
-        /// The process's memory in MB, or 0 once it has ended.
+        /// The memory in MB of the process together with every process it started, or 0 once it has ended.
         /// </summary>
-        public static long UsedMb(Process process)
+        public static long FamilyMb(Process process)
         {
-            try
-            {
-                process.Refresh();
-                // The resident set alone shrinks when memory runs short, so the bigger the trouble, the smaller a leaking Editor looks.
-                return UsedBytes(process) / BytesPerMb;
-            }
-            catch (InvalidOperationException)
-            {
-                return 0;
-            }
+            // Code under test can start processes without end while the Editor itself stays small.
+            return process.HasExited ? 0 : ProcessFamily.IdsOf(process.Id).Sum(UsedBytes) / BytesPerMb;
         }
 
         /// <summary>
@@ -53,27 +45,34 @@ namespace UniMutation.Launcher
             return kilobytes * 1024;
         }
 
-        private static long UsedBytes(Process process)
+        // Not the resident memory: it shrinks when memory runs short, so the bigger the trouble, the smaller a leaking process looks.
+        private static long UsedBytes(int processId)
         {
             if (OperatingSystem.IsWindows())
             {
-                return process.PrivateMemorySize64;
+                return PrivateBytes(processId);
             }
 
             if (OperatingSystem.IsMacOS())
             {
                 ulong[] info = new ulong[UsageInfoLength];
-                // It only fails for a process that has ended, since the Editor belongs to the same user.
-                return proc_pid_rusage(process.Id, UsageInfoVersion, info) == 0 ? (long)info[FootprintIndex] : 0;
+                // It fails for a process that has ended since it was listed.
+                return proc_pid_rusage(processId, UsageInfoVersion, info) == 0 ? (long)info[FootprintIndex] : 0;
             }
 
+            return BytesInStatus(ProcStatus.ReadOrEmpty(processId));
+        }
+
+        private static long PrivateBytes(int processId)
+        {
             try
             {
-                return BytesInStatus(File.ReadAllText("/proc/" + process.Id.ToString(CultureInfo.InvariantCulture) + "/status"));
+                using Process process = Process.GetProcessById(processId);
+                return process.PrivateMemorySize64;
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
             {
-                // The folder goes away with the process.
+                // It has ended since it was listed.
                 return 0;
             }
         }
