@@ -23,6 +23,7 @@ namespace UniMutation.Editor.Running
     internal sealed class MutationSession
     {
         private const string LogPrefix = "[UniMutation] ";
+        private const string TestRunnerAssembly = "UnityEditor.TestRunner";
         private const int FailedTestsInMessage = 10;
 
         private readonly SessionState state;
@@ -83,7 +84,7 @@ namespace UniMutation.Editor.Running
             api.hideFlags = HideFlags.HideAndDontSave;
             MutationSession session = new MutationSession(state, paths, switchAccess, testJobs, logGuard, api);
             api.RegisterCallbacks(new Callbacks(session));
-            EditorApplication.update += session.Tick;
+            session.PutUpdatesFirst();
         }
 
         // Whether an earlier launch of this search has run all the tests without mutants.
@@ -261,6 +262,13 @@ namespace UniMutation.Editor.Running
             runClock = Stopwatch.StartNew();
             Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
             runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
+            // The framework has just added its handler behind those of the project.
+            PutUpdatesFirst();
+        }
+
+        private void PutUpdatesFirst()
+        {
+            EditorApplication.update = UpdateHandlers.PutFirst(EditorApplication.update, Tick, TestRunnerAssembly);
         }
 
         private Filter FilterFor(string[] testNames)
