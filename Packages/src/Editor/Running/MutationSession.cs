@@ -32,6 +32,7 @@ namespace UniMutation.Editor.Running
         private readonly TestJobs testJobs;
         private readonly FinishedTestRuns finishedRuns = FinishedTestRuns.ResolveOrNull();
         private readonly LogGuard logGuard;
+        private readonly GuardDeadline guardDeadline;
         private readonly Heartbeat heartbeat;
         private readonly TestRunnerApi api;
         private readonly int reachSize;
@@ -61,6 +62,7 @@ namespace UniMutation.Editor.Running
             this.testJobs = testJobs;
             this.logGuard = logGuard;
             this.api = api;
+            guardDeadline = new GuardDeadline(state.guardSeconds * Stopwatch.Frequency);
             heartbeat = new Heartbeat(paths.HeartbeatPath);
             failures = new RunFailures(FailureSource.FromLoaded(state.targetAssemblies, state.testAssemblies));
             reachSize = state.catalog.Select(mutant => mutant.id).DefaultIfEmpty(-1).Max() + 1;
@@ -280,9 +282,9 @@ namespace UniMutation.Editor.Running
         {
             switchAccess.SetActiveId(activeId);
             switchAccess.SetGuardsEnabled(true);
-            switchAccess.SetDeadline(DeadlineFromNow());
             switchAccess.ResetGuard();
             logGuard.ResetForRun();
+            RestartGuardDeadline();
             File.WriteAllText(paths.CurrentTestPath, "");
             running = true;
             runClock = Stopwatch.StartNew();
@@ -381,6 +383,11 @@ namespace UniMutation.Editor.Running
         // it is over before a mutant is switched on, and no test can detect one there.
         private void OnRunStarted()
         {
+            if (running)
+            {
+                RestartGuardDeadline();
+            }
+
             if (running && state.currentId == SessionState.Baseline)
             {
                 // In a search, a setup that every test shares would make each of them meet its mutants, which takes as long as all
@@ -406,13 +413,13 @@ namespace UniMutation.Editor.Running
             if (test.IsSuite)
             {
                 recorder?.SuiteStarted(TakeReached());
+                SetGuardDeadline(guardDeadline.SuiteChanged(Stopwatch.GetTimestamp()));
                 return;
             }
 
             recorder?.TestStarted(TakeReached());
-            // The deadline is per test: a test the guard stopped must not make the following tests trip it too. After a
-            // log flood it stays in the past, so a later test that floods is stopped as well.
-            switchAccess.SetDeadline(logGuard.Tripped ? 0 : DeadlineFromNow());
+            // The deadline is per test: a test the guard stopped must not make the following tests trip it too.
+            SetGuardDeadline(guardDeadline.TestStarted(test.FullName, Stopwatch.GetTimestamp()));
             // An Editor that freezes while it confirms leaves no name, because that test did not run against the mutant.
             if (state.currentId >= 0 && !isConfirming)
             {
@@ -422,6 +429,12 @@ namespace UniMutation.Editor.Running
 
         private void OnTestFinished(ITestResultAdaptor result)
         {
+            if (running)
+            {
+                long now = Stopwatch.GetTimestamp();
+                SetGuardDeadline(result.Test.IsSuite ? guardDeadline.SuiteChanged(now) : guardDeadline.TestFinished(now));
+            }
+
             if (running && !isConfirming && !result.Test.IsSuite && result.TestStatus == TestStatus.Failed)
             {
                 failures.Add(result.FullName, result.ResultState, result.Message, result.StackTrace);
@@ -755,9 +768,17 @@ namespace UniMutation.Editor.Running
             logGuard.Uninstall();
         }
 
-        private long DeadlineFromNow()
+        private void RestartGuardDeadline()
         {
-            return Stopwatch.GetTimestamp() + state.guardSeconds * Stopwatch.Frequency;
+            // A confirmation runs a few tests again after a mutant, which can have made them slower.
+            bool isBaseline = state.currentId == SessionState.Baseline && !isConfirming;
+            SetGuardDeadline(guardDeadline.RunStarted(Stopwatch.GetTimestamp(), isBaseline));
+        }
+
+        // After a log flood it stays in the past, so a later test that floods is stopped as well.
+        private void SetGuardDeadline(long deadline)
+        {
+            switchAccess.SetDeadline(logGuard.Tripped ? 0 : deadline);
         }
 
         private string LogFloodDetail()

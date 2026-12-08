@@ -146,7 +146,7 @@ of each status.
 | Option | Default | Meaning |
 |---|---|---|
 | `--output <DIR>` | see above | Where the reports go. |
-| `--guard-seconds N` | 2 | Each test of a mutant may run this long before the guards in the mutated code stop it. |
+| `--guard-seconds N` | 2 | Each test of a mutant may take this much longer than without mutants before the guards in the mutated code stop it. |
 | `--run-seconds N` | 20 | The tests of a mutant may run this long before the run is cancelled. |
 | `--log-limit N` | 10000 | A mutant's tests may write this many log messages before the run is stopped. |
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. |

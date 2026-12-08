@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `--find-useless-tests` goes on with a test until one of its own checks fails, so it takes more mutants than before.
 
+### Fixed
+
+- A test that takes longer than `--guard-seconds` without mutants no longer makes the mutants it passes time out, which counted
+  them as detected. The time it takes without mutants now comes on top. The same holds for the time between the tests, in which
+  fixtures are set up.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
