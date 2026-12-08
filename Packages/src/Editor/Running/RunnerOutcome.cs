@@ -31,5 +31,13 @@ namespace UniMutation.Editor.Running
 
         /// <summary>The tests finished but cannot be compared with the baseline, for example because fewer ran.</summary>
         public const string RuntimeError = "RuntimeError";
+
+        /// <summary>
+        /// Whether every test of the run got a result that says something about the mutant.
+        /// </summary>
+        public static bool IsComplete(string outcome)
+        {
+            return outcome == Survived || outcome == Killed || outcome == TimeoutGuard;
+        }
     }
 }
