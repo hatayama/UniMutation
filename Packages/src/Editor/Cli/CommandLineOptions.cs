@@ -28,6 +28,7 @@ namespace UniMutation.Editor.Cli
         private const string DryRunName = "-uniMutationDryRun";
         private const string MutatorsName = "-uniMutationMutators";
         private const string SinceName = "-uniMutationSince";
+        private const string ExcludeName = "-uniMutationExclude";
         private const string TestFilterName = "-uniMutationTestFilter";
         private const string FindUselessTestsName = "-uniMutationFindUselessTests";
 
@@ -37,7 +38,7 @@ namespace UniMutation.Editor.Cli
 
         private CommandLineOptions(
             string target, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
-            IReadOnlyList<string> mutators, string since, IReadOnlyList<string> testFilters, bool findUselessTests)
+            IReadOnlyList<string> mutators, string since, string exclude, IReadOnlyList<string> testFilters, bool findUselessTests)
         {
             this.target = target;
             this.tests = tests;
@@ -48,6 +49,7 @@ namespace UniMutation.Editor.Cli
             DryRun = dryRun;
             Mutators = mutators;
             Since = since;
+            Exclude = exclude;
             TestFilters = testFilters;
             FindUselessTests = findUselessTests;
         }
@@ -69,6 +71,12 @@ namespace UniMutation.Editor.Cli
 
         /// <summary>The git revision to mutate only the changes since, or "" to mutate the whole target.</summary>
         public string Since { get; }
+
+        /// <summary>
+        /// The regular expression for the files of the target that are not mutated, looked for in their path in the project,
+        /// or "" to leave none out.
+        /// </summary>
+        public string Exclude { get; }
 
         /// <summary>
         /// The regular expressions that choose the tests by their full name, each with a '!' before it to leave the matches
@@ -129,6 +137,7 @@ namespace UniMutation.Editor.Cli
                 flags.Contains(DryRunName),
                 values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default,
                 ValueOrEmpty(values, SinceName),
+                values.TryGetValue(ExcludeName, out string exclude) ? RequireRegex(ExcludeName, exclude, exclude) : "",
                 values.TryGetValue(TestFilterName, out string filterList) ? SplitTestFilters(filterList) : Array.Empty<string>(),
                 flags.Contains(FindUselessTestsName));
         }
@@ -163,7 +172,7 @@ namespace UniMutation.Editor.Cli
         {
             return name == TargetName || name == TestsName || name == OutputName || name == GuardSecondsName
                    || name == RunSecondsName || name == LogLimitName || name == MutatorsName || name == SinceName
-                   || name == TestFilterName;
+                   || name == ExcludeName || name == TestFilterName;
         }
 
         private static void RejectRepeated(bool alreadyGiven, string name)
@@ -228,22 +237,24 @@ namespace UniMutation.Editor.Cli
                     throw new ArgumentException(LauncherName(TestFilterName) + " has an empty filter: '" + list + "'.");
                 }
 
-                RequireRegex(expression, filter);
+                RequireRegex(TestFilterName, expression, filter);
             }
 
             return filters;
         }
 
-        private static void RequireRegex(string expression, string filter)
+        // Returns the expression, which is the given value or a part of it.
+        private static string RequireRegex(string name, string expression, string given)
         {
             try
             {
                 _ = new Regex(expression);
+                return expression;
             }
             catch (ArgumentException exception)
             {
                 throw new ArgumentException(
-                    LauncherName(TestFilterName) + " has an invalid regular expression '" + filter + "': " + exception.Message, exception);
+                    LauncherName(name) + " has an invalid regular expression '" + given + "': " + exception.Message, exception);
             }
         }
 

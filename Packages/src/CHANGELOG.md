@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `--exclude <REGEX>` keeps files of the target from being mutated, such as generated code or files that another tool compiles
+  too.
+
 ### Changed
 
 - A test that fails without mutants no longer stops the run. It is left out and listed in `summary.md`. The run still stops

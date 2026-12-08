@@ -238,6 +238,24 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// The summary names the expression that kept files from being mutated, so its score is not taken for that of the whole
+        /// target, also when the run only looked for useless tests. Without one it does not mention it.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Build_Exclude_IsNamed(bool findUselessTests)
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = findUselessTests;
+            List<ReportedMutant> mutants = new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") };
+
+            MarkdownSummary.Build(input, mutants).ShouldNotContain("not mutated:");
+            input.Exclude = "/Generated/";
+            MarkdownSummary.Build(input, mutants).ShouldContain("- Files that match were not mutated: `/Generated/`\n");
+        }
+
+        /// <summary>
         /// The summary of a run with all the tests does not mention filters.
         /// </summary>
         [TestMethod]

@@ -57,6 +57,9 @@ namespace UniMutation.Editor.Session
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
         public string[] changedFiles = Array.Empty<string>();
 
+        /// <summary>The regular expression for the sources that are not mutated, or "" when none are left out.</summary>
+        public string exclude = "";
+
         /// <summary>Full name of the generated switch type in the target assembly.</summary>
         public string switchTypeName = "";
 

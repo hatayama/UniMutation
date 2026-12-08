@@ -31,6 +31,8 @@ namespace UniMutation.Launcher
 
         public string? Since { get; private set; }
 
+        public string? Exclude { get; private set; }
+
         public string? TestFilter { get; private set; }
 
         public int StaleSeconds { get; private set; } = 45;
@@ -167,6 +169,14 @@ namespace UniMutation.Launcher
                     Since = value;
                     break;
                 // The Editor checks the expressions, as they are for its own regular expression engine.
+                case "--exclude":
+                    if (value.Length == 0)
+                    {
+                        throw new UsageException("--exclude needs a regular expression");
+                    }
+
+                    Exclude = value;
+                    break;
                 case "--test-filter":
                     if (value.Length == 0)
                     {

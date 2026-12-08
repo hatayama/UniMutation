@@ -150,6 +150,7 @@ of each status.
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
 | `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |
+| `--exclude <REGEX>` | none | Do not mutate the files of the target whose paths match; see [Leave files out](#leave-files-out). Also for `dry-run`. |
 | `--test-filter <REGEX>` | all the tests | Run only the tests whose names match; see [Run only some of the tests](#run-only-some-of-the-tests). |
 | `--find-useless-tests` | off | Only look for tests that never fail, which takes far fewer mutants; see [Find useless tests](#find-useless-tests). |
 | `--prepare-only` | off | Stop after mutating the target. |
@@ -165,11 +166,11 @@ error with the restore command the next time you open the project.
 | 0 | Finished. Also after `--prepare-only`, when the changes since `--since` have no mutant to run, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
 | 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
-| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`, a `--test-filter` that is not a regular expression), a test assembly that does not exist, a `--test-filter` no test matches, a `--since` revision git does not know, or more than half of the tests failing without mutants. The launcher prints the Editor's reason. The files were restored. |
+| 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`, a `--test-filter` that is not a regular expression), a test assembly that does not exist, a `--test-filter` no test matches, a `--since` revision git does not know, an `--exclude` that is not a regular expression or that no file of the target matches, or more than half of the tests failing without mutants. The launcher prints the Editor's reason. The files were restored. |
 | 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since` or `--test-filter`, `--find-useless-tests` together with `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--exclude` or `--test-filter`, `--find-useless-tests` together with `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
 
 ### Mutate only what changed
 
@@ -188,6 +189,23 @@ commit where the current branch left the revision, such as `origin/main`:
   compare, the run stops with 4 and does not mutate the whole target instead.
 
 The window always mutates the whole target.
+
+### Leave files out
+
+`--exclude <REGEX>` keeps files of the target from being mutated, such as generated code:
+
+```sh
+sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+    --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --exclude '/Generated/|\.g\.cs$'
+```
+
+- The regular expression is looked for in the path of a file in the project, such as `Assets/Game/Generated/Ids.cs`, with `/`
+  on every OS. Upper and lower case differ.
+- Leave out the files that something other than Unity compiles too, such as a tool that shares them with the target. A mutated
+  file uses a class that UniMutation adds to the target, so it does not compile elsewhere, and the tests of that tool fail.
+- As with `--since`, the files that are not mutated get no guards.
+
+The window has no such option.
 
 ### Run only some of the tests
 
@@ -313,7 +331,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the tests that detected no mutant, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

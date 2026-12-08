@@ -27,6 +27,9 @@ namespace UniMutation.Editor.Protocol
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
         public string[] changedFiles = Array.Empty<string>();
 
+        /// <summary>The regular expression for the sources that were not mutated, or "" when none were left out.</summary>
+        public string exclude = "";
+
         /// <summary>The run only looked for tests that never fail, and stopped using a test once it had failed.</summary>
         public bool findUselessTests;
 

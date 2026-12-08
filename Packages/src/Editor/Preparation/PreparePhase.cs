@@ -99,6 +99,7 @@ namespace UniMutation.Editor.Preparation
                 findUselessTests = options.FindUselessTests,
                 since = options.Since,
                 changedFiles = response.changedFiles,
+                exclude = options.Exclude,
                 switchTypeName = response.switchTypeName,
                 plan = plan,
                 catalog = response.mutants.ToList(),
@@ -126,6 +127,7 @@ namespace UniMutation.Editor.Preparation
                 allowUnsafeCode = target.AllowUnsafeCode,
                 mutatorTypes = options.Mutators.ToArray(),
                 since = options.Since,
+                exclude = options.Exclude,
                 dryRun = dryRun,
                 sessionDirectory = paths.SessionDirectory,
             };

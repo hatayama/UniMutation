@@ -48,6 +48,7 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.findUselessTests, Is.True);
             Assert.That(loaded.since, Is.EqualTo("origin/main"));
             Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
+            Assert.That(loaded.exclude, Is.EqualTo("/Generated/"));
             Assert.That(loaded.switchTypeName, Is.EqualTo("UniMutation.Generated.MutantSwitch"));
             Assert.That(loaded.plan, Is.EqualTo(new[] { 2, 5, 9 }));
             Assert.That(new[] { loaded.nextIndex, loaded.currentId, loaded.attempt, loaded.baselineTotal }, Is.EqualTo(new[] { 1, 5, 4, 14 }));
@@ -142,6 +143,7 @@ namespace UniMutation.Editor.Tests.Session
                 findUselessTests = true,
                 since = "origin/main",
                 changedFiles = new[] { "A.cs", "B.cs" },
+                exclude = "/Generated/",
                 switchTypeName = "UniMutation.Generated.MutantSwitch",
                 plan = new List<int> { 2, 5, 9 },
                 nextIndex = 1,

@@ -38,6 +38,12 @@ namespace UniMutation.Editor.Protocol
         /// </summary>
         public string since;
 
+        /// <summary>
+        /// A regular expression for the sources that are not mutated, looked for in their path relative to the project with
+        /// '/', or "" to leave none out.
+        /// </summary>
+        public string exclude;
+
         /// <summary>True to only list the mutants without changing any file.</summary>
         public bool dryRun;
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Stryker.Abstractions;
@@ -15,14 +16,14 @@ namespace UniMutation.Worker.Generation
     /// <summary>
     /// Entry point of mutant generation: from one assembly's sources to the mutants and the rewritten sources that
     /// compile with the switch, with guards in place. A request with a revision gets mutants only in the sources changed
-    /// since it. It only reads files; writing them is the caller's job.
+    /// since it, and one with an expression to exclude gets none in the sources that match. It only reads files; writing them is the caller's job.
     /// </summary>
     internal static class MutantGenerator
     {
         private const int ReportedErrorCount = 20;
 
         /// <exception cref="InvalidRequestException">The request names missing files, has bad settings or a revision git cannot
-        /// compare with, or a switch file is left over.</exception>
+        /// compare with, excludes sources with an expression that none matches, or a switch file is left over.</exception>
         /// <exception cref="ArgumentException">A mutator type is not supported.</exception>
         /// <exception cref="OriginalDoesNotCompileException">The sources do not compile before mutation.</exception>
         /// <exception cref="UnattributableCompileErrorsException">The mutated code has errors no mutant explains.</exception>
@@ -69,7 +70,9 @@ namespace UniMutation.Worker.Generation
             IReadOnlyList<string> changed = request.Since.Length == 0
                 ? Array.Empty<string>()
                 : ChangedSources.Since(request.Since, request.AsmdefDirectory, sourcePaths);
-            IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed).ToHashSet(StringComparer.Ordinal);
+            IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed)
+                .Except(Excluded(request, sourcePaths), StringComparer.Ordinal)
+                .ToHashSet(StringComparer.Ordinal);
             CompilationContent content = new CompilationContent(original);
             foreach (SyntaxTree tree in trees.Where(tree => mutated.Contains(tree.FilePath)))
             {
@@ -129,6 +132,24 @@ namespace UniMutation.Worker.Generation
                 switchPath,
                 SwitchSource.Text,
                 changed.Select(path => ProjectPath.Relative(request.ProjectRoot, path)).ToList());
+        }
+
+        private static IReadOnlyList<string> Excluded(PrepareRequest request, IReadOnlyList<string> sourcePaths)
+        {
+            if (request.Exclude.Length == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            Regex expression = new Regex(request.Exclude, RegexOptions.CultureInvariant);
+            List<string> excluded = sourcePaths.Where(path => expression.IsMatch(ProjectPath.Relative(request.ProjectRoot, path))).ToList();
+            // Most likely a typo, and the files it was meant for would be mutated without a word.
+            if (excluded.Count == 0)
+            {
+                throw new InvalidRequestException("--exclude " + request.Exclude + ": no source file of " + request.AssemblyName + " matches");
+            }
+
+            return excluded;
         }
 
         private static LanguageVersion Validate(PrepareRequest request)
