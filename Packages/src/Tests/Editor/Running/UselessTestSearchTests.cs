@@ -96,7 +96,7 @@ namespace UniMutation.Editor.Tests.Running
                 names.Add(name);
             }
 
-            return new UselessTestSearch(recorder.Finish(names, new bool[MutantCount]), bodyRemovals);
+            return new UselessTestSearch(recorder.Finish(names, Array.Empty<string>(), new bool[MutantCount]), bodyRemovals);
         }
     }
 }

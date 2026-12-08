@@ -7,6 +7,8 @@ namespace UniMutation.Editor.Tests.Running
     {
         private const int MutantCount = 3;
 
+        private static readonly string[] NoFailures = { };
+
         /// <summary>
         /// A mutant runs with the tests that reached it and no others.
         /// </summary>
@@ -17,7 +19,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "T.A", Reached(0, 1));
             Run(recorder, "T.B", Reached(1));
             Run(recorder, "T.C", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.C" }, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.C" }, NoFailures, Reached());
 
             TestSelection first = reach.SelectFor(0);
             TestSelection second = reach.SelectFor(1);
@@ -36,7 +38,7 @@ namespace UniMutation.Editor.Tests.Running
         {
             ReachRecorder recorder = new ReachRecorder(MutantCount);
             Run(recorder, "T.A", Reached(0));
-            TestReach reach = recorder.Finish(new[] { "T.A" }, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A" }, NoFailures, Reached());
 
             Assert.That(reach.SelectFor(2).Count, Is.EqualTo(0));
         }
@@ -59,7 +61,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "B.Only", Reached(2));
             recorder.SuiteFinished(new[] { "B.Only" }, Reached());
             recorder.SuiteFinished(new[] { "A.First", "A.Second", "B.Only" }, Reached());
-            TestReach reach = recorder.Finish(new[] { "A.First", "A.Second", "B.Only" }, Reached());
+            TestReach reach = recorder.Finish(new[] { "A.First", "A.Second", "B.Only" }, NoFailures, Reached());
 
             Assert.That(reach.SelectFor(0).Names, Is.EqualTo(new[] { "A.First", "A.Second" }));
             Assert.That(reach.SelectFor(1).Names, Is.EqualTo(new[] { "A.First", "A.Second" }));
@@ -82,7 +84,7 @@ namespace UniMutation.Editor.Tests.Running
             recorder.SuiteStarted(Reached());
             Run(recorder, "B.Only", Reached());
             recorder.SuiteFinished(new[] { "B.Only" }, Reached());
-            TestReach reach = recorder.Finish(new[] { "A.Only", "B.Only" }, Reached(2));
+            TestReach reach = recorder.Finish(new[] { "A.Only", "B.Only" }, NoFailures, Reached(2));
 
             foreach (int everywhere in new[] { 0, 2 })
             {
@@ -104,7 +106,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "T.A(1)", Reached(0));
             Run(recorder, "T.A(1)", Reached(1));
             Run(recorder, "T.B", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, NoFailures, Reached());
 
             TestSelection selection = reach.SelectFor(0);
 
@@ -123,12 +125,45 @@ namespace UniMutation.Editor.Tests.Running
             ReachRecorder recorder = new ReachRecorder(MutantCount);
             Run(recorder, "T.A", Reached(0));
             Run(recorder, "T.A", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A", "T.B" }, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A", "T.B" }, NoFailures, Reached());
 
             TestSelection selection = reach.SelectFor(0);
 
             Assert.That(selection.Names, Is.EqualTo(new[] { "T.A" }));
             Assert.That(selection.Count, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// A test that failed without mutants says nothing about a mutant, so it never runs again. The tests that are left have
+        /// to be named even when a mutant runs with all of them, because a run without names would bring the failed one back.
+        /// </summary>
+        [Test]
+        public void SelectFor_TestFailedWithoutMutants_IsLeftOut()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount);
+            Run(recorder, "T.A", Reached(0));
+            Run(recorder, "T.B", Reached(0));
+            Run(recorder, "T.Failed", Reached(0, 1));
+            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.Failed" }, new[] { "T.Failed" }, Reached());
+
+            Assert.That(reach.SelectFor(0).Names, Is.EqualTo(new[] { "T.A", "T.B" }));
+            Assert.That(reach.SelectFor(0).Count, Is.EqualTo(2));
+            Assert.That(reach.SelectFor(1).Count, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// Tests with the same full name can only be run together, so one that failed takes the others with it.
+        /// </summary>
+        [Test]
+        public void SelectFor_OneOfTheTestsWithAName_LeavesAllOfThemOut()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount);
+            Run(recorder, "T.A(1)", Reached(0));
+            Run(recorder, "T.A(1)", Reached(0));
+            Run(recorder, "T.B", Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, new[] { "T.A(1)" }, Reached());
+
+            Assert.That(reach.SelectFor(0).Count, Is.EqualTo(0));
         }
 
         private static void Run(ReachRecorder recorder, string name, bool[] inside)

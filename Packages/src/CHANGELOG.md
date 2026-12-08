@@ -5,6 +5,13 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- A test that fails without mutants no longer stops the run. It is left out and listed in `summary.md`. The run still stops
+  when more than half of the tests fail.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
