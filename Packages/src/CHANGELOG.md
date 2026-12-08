@@ -5,38 +5,15 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- `--exclude <REGEX>` keeps files of the target from being mutated, such as generated code or files that another tool compiles
-  too.
-
-### Changed
-
-- A test that fails without mutants no longer stops the run. It is left out and listed in `summary.md`. The run still stops
-  when more than half of the tests fail.
-- `--find-useless-tests` no longer runs all the tests at once with a mutant in code that they share, which took as long as the
-  whole test suite each time. A step runs as many tests as fit in a small part of that time.
-- `--find-useless-tests` leaves out code that belongs to no test: the setups that several fixtures share, and the handlers of
-  `EditorApplication.update`. It tries a test with 100 mutants at most, and after a frozen mutant it goes on with only the
-  tests that are left.
-
-### Fixed
-
-- `--find-useless-tests` no longer takes tests for useful that fail because an earlier mutant left a wrong value behind, such as
-  in a static field. It notices that they also fail without a mutant, and goes on in a new Editor.
-- A test that did not run because a setup failed no longer counts as having detected the mutant. One mutant in a common setup
-  hid every useless test behind it. The mutant still counts as Killed.
-- A handler of `EditorApplication.update` that a mutant or a guard made throw no longer stops the tests. The Editor looked
-  frozen, so it was killed and launched again.
-
 ## [0.4.0] - 2026-12-08
 
 ### Added
 
 - `--find-useless-tests` for `run`, to look only for tests that never fail. A test that has failed once does not run again,
-  so it takes far fewer mutants than a whole run.
+  and a test is tried with 100 mutants at most, so it takes far fewer test runs than a whole run. Code that belongs to no test
+  is left out: the setups that several fixtures share, and the handlers of `EditorApplication.update`.
+- `--exclude <REGEX>` keeps files of the target from being mutated, such as generated code or files that another tool compiles
+  too.
 - `summary.md` says with how many mutants a test that detected none of them passed, and lists the code that no test runs and
   the tests that run no mutated code.
 
@@ -44,10 +21,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Each mutant runs only with the tests that run its code. A mutant that no test runs is reported as NoCoverage without a test
   run, and counts against the score as before.
+- A test that fails without mutants no longer stops the run. It is left out and listed in `summary.md`. The run still stops
+  when more than half of the tests fail.
 
 ### Fixed
 
 - Memory no longer grows by megabytes with every mutant, which made long runs slower and slower.
+- A test that did not run because a setup failed no longer counts as having detected the mutant. One mutant in a common setup
+  hid every useless test behind it. The mutant still counts as Killed.
+- A handler of `EditorApplication.update` that a mutant or a guard made throw no longer stops the tests. The Editor looked
+  frozen, so it was killed and launched again.
 
 ## [0.3.0] - 2026-12-07
 
