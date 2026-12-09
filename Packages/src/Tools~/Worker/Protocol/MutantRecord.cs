@@ -41,5 +41,8 @@ namespace UniMutation.Worker.Protocol
 
         /// <summary>Why the mutant is not Pending; empty when it is.</summary>
         public string StatusReason { get; set; } = "";
+
+        /// <summary>One of the values of <see cref="MutantKind"/>.</summary>
+        public string Kind { get; set; } = "";
     }
 }

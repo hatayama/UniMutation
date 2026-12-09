@@ -288,6 +288,30 @@ class A
         }
 
         /// <summary>
+        /// Each record says what kind of code it mutates, so that the report can tell the tests that failed only because a
+        /// precondition broke from the others.
+        /// </summary>
+        [TestMethod]
+        public void Generate_Records_TellTheKindOfCode()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    int M(int a)
+    {
+        System.Diagnostics.Debug.Assert(a >= 0);
+        return a + 1;
+    }
+}"));
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Where(mutant => mutant.OriginalText == "a >= 0").Select(mutant => mutant.Kind).Distinct()
+                .ShouldBe(new[] { MutantKind.Precondition });
+            result.Mutants.Single(mutant => mutant.OriginalText == "a + 1").Kind.ShouldBe(MutantKind.Other);
+        }
+
+        /// <summary>
         /// Each record's position cuts exactly its original text out of the original file, across several files and
         /// lines, with tabs and a byte order mark.
         /// </summary>
