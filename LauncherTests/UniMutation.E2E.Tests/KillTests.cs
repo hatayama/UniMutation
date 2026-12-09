@@ -14,6 +14,10 @@ namespace UniMutation.E2E.Tests
     [TestClass]
     public sealed class KillTests
     {
+        // The state's currentId while the runner tests the code without mutants.
+        private const int WithoutMutants = -1;
+        private const string SlowVariable = "UNIMUTATION_SAMPLE_SLOW";
+
         private static readonly Regex AttemptLine = new Regex(@"attempt \d+: pid (\d+),", RegexOptions.CultureInvariant);
 
         /// <summary>
@@ -83,21 +87,101 @@ namespace UniMutation.E2E.Tests
             }
         }
 
+        /// <summary>
+        /// A run stopped as a whole while it tests the code without mutants goes on with resume, which runs those tests again,
+        /// and every mutant ends as in a run that was never stopped. A sample test is made slow, so that the run can be stopped
+        /// before those tests are over.
+        /// </summary>
+        [TestMethod]
+        public void Run_KilledWithoutMutants_ResumeRunsTheTestsAgain()
+        {
+            string unity = E2EEnvironment.Unity();
+            string project = E2EEnvironment.Project();
+            string output = Path.Combine(project, "Library", "UniMutation", "dev", "e2e-kill-baseline");
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+
+            SampleBackup backup = SampleBackup.Take(project, unity);
+            Environment.SetEnvironmentVariable(SlowVariable, "1");
+            try
+            {
+                List<string> args = new List<string>
+                {
+                    "run", "--unity", unity, "--project", project,
+                    "--target", "UniMutation.Sample.Target", "--tests", "UniMutation.Sample.Tests", "--output", output,
+                    "--mutators", "Arithmetic,Equality,Logical,Boolean",
+                    "--guard-seconds", "1", "--run-seconds", "10", "--log-limit", "1000", "--stale-seconds", "20",
+                };
+                args.AddRange(E2EEnvironment.ExtraArguments());
+                using EntryProcess run = Entry.Start(args);
+                DateTime deadline = DateTime.UtcNow.AddSeconds(300);
+                while (ReadState(project, "currentId") != WithoutMutants && DateTime.UtcNow < deadline && !run.HasExited)
+                {
+                    Thread.Sleep(100);
+                }
+
+                if (ReadState(project, "currentId") != WithoutMutants)
+                {
+                    run.Kill();
+                    Assert.Fail("the run was not seen testing the code without mutants:\n" + run.Output());
+                }
+
+                int editor = LastEditorPid(output);
+                run.Kill();
+                WaitForTheEnd(editor);
+                Assert.AreEqual(WithoutMutants, ReadState(project, "currentId"), "the tests without mutants were over when the run was killed");
+
+                List<string> resume = new List<string> { "resume", "--unity", unity, "--project", project, "--stale-seconds", "20" };
+                resume.AddRange(E2EEnvironment.ExtraArguments());
+                EntryResult resumed = Entry.Run(resume, TimeSpan.FromMinutes(15));
+
+                Assert.AreEqual(0, resumed.Code, "resume exited " + resumed.Code + ":\n" + resumed.Output);
+                CollectionAssert.AreEqual(
+                    OutcomeRows.Expected(project, "expected-outcomes.tsv"), OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
+                Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(SlowVariable, null);
+                backup.RestoreBackup();
+            }
+        }
+
         // -1 until the runner has written its state, which it rewrites after every mutant.
         private static int NextIndex(string project)
+        {
+            return ReadState(project, "nextIndex");
+        }
+
+        // A number of the runner's state, or int.MinValue while there is none to read.
+        private static int ReadState(string project, string name)
         {
             string state = Path.Combine(SampleFiles.Session(project), "state.json");
             try
             {
                 using FileStream stream = new FileStream(state, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using JsonDocument document = JsonDocument.Parse(stream);
-                return document.RootElement.GetProperty("nextIndex").GetInt32();
+                return document.RootElement.GetProperty(name).GetInt32();
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException
                 || exception is JsonException || exception is KeyNotFoundException)
             {
-                return -1;
+                return name == "nextIndex" ? -1 : int.MinValue;
             }
+        }
+
+        private static void WaitForTheEnd(int editor)
+        {
+            DateTime killDeadline = DateTime.UtcNow.AddSeconds(30);
+            while (IsRunning(editor) && DateTime.UtcNow < killDeadline)
+            {
+                Thread.Sleep(1000);
+            }
+
+            // Resuming or restoring while the Editor still runs would race with it.
+            Assert.IsFalse(IsRunning(editor), "the Editor " + editor + " is still alive after the kill");
         }
 
         private static int LastEditorPid(string output)
