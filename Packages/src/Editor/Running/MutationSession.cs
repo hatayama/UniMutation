@@ -297,18 +297,30 @@ namespace UniMutation.Editor.Running
             runClock = Stopwatch.StartNew();
             runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
             // The framework has just added its handler behind those of the project.
-            bool setsHandlersApart = reach == null && state.findUselessTests;
-            EditorApplication.update = UpdateHandlers.Arrange(
-                EditorApplication.update,
-                Tick,
-                TestRunnerAssembly,
-                setsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null,
-                setsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null);
-            // Unity raises the tick apart from the update, also while a test runs, so its handlers are set apart in the same way.
-            tickHandlers?.Enclose(
-                this,
-                setsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null,
-                setsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null);
+            ArrangeHandlers();
+        }
+
+        // Whether this run records what each test reaches apart from what the handlers of the project reach.
+        private bool SetsHandlersApart => reach == null && state.findUselessTests;
+
+        // Puts the session's handlers of the update and the tick in place. Unity raises the tick apart from the update, also
+        // while a test runs, so its handlers are set apart in the same way.
+        private void ArrangeHandlers()
+        {
+            EditorApplication.CallbackFunction before = SetsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null;
+            EditorApplication.CallbackFunction after = SetsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null;
+            EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, before, after);
+            tickHandlers?.Enclose(this, before, after);
+        }
+
+        // A project can add its handlers again while the tests run, which puts them behind the session's, and every test after
+        // that would reach what they run. So the handlers are put in place again whenever a test or a suite starts or finishes.
+        private void ArrangeHandlersAgain()
+        {
+            if (recorder != null && SetsHandlersApart)
+            {
+                ArrangeHandlers();
+            }
         }
 
         // A mutant can leave static state behind that fails tests from then on, also without it. Every mutant after it would
@@ -430,6 +442,7 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
+            ArrangeHandlersAgain();
             if (test.IsSuite)
             {
                 recorder?.SuiteStarted(TakeReached());
@@ -466,6 +479,7 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
+            ArrangeHandlersAgain();
             if (!result.Test.IsSuite)
             {
                 recorder.TestFinished(result.FullName, TakeReached());

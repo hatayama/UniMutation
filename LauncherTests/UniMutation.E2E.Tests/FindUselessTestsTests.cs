@@ -16,9 +16,10 @@ namespace UniMutation.E2E.Tests
         /// A run with --find-useless-tests names the sample's useless tests and no other, with fewer mutants than a whole
         /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. The tests that
         /// fail only because the code throws, logs an error or hangs are in a list of their own. Code that a handler of the
-        /// Editor's update or tick runs all the time counts for no test. A mutant that breaks the Editor for the tests after it
-        /// proves nothing, and the search goes on in a new Editor, so its test is listed as one that met no mutant. Some of the
-        /// sample's mutants freeze the Editor, so the search also goes on across launches.
+        /// Editor's update or tick runs all the time counts for no test, also after the handler was added again during the tests.
+        /// A mutant that breaks the Editor for the tests after it proves nothing, and the search goes on in a new Editor, so its
+        /// test is listed as one that met no mutant. Some of the sample's mutants freeze the Editor, so the search also goes on
+        /// across launches.
         /// </summary>
         [TestMethod]
         public void Run_NamesOnlyTheUselessTests()

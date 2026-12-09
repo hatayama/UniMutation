@@ -7,6 +7,15 @@ namespace UniMutationSample.Tests
     public class SampleLoopsTests
     {
         /// <summary>
+        /// Moves the handlers of the E2E test behind the others while the tests run. This fixture runs first.
+        /// </summary>
+        [OneTimeSetUp]
+        public void MoveHandlers()
+        {
+            SampleUpdateHandler.Register();
+        }
+
+        /// <summary>
         /// CountUp counts to n.
         /// </summary>
         [Test]
