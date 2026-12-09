@@ -601,10 +601,8 @@ namespace UniMutation.Editor.Running
         // Starts the search, with what the earlier launches found out.
         private UselessTestSearch ContinueSearch(List<ITestResultAdaptor> tests)
         {
-            // The framework also takes time between the tests, with fast ones more than the tests themselves.
-            double between = Math.Max(0, runClock.Elapsed.TotalSeconds - tests.Sum(test => test.Duration)) / tests.Count;
-            Dictionary<string, double> seconds = tests.GroupBy(test => test.FullName)
-                .ToDictionary(group => group.Key, group => group.Sum(test => test.Duration + between));
+            Dictionary<string, double> seconds = BaselineSeconds.Measure(
+                tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);
             UselessTestSearch continued = new UselessTestSearch(reach, seconds, state.catalog);
             foreach (MutantResultData result in state.results)
             {
