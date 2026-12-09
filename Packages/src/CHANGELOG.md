@@ -5,6 +5,13 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The timeouts and runtime errors in `summary.md` start with the file, line and kind of each mutant, like the survived mutants.
+  The mutant's number alone came first and read like a count.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

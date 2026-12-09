@@ -68,8 +68,8 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
-                .Select(mutant => "- " + InlineCode(mutant.Mutant.RelativePath + ":" + mutant.Mutant.StartLine + ":" + mutant.Mutant.StartColumn) +
-                    " " + mutant.Mutant.MutatorName + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " + InlineCode(mutant.Mutant.Replacement)));
+                .Select(mutant => "- " + Place(mutant.Mutant) + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " +
+                    InlineCode(mutant.Mutant.Replacement)));
             AppendSection(builder, "## Code no test runs", UnreachedFiles(mutants));
             AppendErrors(builder, mutants);
             return builder.ToString();
@@ -89,7 +89,14 @@ namespace UniMutation.Worker.Reporting
         {
             AppendSection(builder, "## Timeout and runtime errors", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Timeout || mutant.Reported.Status == OutcomeMapping.RuntimeError)
-                .Select(mutant => "- " + mutant.Mutant.Id + " " + mutant.Reported.Status + ": " + OneLine(mutant.Reported.StatusReason)));
+                .Select(mutant => "- " + Place(mutant.Mutant) + " (mutant " + mutant.Mutant.Id + "): " + mutant.Reported.Status + ", " +
+                    OneLine(mutant.Reported.StatusReason)));
+        }
+
+        // The location comes first: a bare id read as a count, and it says nothing without opening the outcomes.
+        private static string Place(MutantRecord mutant)
+        {
+            return InlineCode(mutant.RelativePath + ":" + mutant.StartLine + ":" + mutant.StartColumn) + " " + mutant.MutatorName;
         }
 
         private static void AppendCounts(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)

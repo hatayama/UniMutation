@@ -157,7 +157,7 @@ namespace UniMutation.Worker.Tests.Reporting
             summary.ShouldContain("- Looked only for useless tests: 2 of 4 tests failed with one of the 4 mutants that ran\n");
             Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.C`: passed with 2 of the 3 mutants it reaches");
             Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.D`");
-            Section(summary, "## Timeout and runtime errors").ShouldContain("3 RuntimeError");
+            Section(summary, "## Timeout and runtime errors").ShouldContain("(mutant 3): RuntimeError");
             summary.ShouldNotContain("Mutation score");
             summary.ShouldNotContain("| Survived |");
             summary.ShouldNotContain("## Survived mutants");
@@ -184,7 +184,8 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// Survived mutants show where they are and what changed; timeouts and runtime errors show their reason.
+        /// Survived mutants show where they are and what changed; timeouts and runtime errors show where they are, their number
+        /// and their reason, so the number does not read as a count.
         /// </summary>
         [TestMethod]
         public void Build_ListsSurvivorsAndFailures()
@@ -197,7 +198,9 @@ namespace UniMutation.Worker.Tests.Reporting
             });
 
             Section(summary, "## Survived mutants").ShouldBe("- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1`");
-            Section(summary, "## Timeout and runtime errors").ShouldBe("- 1 Timeout: guard: Loop\n- 2 RuntimeError: log flood: detail");
+            Section(summary, "## Timeout and runtime errors").ShouldBe(
+                "- `Assets/A.cs:3:27` Arithmetic (mutant 1): Timeout, guard: Loop\n" +
+                "- `Assets/A.cs:3:27` Arithmetic (mutant 2): RuntimeError, log flood: detail");
         }
 
         /// <summary>
@@ -235,7 +238,7 @@ namespace UniMutation.Worker.Tests.Reporting
                 new ReportedMutant(mutant.Mutant, mutant.Result, OutcomeMapping.Map(mutant.Mutant, mutant.Result)),
             });
 
-            Section(summary, "## Timeout and runtime errors").ShouldBe("- 0 RuntimeError: first second third");
+            Section(summary, "## Timeout and runtime errors").ShouldBe("- `Assets/A.cs:3:27` Arithmetic (mutant 0): RuntimeError, first second third");
         }
 
         /// <summary>

@@ -74,7 +74,7 @@ namespace UniMutation.E2E.Tests
                     SummarySection.Read(summary, "## Other tests that failed only when the code threw, logged an error or hung"));
                 StringAssert.Contains(
                     string.Join("\n", SummarySection.Read(summary, "## Timeout and runtime errors")),
-                    "RuntimeError: tests that failed with it also fail without it afterwards");
+                    "RuntimeError, tests that failed with it also fail without it afterwards");
                 string idle = string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code"));
                 StringAssert.Contains(idle, "ConstLimit_IsFifteen");
                 StringAssert.Contains(idle, "SharedSetup_ChecksNothing", "a setup that the fixtures of a namespace share counts for its tests");
