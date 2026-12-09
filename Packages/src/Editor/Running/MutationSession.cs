@@ -31,6 +31,7 @@ namespace UniMutation.Editor.Running
         private readonly SwitchAccess switchAccess;
         private readonly TestJobs testJobs;
         private readonly FinishedTestRuns finishedRuns = FinishedTestRuns.ResolveOrNull();
+        private readonly TickHandlers tickHandlers = TickHandlers.ResolveOrNull();
         private readonly LogGuard logGuard;
         private readonly GuardDeadline guardDeadline;
         private readonly Heartbeat heartbeat;
@@ -303,6 +304,11 @@ namespace UniMutation.Editor.Running
                 TestRunnerAssembly,
                 setsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null,
                 setsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null);
+            // Unity raises the tick apart from the update, also while a test runs, so its handlers are set apart in the same way.
+            tickHandlers?.Enclose(
+                this,
+                setsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null,
+                setsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null);
         }
 
         // A mutant can leave static state behind that fails tests from then on, also without it. Every mutant after it would
@@ -346,8 +352,9 @@ namespace UniMutation.Editor.Running
             EditorApplication.Exit(RunnerExitCodes.Relaunch);
         }
 
-        // The handlers of the project run between these two. What they reach belongs to no test: a mutant there fails whatever
-        // test is running at that moment, and a search would take that test for a useful one.
+        // The handlers of the project, those of the update and those of the tick, run between these two. What they reach belongs
+        // to no test: a mutant there fails whatever test is running at that moment, and a search would take that test for a useful
+        // one.
         private void PutReachedByTestsAside()
         {
             // Without a recorder the tests have not started or are over, and nothing is marked.

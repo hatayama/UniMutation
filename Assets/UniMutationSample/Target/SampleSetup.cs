@@ -15,7 +15,7 @@ namespace UniMutationSample
         /// <summary>The setup that the fixtures of a namespace share fails without this.</summary>
         public static bool IsStarted() => true;
 
-        /// <summary>No test calls this. A handler of the Editor's update does when an E2E test asks for it.</summary>
+        /// <summary>No test calls this. Handlers of the Editor's update and tick do when an E2E test asks for them.</summary>
         public static bool IsUpdated() => true;
     }
 }

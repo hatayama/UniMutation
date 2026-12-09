@@ -5,6 +5,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `--find-useless-tests` no longer gives a test the code that the project runs from the Editor's tick, an internal event
+  that Unity raises apart from the update, for example after a `SignalTick`. It already set the update's handlers apart.
+  A project with such a handler had every test reach that code, so the tests that run none of the mutated code were
+  listed among those that detected no mutant, and a mutant there that hung the Editor counted for whatever test was
+  running.
+
 ## [0.5.1] - 2026-12-09
 
 ### Changed

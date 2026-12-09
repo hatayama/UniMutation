@@ -6,7 +6,7 @@ using UnityEditor;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Orders the handlers of the Editor's update. Unity skips the rest of them when one throws, so a handler of the project
+    /// Orders the handlers of the Editor's update and tick. Unity skips the rest of them when one throws, so a handler of the project
     /// that a mutant or a guard makes throw would stop the tests and the session behind it, and the Editor would look frozen.
     /// </summary>
     internal static class UpdateHandlers
@@ -34,6 +34,22 @@ namespace UniMutation.Editor.Running
                 .Append(last);
             // Combine skips the ones that are null.
             return (EditorApplication.CallbackFunction)Delegate.Combine(ordered.ToArray());
+        }
+
+        /// <summary>
+        /// Returns <paramref name="handlers"/>, which can be null, between <paramref name="before"/> and
+        /// <paramref name="after"/>, which can be null too. The handlers that <paramref name="owner"/> already has there are
+        /// replaced. Null when no handler is left.
+        /// </summary>
+        public static EditorApplication.CallbackFunction Enclose(
+            EditorApplication.CallbackFunction handlers,
+            object owner,
+            EditorApplication.CallbackFunction before,
+            EditorApplication.CallbackFunction after)
+        {
+            IEnumerable<Delegate> others = (handlers == null ? Array.Empty<Delegate>() : handlers.GetInvocationList())
+                .Where(handler => !ReferenceEquals(handler.Target, owner));
+            return (EditorApplication.CallbackFunction)Delegate.Combine(new Delegate[] { before }.Concat(others).Append(after).ToArray());
         }
     }
 }
