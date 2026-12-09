@@ -59,13 +59,19 @@ namespace UniMutation.E2E.Tests
                 CollectionAssert.AreEqual(
                     new List<string>
                     {
+                        "- `UniMutationSample.Tests.SampleShelfTests.Hold_ChecksNothing`: failed with 1 of the 1 mutants it reaches (preconditions: 1)",
+                    },
+                    SummarySection.Read(summary, "## Tests that failed only when a precondition or a whole method was broken"));
+                CollectionAssert.AreEqual(
+                    new List<string>
+                    {
                         "- `UniMutationSample.Tests.SampleLoopsTests.FrameTarget_WaitsFrames`: failed with 1 of the 1 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleLoopsTests.Limit_LoopReachesLimit`: failed with 1 of the 1 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleLoopsTests.Step_LoopReachesTen`: failed with 1 of the 1 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleShelfTests.Report_ChecksNothing`: failed with 2 of the 3 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleShelfTests.Take_ChecksNothing`: failed with 1 of the 1 mutants it reaches",
                     },
-                    SummarySection.Read(summary, "## Tests that failed only when the code threw, logged an error or hung"));
+                    SummarySection.Read(summary, "## Other tests that failed only when the code threw, logged an error or hung"));
                 StringAssert.Contains(
                     string.Join("\n", SummarySection.Read(summary, "## Timeout and runtime errors")),
                     "RuntimeError: tests that failed with it also fail without it afterwards");

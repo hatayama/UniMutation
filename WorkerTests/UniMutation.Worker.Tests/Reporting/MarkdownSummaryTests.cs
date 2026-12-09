@@ -89,9 +89,36 @@ namespace UniMutation.Worker.Tests.Reporting
                 ReportFixtures.RanWithChecks(1, "TimeoutGuard", new[] { "T.A", "T.B" }, new string[0]),
             });
 
-            Section(summary, "## Tests that failed only when the code threw, logged an error or hung")
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung")
                 .ShouldBe("- `T.B`: failed with 2 of the 3 mutants it reaches");
             Section(summary, "## Tests that detected no mutant").ShouldNotContain("T.B");
+        }
+
+        /// <summary>
+        /// A mutant in a precondition, or one that empties a whole method, breaks every caller of the code. A test that failed
+        /// only with such mutants may check nothing of its own, so it comes first. Each line tells the kinds of the mutants it
+        /// failed with, and a test that also failed with other code stays in the second list.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Build_ListsTestsThatFailedOnlyWithBrokenPreconditionsFirst(bool findUselessTests)
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = findUselessTests;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.RanIn(MutantKind.Precondition, 0, "Killed", new[] { "T.A", "T.B" }, new string[0]),
+                ReportFixtures.RanIn(MutantKind.WholeBody, 1, "Killed", new[] { "T.A" }, new string[0]),
+                ReportFixtures.RanIn(MutantKind.Other, 2, "Killed", new[] { "T.B" }, new string[0]),
+            });
+
+            Section(summary, "## Tests that failed only when a precondition or a whole method was broken")
+                .ShouldBe("- `T.A`: failed with 2 of the 3 mutants it reaches (preconditions: 1, emptied methods: 1)");
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung")
+                .ShouldBe("- `T.B`: failed with 2 of the 3 mutants it reaches (preconditions: 1, other code: 1)");
+            summary.IndexOf("## Tests that failed only when a precondition").ShouldBeLessThan(summary.IndexOf("## Other tests that failed only"));
         }
 
         /// <summary>

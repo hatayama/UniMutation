@@ -22,5 +22,15 @@ namespace UniMutationSample.Tests
         {
             SampleShelf.Report(0);
         }
+
+        /// <summary>
+        /// Runs Hold and checks nothing. It fails with the mutant only because the assert in Hold then logs, as any caller of
+        /// Hold would: the example of a test that fails only when a precondition breaks.
+        /// </summary>
+        [Test]
+        public void Hold_ChecksNothing()
+        {
+            SampleShelf.Hold("first");
+        }
     }
 }

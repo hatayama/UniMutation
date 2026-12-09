@@ -21,5 +21,11 @@ namespace UniMutationSample
                 Debug.LogError("items are missing");
             }
         }
+
+        public static string Hold(string item)
+        {
+            Debug.Assert(item != null, "item must not be null.");
+            return item;
+        }
     }
 }
