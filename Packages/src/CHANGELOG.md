@@ -17,10 +17,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `--find-useless-tests` goes on with a test until one of its own checks fails, so it takes more mutants than before.
+- `--log-limit` is for each test instead of all the tests of a mutant together. A big test suite no longer needs a limit so high
+  that a mutant can log for minutes before it is stopped.
+- `--find-useless-tests` puts off mutants that are like those it had to stop, such as ones that hang.
 - With `--test-filter`, a mutant that needs all the matching tests starts faster in a project with many tests.
 
 ### Fixed
 
+- `--memory-limit-mb` also counts the processes that the Editor started, and the memory that the system has compressed or swapped
+  out. A mutant could fill the machine's memory while the Editor stayed under the limit.
 - A test that takes longer than `--guard-seconds` without mutants no longer makes the mutants it passes time out, which counted
   them as detected. The time it takes without mutants now comes on top. The same holds for the time between the tests, in which
   fixtures are set up.

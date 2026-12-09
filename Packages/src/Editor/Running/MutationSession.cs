@@ -425,6 +425,7 @@ namespace UniMutation.Editor.Running
             }
 
             recorder?.TestStarted(TakeReached());
+            logGuard.ResetForTest();
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too.
             SetGuardDeadline(guardDeadline.TestStarted(test.FullName, Stopwatch.GetTimestamp()));
             // An Editor that freezes while it confirms leaves no name, because that test did not run against the mutant.
@@ -607,8 +608,15 @@ namespace UniMutation.Editor.Running
             foreach (MutantResultData result in state.results)
             {
                 IReadOnlyCollection<string> detecting = DetectingTests.ByCheck(result);
-                continued.Learn(result.id, Math.Max(result.total, detecting.Count), detecting.Count);
                 continued.Clear(detecting);
+                if (RunnerOutcome.IsComplete(result.outcome))
+                {
+                    continued.Learn(result.id, result.total, detecting.Count);
+                }
+                else
+                {
+                    continued.LearnStopped(result.id);
+                }
             }
 
             foreach (MetTestsData met in state.met)
@@ -684,10 +692,11 @@ namespace UniMutation.Editor.Running
 
         private void TakeInTests(int id, string outcome, IReadOnlyCollection<string> detecting)
         {
-            if (outcome != RunnerOutcome.Survived && outcome != RunnerOutcome.Killed && outcome != RunnerOutcome.TimeoutGuard)
+            if (!RunnerOutcome.IsComplete(outcome))
             {
                 // Some of the tests did not get to run. The mutant would stop the next ones too, so it does not come back.
                 search?.Clear(detecting);
+                search?.LearnStopped(id);
                 return;
             }
 
@@ -790,7 +799,7 @@ namespace UniMutation.Editor.Running
 
         private string LogFloodDetail()
         {
-            return "more than " + state.logLimit + " log messages";
+            return "more than " + state.logLimit + " log messages in one test";
         }
 
         private static void CollectTests(ITestResultAdaptor result, List<ITestResultAdaptor> tests)

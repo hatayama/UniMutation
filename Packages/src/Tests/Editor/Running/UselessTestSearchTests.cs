@@ -47,6 +47,23 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A mutant that had to be stopped, for example because it hangs, cleared no test and took long. Mutants like it are put off
+        /// until the others have run, but they still run. Mutants 0 and 1 are alike, and so are 2 and 3.
+        /// </summary>
+        [Test]
+        public void Next_PutsOffMutantsLikeTheOnesThatWereStopped()
+        {
+            (string, int[])[] tests = Enumerable.Range(0, 20).Select(index => ("T" + index, index < 5 ? new[] { 0, 1, 2 } : new[] { 0, 1 })).ToArray();
+            UselessTestSearch search = SearchWithEqualTests(0.1, tests);
+
+            search.LearnStopped(0);
+
+            Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(2));
+            search.Clear(search.NextOrNull(Plan, 1).Selection.Names);
+            Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(1));
+        }
+
+        /// <summary>
         /// A test that has failed no longer counts: its mutants are only worth the tests that are left, and it does not run
         /// again.
         /// </summary>
