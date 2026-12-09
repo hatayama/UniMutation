@@ -46,6 +46,7 @@ namespace UniMutation.Worker.Generation
                 EndColumn = span.EndLinePosition.Character + 1,
                 Status = status,
                 StatusReason = reason,
+                Kind = CodeKind.Of(original, mutant.Mutation.Type),
             };
         }
 

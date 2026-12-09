@@ -38,5 +38,12 @@ namespace UniMutation.Editor.Protocol
         public string status = "";
 
         public string statusReason = "";
+
+        /// <summary>
+        /// What kind of code the mutant changes: "Precondition" for the condition of an assert or of an if that only throws,
+        /// "WholeBody" for the emptied body of a method, and "Other". The report lists apart the tests that failed only with
+        /// the first two, since those break every caller.
+        /// </summary>
+        public string kind = "";
     }
 }

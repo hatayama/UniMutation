@@ -137,25 +137,83 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Tests that detected no mutant", undetecting
                 .Where(test => test.Reached > 0)
                 .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached + " mutants it reaches"));
-            AppendSection(builder, "## Tests that failed only when the code threw, logged an error or hung", UncheckingTests(input, mutants));
+            List<UncheckingTest> unchecking = UncheckingTests(input, mutants);
+            AppendSection(builder, "## Tests that failed only when a precondition or a whole method was broken", unchecking
+                .Where(test => test.OtherCode == 0)
+                .Select(test => test.Line));
+            AppendSection(builder, "## Other tests that failed only when the code threw, logged an error or hung", unchecking
+                .Where(test => test.OtherCode > 0)
+                .Select(test => test.Line));
             AppendSection(builder, "## Tests that run no mutated code", undetecting
                 .Where(test => test.Reached == 0)
                 .Select(test => "- " + InlineCode(test.FullName)));
         }
 
         // They may check nothing, because any test that runs the code fails when it throws.
-        private static IEnumerable<string> UncheckingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        private static List<UncheckingTest> UncheckingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
             HashSet<string> checking = Detected(mutants)
                 .SelectMany(mutant => mutant.Result?.FailedByCheck ?? Array.Empty<string>())
                 .ToHashSet(StringComparer.Ordinal);
             ILookup<string, TestRecord> tests = input.Tests.Where(test => !test.FailedWithoutMutants).ToLookup(test => test.FullName, StringComparer.Ordinal);
             return Detected(mutants)
-                .SelectMany(mutant => mutant.Reported.KilledBy.Distinct())
-                .Where(name => !checking.Contains(name) && tests.Contains(name))
-                .GroupBy(name => name, StringComparer.Ordinal)
+                .SelectMany(mutant => mutant.Reported.KilledBy.Distinct().Select(name => (Name: name, mutant.Mutant.Kind)))
+                .Where(failure => !checking.Contains(failure.Name) && tests.Contains(failure.Name))
+                .GroupBy(failure => failure.Name, StringComparer.Ordinal)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => "- " + InlineCode(group.Key) + ": failed with " + group.Count() + " of the " + tests[group.Key].First().Reached + " mutants it reaches");
+                .Select(group => new UncheckingTest(
+                    group.Key, tests[group.Key].First().Reached,
+                    group.Count(failure => failure.Kind == MutantKind.Precondition),
+                    group.Count(failure => failure.Kind == MutantKind.WholeBody),
+                    group.Count(failure => failure.Kind != MutantKind.Precondition && failure.Kind != MutantKind.WholeBody)))
+                .ToList();
+        }
+
+        // A test that failed only because the code threw, and the kinds of the mutants it failed with.
+        private sealed class UncheckingTest
+        {
+            private readonly string name;
+            private readonly int reached;
+            private readonly int preconditions;
+            private readonly int wholeBodies;
+
+            public UncheckingTest(string name, int reached, int preconditions, int wholeBodies, int otherCode)
+            {
+                this.name = name;
+                this.reached = reached;
+                this.preconditions = preconditions;
+                this.wholeBodies = wholeBodies;
+                OtherCode = otherCode;
+            }
+
+            public int OtherCode { get; }
+
+            // The kinds only when there is one besides other code, so that the plain case reads as before.
+            public string Line
+            {
+                get
+                {
+                    string line = "- " + InlineCode(name) + ": failed with " + (preconditions + wholeBodies + OtherCode) + " of the " + reached + " mutants it reaches";
+                    if (preconditions + wholeBodies == 0)
+                    {
+                        return line;
+                    }
+
+                    List<string> kinds = new List<string>();
+                    AddKind(kinds, "preconditions", preconditions);
+                    AddKind(kinds, "emptied methods", wholeBodies);
+                    AddKind(kinds, "other code", OtherCode);
+                    return line + " (" + string.Join(", ", kinds) + ")";
+                }
+            }
+
+            private static void AddKind(List<string> kinds, string kind, int count)
+            {
+                if (count > 0)
+                {
+                    kinds.Add(kind + ": " + count);
+                }
+            }
         }
 
         private static HashSet<string> Detectors(IReadOnlyList<ReportedMutant> mutants)

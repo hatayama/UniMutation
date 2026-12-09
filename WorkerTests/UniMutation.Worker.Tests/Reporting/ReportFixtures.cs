@@ -35,6 +35,14 @@ namespace UniMutation.Worker.Tests.Reporting
             return new ReportedMutant(mutant, result, OutcomeMapping.Map(mutant, result));
         }
 
+        /// <summary>A mutant of the given kind of code, with which only <paramref name="failedByCheck"/> failed by a check of their own.</summary>
+        public static ReportedMutant RanIn(string kind, int id, string outcome, string[] failedTests, string[] failedByCheck)
+        {
+            ReportedMutant mutant = RanWithChecks(id, outcome, failedTests, failedByCheck);
+            mutant.Mutant.Kind = kind;
+            return mutant;
+        }
+
         public static ReportedMutant NotRun(int id, string status, string reason)
         {
             MutantRecord mutant = Mutant(id, status, reason);

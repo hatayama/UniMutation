@@ -205,6 +205,7 @@ namespace UniMutation.Worker.Tests.Commands
                 EndColumn = 21,
                 Status = "Pending",
                 StatusReason = "",
+                Kind = "Precondition",
             };
         }
     }

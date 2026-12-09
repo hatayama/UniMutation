@@ -61,8 +61,8 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.tests[0].fixture, Is.EqualTo("T"));
             MutantRecordData mutant = loaded.catalog[0];
             Assert.That(
-                new[] { mutant.filePath, mutant.relativePath, mutant.mutatorName, mutant.description, mutant.originalText, mutant.replacement, mutant.status, mutant.statusReason },
-                Is.EqualTo(new[] { "/p/A.cs", "A.cs", "Arithmetic", "desc", "a + b", "a - b", "Pending", "why" }));
+                new[] { mutant.filePath, mutant.relativePath, mutant.mutatorName, mutant.description, mutant.originalText, mutant.replacement, mutant.status, mutant.statusReason, mutant.kind },
+                Is.EqualTo(new[] { "/p/A.cs", "A.cs", "Arithmetic", "desc", "a + b", "a - b", "Pending", "why", "Precondition" }));
             Assert.That(
                 new[] { mutant.id, mutant.startLine, mutant.startColumn, mutant.endLine, mutant.endColumn },
                 Is.EqualTo(new[] { 7, 3, 4, 5, 6 }));
@@ -162,7 +162,7 @@ namespace UniMutation.Editor.Tests.Session
                     {
                         id = 7, filePath = "/p/A.cs", relativePath = "A.cs", mutatorName = "Arithmetic", description = "desc",
                         originalText = "a + b", replacement = "a - b", startLine = 3, startColumn = 4, endLine = 5, endColumn = 6,
-                        status = "Pending", statusReason = "why",
+                        status = "Pending", statusReason = "why", kind = "Precondition",
                     },
                 },
                 results = new List<MutantResultData>

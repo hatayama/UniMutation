@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `--target` takes several assemblies, separated by commas. They are mutated in one run with one report, so
   `--find-useless-tests` no longer takes a test for useless that tests another of them.
 - `summary.md` lists the tests that failed only when the code threw an exception, logged an error or hung. They may check
-  nothing.
+  nothing. The tests that failed only with mutants of a precondition, such as the condition of `Debug.Assert`, or with
+  mutants that empty a whole method come first, since those break every caller of the code.
 
 ### Changed
 

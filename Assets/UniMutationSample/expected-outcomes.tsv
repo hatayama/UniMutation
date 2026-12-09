@@ -46,4 +46,5 @@ Assets/UniMutationSample/Target/SampleShelf.cs	14	26	Arithmetic	number + 1	Pendi
 Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Equality	missing < 0	Pending	Survived
 Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Equality	missing >= 0	Pending	Killed
 Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Boolean	!(missing > 0)	Pending	Killed
+Assets/UniMutationSample/Target/SampleShelf.cs	27	26	Equality	item == null	Pending	Killed
 Assets/UniMutationSample/Target/SampleState.cs	13	22	Boolean	true	Pending	Killed
