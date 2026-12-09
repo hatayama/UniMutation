@@ -148,7 +148,7 @@ of each status.
 | `--output <DIR>` | see above | Where the reports go. |
 | `--guard-seconds N` | 2 | Each test of a mutant may run this long before the guards in the mutated code stop it. |
 | `--run-seconds N` | 20 | The tests of a mutant may run this long before the run is cancelled. |
-| `--log-limit N` | 10000 | A mutant's tests may write this many log messages before the run is stopped. |
+| `--log-limit N` | 10000 | Each test of a mutant may write this many log messages before the run is stopped. |
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. |
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |

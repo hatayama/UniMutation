@@ -8,7 +8,7 @@ namespace UniMutation.Editor.Running
         /// <summary>
         /// Classifies a run that reported its results.
         /// </summary>
-        /// <param name="logFloodTripped">The tests wrote more log messages than the limit.</param>
+        /// <param name="logFloodTripped">A test wrote more log messages than the limit.</param>
         /// <param name="guardFired">A guard in the mutated code fired during the run.</param>
         /// <param name="guardKind">The kind of the first guard that fired, or null when none fired.</param>
         /// <param name="total">Number of tests that ran.</param>

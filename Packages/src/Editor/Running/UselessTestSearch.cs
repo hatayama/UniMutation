@@ -25,6 +25,9 @@ namespace UniMutation.Editor.Running
         private const double ShortestStepSeconds = 10;
         private const double StartSeconds = 1;
 
+        // A hanging mutant takes as long as many tests, so it weighs as much as that many tests that passed.
+        private const int StoppedWeight = 100;
+
         private readonly TestReach reach;
         private readonly IReadOnlyDictionary<int, MutantRecordData> mutants;
         private readonly FailureRates rates = new FailureRates();
@@ -132,6 +135,15 @@ namespace UniMutation.Editor.Running
         public void Learn(int mutantId, int ran, int failed)
         {
             rates.Add(mutants[mutantId], ran, failed);
+        }
+
+        /// <summary>
+        /// Learns that <paramref name="mutantId"/> had to be stopped before every test got a result. It took long and cleared next
+        /// to nothing, so similar mutants are put off.
+        /// </summary>
+        public void LearnStopped(int mutantId)
+        {
+            rates.Add(mutants[mutantId], StoppedWeight, 0);
         }
 
         /// <summary>

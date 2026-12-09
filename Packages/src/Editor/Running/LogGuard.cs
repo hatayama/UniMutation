@@ -7,7 +7,7 @@ using UnityEngine;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Counts the log messages of each test run and stops a run that writes more than the limit, since a mutant that
+    /// Counts the log messages of each test and stops a run in which one writes more than the limit, since a mutant that
     /// logs in a loop fills the Editor's memory and the log file long before any deadline.
     /// </summary>
     internal sealed class LogGuard
@@ -19,6 +19,7 @@ namespace UniMutation.Editor.Running
         private readonly MethodInfo clearConsole;
         private readonly StackTraceLogType[] originalStackTraces;
         private int count;
+        private int inConsole;
         private volatile bool tripped;
         private bool installed;
 
@@ -30,7 +31,7 @@ namespace UniMutation.Editor.Running
             this.originalStackTraces = originalStackTraces;
         }
 
-        /// <summary>Whether the current run wrote more log messages than the limit.</summary>
+        /// <summary>Whether a test of the current run wrote more log messages than the limit.</summary>
         public bool Tripped => tripped;
 
         /// <summary>
@@ -79,7 +80,20 @@ namespace UniMutation.Editor.Running
         {
             Interlocked.Exchange(ref count, 0);
             tripped = false;
-            clearConsole.Invoke(null, null);
+            ClearConsole();
+        }
+
+        /// <summary>
+        /// Starts counting from zero for the next test. A run in which a test went over the limit stays tripped.
+        /// </summary>
+        public void ResetForTest()
+        {
+            inConsole += Interlocked.Exchange(ref count, 0);
+            // Not for every test, because a test may read what its fixture logged. The limit keeps the memory bounded.
+            if (inConsole > limit)
+            {
+                ClearConsole();
+            }
         }
 
         /// <summary>Stops counting and puts the stack trace settings back.</summary>
@@ -96,6 +110,12 @@ namespace UniMutation.Editor.Running
             {
                 Application.SetStackTraceLogType(GuardedTypes[index], originalStackTraces[index]);
             }
+        }
+
+        private void ClearConsole()
+        {
+            clearConsole.Invoke(null, null);
+            inConsole = 0;
         }
 
         // Runs on whichever thread logged, so it only touches thread-safe state, and it never logs or throws: either

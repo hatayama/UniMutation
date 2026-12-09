@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `--find-useless-tests` goes on with a test until one of its own checks fails, so it takes more mutants than before.
+- `--log-limit` is for each test instead of all the tests of a mutant together. A big test suite no longer needs a limit so high
+  that a mutant can log for minutes before it is stopped.
+- `--find-useless-tests` puts off mutants that are like those it had to stop, such as ones that hang.
 
 ### Fixed
 
