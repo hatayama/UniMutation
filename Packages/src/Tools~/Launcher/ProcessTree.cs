@@ -5,7 +5,7 @@ using System.Diagnostics;
 namespace UniMutation.Launcher
 {
     /// <summary>
-    /// Stops the Editor together with every process it started, and reads how much memory it uses.
+    /// Stops the Editor together with every process it started.
     /// </summary>
     internal static class ProcessTree
     {
@@ -29,22 +29,6 @@ namespace UniMutation.Launcher
             }
 
             process.WaitForExit(30000);
-        }
-
-        /// <summary>
-        /// The process's resident memory in MB, or 0 once it has ended.
-        /// </summary>
-        public static long WorkingSetMb(Process process)
-        {
-            try
-            {
-                process.Refresh();
-                return process.WorkingSet64 / (1024 * 1024);
-            }
-            catch (InvalidOperationException)
-            {
-                return 0;
-            }
         }
     }
 }
