@@ -15,7 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   listed among those that detected no mutant, and a mutant there that hung the Editor counted for whatever test was
   running.
 - `--find-useless-tests` also sets apart the handlers that the project adds again while the tests run. Unity runs a
-  handler that is added again behind the others, where it gave its code to every test after that.
+  handler that is added again behind the others, where it gave its code to every test after that. The code that a test
+  runs through such a handler, such as the continuation of an `await` that the project's own dispatcher resumes, now
+  counts for no test either, as it already did for a handler of the update.
 
 ## [0.5.1] - 2026-12-09
 
