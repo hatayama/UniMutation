@@ -31,15 +31,15 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
-        /// A baseline that did not finish stops the session even when the watchdog left no exit record.
+        /// Without an exit record, the watchdog was stopped together with the Editor, as by Ctrl+C. Nothing went wrong with the
+        /// tests, so a resumed session runs them again, as every launch does.
         /// </summary>
         [Test]
-        public void Decide_BaselineNoRecord_Fatal()
+        public void Decide_BaselineNoRecord_None()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", " \n");
 
-            Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
-            Assert.That(decision.Detail, Is.EqualTo("baseline did not finish: missing exit record"));
+            Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.None));
         }
 
         /// <summary>

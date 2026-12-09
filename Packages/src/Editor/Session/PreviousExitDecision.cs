@@ -5,7 +5,10 @@ namespace UniMutation.Editor.Session
     /// <summary>What a starting Editor does about the mutant the previous Editor was running.</summary>
     internal enum PreviousExitKind
     {
-        /// <summary>The previous Editor was not running anything.</summary>
+        /// <summary>
+        /// Nothing to record: the previous Editor was not running a mutant, or it was stopped from outside while it ran the
+        /// tests without mutants, which every launch runs again.
+        /// </summary>
         None,
 
         /// <summary>Record the mutant with <see cref="PreviousExitDecision.Outcome"/> and move on to the next.</summary>

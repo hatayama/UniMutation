@@ -35,7 +35,9 @@ namespace UniMutation.Editor.Session
 
             if (currentId == SessionState.Baseline)
             {
-                return PreviousExitDecision.Fatal("baseline did not finish: " + (exitText == "" ? MissingExitRecord : exitText));
+                // Without a record, the watchdog was stopped with the Editor, as by Ctrl+C, and the tests did nothing wrong.
+                // The next launch runs them again anyway. With one, they froze, crashed or used too much memory by themselves.
+                return exitText == "" ? PreviousExitDecision.None : PreviousExitDecision.Fatal("baseline did not finish: " + exitText);
             }
 
             // The cancel reason is the cause: the Editor was already stopping the run when it froze or ran out of memory.

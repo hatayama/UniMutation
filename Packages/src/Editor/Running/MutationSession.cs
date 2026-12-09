@@ -72,7 +72,7 @@ namespace UniMutation.Editor.Running
         /// Records how the previous Editor left the mutant it was running, then runs the remaining mutants from the
         /// Editor's update loop. Returns right away; the Editor exits when the session ends.
         /// </summary>
-        /// <exception cref="FatalSessionException">The previous Editor stopped while the original code was tested.</exception>
+        /// <exception cref="FatalSessionException">The previous Editor froze, crashed or ran out of memory while the original code was tested.</exception>
         /// <exception cref="InvalidOperationException">The mutated code or a test framework part is missing.</exception>
         public static void Start(SessionState state, SessionPaths paths)
         {
@@ -108,6 +108,7 @@ namespace UniMutation.Editor.Running
 
             if (decision.Kind == PreviousExitKind.None)
             {
+                state.currentId = SessionState.NothingRunning;
                 return;
             }
 

@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A test that takes longer than `--guard-seconds` without mutants no longer makes the mutants it passes time out, which counted
   them as detected. The time it takes without mutants now comes on top. The same holds for the time between the tests, in which
   fixtures are set up.
+- `resume` goes on with a run that was stopped, as by Ctrl+C, while it tested the code without mutants. It ended with a fatal
+  error before.
 
 ## [0.4.0] - 2026-12-08
 
