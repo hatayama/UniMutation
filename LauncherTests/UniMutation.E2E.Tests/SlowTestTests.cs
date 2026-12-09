@@ -19,9 +19,25 @@ namespace UniMutation.E2E.Tests
         [TestMethod]
         public void Run_TestSlowerThanTheGuard_IsNotATimeout()
         {
+            RunWithSlowIsAdult("e2e-slow-test", "10");
+        }
+
+        /// <summary>
+        /// A test that takes longer than --run-seconds without mutants does not stop the run before the mutants, and does not
+        /// make the mutants it passes time out either: they end as when it is fast.
+        /// </summary>
+        [TestMethod]
+        public void Run_TestSlowerThanTheRunDeadline_IsNotATimeout()
+        {
+            RunWithSlowIsAdult("e2e-slow-run", "1");
+        }
+
+        // The guard has 1 second, and the slow test of IsAdult takes 1.5 seconds.
+        private static void RunWithSlowIsAdult(string folder, string runSeconds)
+        {
             string project = E2EEnvironment.Project();
             string unity = E2EEnvironment.Unity();
-            string output = Path.Combine(project, "Library", "UniMutation", "dev", "e2e-slow-test");
+            string output = Path.Combine(project, "Library", "UniMutation", "dev", folder);
             if (Directory.Exists(output))
             {
                 Directory.Delete(output, true);
@@ -36,7 +52,7 @@ namespace UniMutation.E2E.Tests
                     "run", "--unity", unity, "--project", project,
                     "--target", "UniMutation.Sample.Target", "--tests", "UniMutation.Sample.Tests", "--output", output,
                     "--mutators", "Equality", "--test-filter", @"\.SampleMathTests\.IsAdult",
-                    "--guard-seconds", "1", "--run-seconds", "10", "--log-limit", "1000", "--stale-seconds", "20",
+                    "--guard-seconds", "1", "--run-seconds", runSeconds, "--log-limit", "1000", "--stale-seconds", "20",
                 };
                 args.AddRange(E2EEnvironment.ExtraArguments());
 

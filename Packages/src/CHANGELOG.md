@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The timeouts and runtime errors in `summary.md` start with the file, line and kind of each mutant, like the survived mutants.
   The mutant's number alone came first and read like a count.
 
+### Fixed
+
+- A test suite that takes longer than `--run-seconds` without mutants no longer stops the run before the first mutant. The
+  run without mutants has no time limit now, and the tests of a mutant may take half again as long as they took without
+  mutants, with `--run-seconds` on top. Before, every project whose tests took more than 20 seconds had to raise
+  `--run-seconds`, which then gave a mutant of a few fast tests as long as the whole suite.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

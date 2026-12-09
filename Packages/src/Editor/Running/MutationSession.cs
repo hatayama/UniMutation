@@ -47,6 +47,8 @@ namespace UniMutation.Editor.Running
         private bool exiting;
         private string runGuid = "";
         private Stopwatch runClock = new Stopwatch();
+        private RunDeadline runDeadline;
+        private double runLimitSeconds = double.PositiveInfinity;
         private bool[] reachedByTests;
 
         // The result of the mutant that has just run, until a test that failed with it has passed without it.
@@ -242,11 +244,11 @@ namespace UniMutation.Editor.Running
         private void CheckRunningLimits()
         {
             bool overLog = logGuard.Tripped;
-            bool overTime = runClock.Elapsed.TotalSeconds > state.runSeconds;
-            if ((overLog || overTime) && state.currentId == SessionState.Baseline)
+            bool overTime = runClock.Elapsed.TotalSeconds > runLimitSeconds;
+            if (overLog && MeasuresTimes)
             {
                 // Every mutant would hit the same limit, so the session has nothing to compare them with.
-                throw new FatalSessionException("baseline exceeded the " + (overLog ? "log limit" : "run deadline"));
+                throw new FatalSessionException("baseline exceeded the log limit");
             }
 
             if ((overLog || overTime) && isConfirming)
@@ -288,6 +290,9 @@ namespace UniMutation.Editor.Running
             RestartGuardDeadline();
             File.WriteAllText(paths.CurrentTestPath, "");
             running = true;
+            // Without mutants there is nothing to compare with yet. A test that never ends there is stopped by the framework's
+            // own timeout, and a frozen Editor by the watchdog.
+            runLimitSeconds = MeasuresTimes ? double.PositiveInfinity : runDeadline.SecondsFor(testNames);
             runClock = Stopwatch.StartNew();
             runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
             // The framework has just added its handler behind those of the project.
@@ -559,7 +564,10 @@ namespace UniMutation.Editor.Running
             recorder = null;
             CountReachedByTests();
             fixturesAreShared = AreFixturesShared();
-            search = state.findUselessTests ? ContinueSearch(tests) : null;
+            Dictionary<string, double> seconds = BaselineSeconds.Measure(
+                tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);
+            runDeadline = new RunDeadline(seconds, state.runSeconds);
+            search = state.findUselessTests ? ContinueSearch(seconds) : null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths.StatePath, state);
             running = false;
@@ -599,10 +607,8 @@ namespace UniMutation.Editor.Running
         }
 
         // Starts the search, with what the earlier launches found out.
-        private UselessTestSearch ContinueSearch(List<ITestResultAdaptor> tests)
+        private UselessTestSearch ContinueSearch(Dictionary<string, double> seconds)
         {
-            Dictionary<string, double> seconds = BaselineSeconds.Measure(
-                tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);
             UselessTestSearch continued = new UselessTestSearch(reach, seconds, state.catalog);
             foreach (MutantResultData result in state.results)
             {
@@ -644,12 +650,12 @@ namespace UniMutation.Editor.Running
                     -1,
                     -1,
                     "",
-                    flood ? LogFloodDetail() : "tests ran longer than " + state.runSeconds + " s"));
+                    flood ? LogFloodDetail() : "tests ran longer than " + Math.Ceiling(runLimitSeconds) + " s"));
                 return;
             }
 
             // False means the run has not started yet or is already being cancelled; the next update tries again.
-            if (runClock.Elapsed.TotalSeconds > state.runSeconds * 2)
+            if (runClock.Elapsed.TotalSeconds > runLimitSeconds + state.runSeconds)
             {
                 throw new FatalSessionException("CancelTestRun kept returning false for mutant " + state.currentId);
             }
@@ -783,11 +789,12 @@ namespace UniMutation.Editor.Running
             logGuard.Uninstall();
         }
 
+        // A confirmation runs a few tests again after a mutant, which can have made them slower.
+        private bool MeasuresTimes => state.currentId == SessionState.Baseline && !isConfirming;
+
         private void RestartGuardDeadline()
         {
-            // A confirmation runs a few tests again after a mutant, which can have made them slower.
-            bool isBaseline = state.currentId == SessionState.Baseline && !isConfirming;
-            SetGuardDeadline(guardDeadline.RunStarted(Stopwatch.GetTimestamp(), isBaseline));
+            SetGuardDeadline(guardDeadline.RunStarted(Stopwatch.GetTimestamp(), MeasuresTimes));
         }
 
         // After a log flood it stays in the past, so a later test that floods is stopped as well.
