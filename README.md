@@ -290,6 +290,9 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   - "Other tests that failed only when the code threw, logged an error or hung" has the rest. Some of them are right: a
     test of a null check, for example, has only to show that the code does not throw.
 
+  A line in either list ends with "the search stopped trying it after 100" when the test reaches more mutants than that. The
+  mutant that its check would catch may be among the others, so a line like that says less about the test.
+
   A whole run has these lists too. An exception that the test itself throws counts as a check, for example from `Single()`
   on a list that the code returned. An error that the test itself logs does not, such as one from `Debug.Assert` in the test.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, which you can add to

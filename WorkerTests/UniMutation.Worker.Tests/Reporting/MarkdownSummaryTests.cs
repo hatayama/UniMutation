@@ -95,6 +95,39 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A search stops trying a test after a number of mutants, and the mutant that its check would catch may be among those
+        /// it reaches but did not run. A test that failed only because the code threw says so when the search stopped it with
+        /// mutants left, so that nobody takes it for a test that met them all. A test below the limit, or one with none left,
+        /// reads as before.
+        /// </summary>
+        [TestMethod]
+        public void Build_TellsWhenTheSearchStoppedTryingATestWhoseChecksNeverFailed()
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = true;
+            input.TriedLimit = 2;
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 2 },
+                new TestRecord { FullName = "T.B", Fixture = "T", Reached = 2, Tried = 2 },
+                new TestRecord { FullName = "T.C", Fixture = "T", Reached = 3, Tried = 1 },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.RanIn(MutantKind.Precondition, 0, "Killed", new[] { "T.A" }, new string[0]),
+                ReportFixtures.RanWithChecks(1, "Killed", new[] { "T.A", "T.B", "T.C" }, new string[0]),
+            });
+
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung").Split('\n').ShouldBe(new[]
+            {
+                "- `T.A`: failed with 2 of the 3 mutants it reaches (preconditions: 1, other code: 1); the search stopped trying it after 2",
+                "- `T.B`: failed with 1 of the 2 mutants it reaches",
+                "- `T.C`: failed with 1 of the 3 mutants it reaches",
+            });
+        }
+
+        /// <summary>
         /// A mutant in a precondition, or one that empties a whole method, breaks every caller of the code. A test that failed
         /// only with such mutants may check nothing of its own, so it comes first. Each line tells the kinds of the mutants it
         /// failed with, and a test that also failed with other code stays in the second list.

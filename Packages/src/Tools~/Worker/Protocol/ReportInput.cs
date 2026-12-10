@@ -31,6 +31,12 @@ namespace UniMutation.Worker.Protocol
         /// <summary>The run only looked for tests that never fail, and stopped using a test once it had failed.</summary>
         public bool FindUselessTests { get; set; }
 
+        /// <summary>
+        /// Number of mutants after which the search stopped trying a test that had not failed a check, or 0 when the run was not
+        /// a search.
+        /// </summary>
+        public int TriedLimit { get; set; }
+
         public MutantRecord[] Mutants { get; set; } = Array.Empty<MutantRecord>();
 
         public MutantResultRecord[] Results { get; set; } = Array.Empty<MutantResultRecord>();
