@@ -250,6 +250,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   test, such as `Game.Tests.InventoryTests.Add_FullBag_Fails`. Upper and lower case differ.
 - When it matches the name of a fixture, a namespace or a test assembly, all the tests in there run.
 - Separate several expressions with `;`. A `!` in front of one leaves its matches out: `'Inventory;!Slow'`.
+- Unity's test framework parses the expression again for every test it checks, before and after the tests run. An
+  expression of several thousand characters, such as one that lists about a hundred fixtures by their full names, can
+  keep the Editor busy for minutes in a project with thousands of tests, and the watchdog stops it at `--stale-seconds`.
+  Give it a higher `--stale-seconds`, or match fewer, shorter names.
 - A mutant that only the other tests would detect counts as Survived or NoCoverage, so pick every test of the code you
   mutate.
 
