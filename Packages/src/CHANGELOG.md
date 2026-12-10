@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `--find-useless-tests` tells when it stopped trying a test that failed only when the code threw, logged an error or hung,
+  while the test still reached other mutants: the line ends with "the search stopped trying it after 100". The mutant that
+  the test's check would catch may be among those, so such a test is not one that met all its mutants.
+
 ### Fixed
 
 - When the watchdog stops the tests that run without mutants for a stale heartbeat or for their memory, the reason now

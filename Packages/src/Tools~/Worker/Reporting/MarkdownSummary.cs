@@ -169,11 +169,18 @@ namespace UniMutation.Worker.Reporting
                 .GroupBy(failure => failure.Name, StringComparer.Ordinal)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => new UncheckingTest(
-                    group.Key, tests[group.Key].First().Reached,
+                    group.Key, tests[group.Key].First().Reached, StoppedAfter(input, tests[group.Key].First()),
                     group.Count(failure => failure.Kind == MutantKind.Precondition),
                     group.Count(failure => failure.Kind == MutantKind.WholeBody),
                     group.Count(failure => failure.Kind != MutantKind.Precondition && failure.Kind != MutantKind.WholeBody)))
                 .ToList();
+        }
+
+        // The number of mutants after which the search stopped trying the test while it still reached others, or 0. The mutant
+        // that its check would catch may be among those, so the line must not read as if the test had met them all.
+        private static int StoppedAfter(ReportInput input, TestRecord test)
+        {
+            return input.TriedLimit > 0 && test.Tried >= input.TriedLimit && test.Reached > test.Tried ? test.Tried : 0;
         }
 
         // A test that failed only because the code threw, and the kinds of the mutants it failed with.
@@ -181,13 +188,15 @@ namespace UniMutation.Worker.Reporting
         {
             private readonly string name;
             private readonly int reached;
+            private readonly int stoppedAfter;
             private readonly int preconditions;
             private readonly int wholeBodies;
 
-            public UncheckingTest(string name, int reached, int preconditions, int wholeBodies, int otherCode)
+            public UncheckingTest(string name, int reached, int stoppedAfter, int preconditions, int wholeBodies, int otherCode)
             {
                 this.name = name;
                 this.reached = reached;
+                this.stoppedAfter = stoppedAfter;
                 this.preconditions = preconditions;
                 this.wholeBodies = wholeBodies;
                 OtherCode = otherCode;
@@ -201,16 +210,16 @@ namespace UniMutation.Worker.Reporting
                 get
                 {
                     string line = "- " + InlineCode(name) + ": failed with " + (preconditions + wholeBodies + OtherCode) + " of the " + reached + " mutants it reaches";
-                    if (preconditions + wholeBodies == 0)
+                    if (preconditions + wholeBodies > 0)
                     {
-                        return line;
+                        List<string> kinds = new List<string>();
+                        AddKind(kinds, "preconditions", preconditions);
+                        AddKind(kinds, "emptied methods", wholeBodies);
+                        AddKind(kinds, "other code", OtherCode);
+                        line += " (" + string.Join(", ", kinds) + ")";
                     }
 
-                    List<string> kinds = new List<string>();
-                    AddKind(kinds, "preconditions", preconditions);
-                    AddKind(kinds, "emptied methods", wholeBodies);
-                    AddKind(kinds, "other code", OtherCode);
-                    return line + " (" + string.Join(", ", kinds) + ")";
+                    return stoppedAfter > 0 ? line + "; the search stopped trying it after " + stoppedAfter : line;
                 }
             }
 
