@@ -37,7 +37,7 @@ namespace UniMutation.Editor.Session
             {
                 // Without a record, the watchdog was stopped with the Editor, as by Ctrl+C, and the tests did nothing wrong.
                 // The next launch runs them again anyway. With one, they froze, crashed or used too much memory by themselves.
-                return exitText == "" ? PreviousExitDecision.None : PreviousExitDecision.Fatal("baseline did not finish: " + exitText);
+                return exitText == "" ? PreviousExitDecision.None : PreviousExitDecision.Fatal("baseline did not finish: " + exitText + LimitHint(exitText));
             }
 
             // The cancel reason is the cause: the Editor was already stopping the run when it froze or ran out of memory.
@@ -79,6 +79,27 @@ namespace UniMutation.Editor.Session
                 {
                     return field.Substring(key.Length);
                 }
+            }
+
+            return "";
+        }
+
+        // A baseline that the watchdog stopped for one of its limits fails again on every launch with the same limit, and the
+        // record alone does not say which option moves it. A long --test-filter makes the test framework parse it again for
+        // every test it checks, which can keep the Editor from answering for minutes without being stuck.
+        private static string LimitHint(string exitText)
+        {
+            string reason = ValueOf(exitText, "reason=");
+            if (reason == "stale")
+            {
+                return " (the Editor did not answer for longer than --stale-seconds; a very long --test-filter or a slow test"
+                    + " setup can take that long without being stuck, so run again with a higher --stale-seconds)";
+            }
+
+            if (reason == "memory")
+            {
+                return " (the Editor used more memory than --memory-limit-mb; if the machine has more, run again with a higher"
+                    + " --memory-limit-mb)";
             }
 
             return "";

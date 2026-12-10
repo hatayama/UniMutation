@@ -5,6 +5,15 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- When the watchdog stops the tests that run without mutants for a stale heartbeat or for their memory, the reason now
+  names the option that gives them more: `--stale-seconds` or `--memory-limit-mb`. A long `--test-filter` can keep the
+  Editor from answering for minutes before the first test, as Unity's test framework parses it again for every test it
+  checks, and the run then stopped every time with only `baseline did not finish: code=137 reason=stale`.
+
 ## [0.5.2] - 2026-12-10
 
 ### Fixed

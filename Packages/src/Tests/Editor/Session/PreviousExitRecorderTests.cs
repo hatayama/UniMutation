@@ -19,15 +19,43 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
-        /// A baseline that did not finish leaves nothing to compare the mutants with, so the session stops.
+        /// A baseline that did not finish leaves nothing to compare the mutants with, so the session stops. A crash has no
+        /// limit of the watchdog behind it, so the reason is the record alone.
         /// </summary>
         [Test]
-        public void Decide_BaselineInterrupted_Fatal()
+        public void Decide_BaselineCrashed_Fatal()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=stale");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=139 reason=exited");
 
             Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
-            Assert.That(decision.Detail, Is.EqualTo("baseline did not finish: code=137 reason=stale"));
+            Assert.That(decision.Detail, Is.EqualTo("baseline did not finish: code=139 reason=exited"));
+        }
+
+        /// <summary>
+        /// A baseline that the watchdog stopped for a stale heartbeat may only have been slow, as with a very long
+        /// --test-filter, so the reason names the option that gives it more time.
+        /// </summary>
+        [Test]
+        public void Decide_BaselineStale_FatalNamesTheStaleLimit()
+        {
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=stale\n");
+
+            Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
+            Assert.That(decision.Detail, Does.StartWith("baseline did not finish: code=137 reason=stale ("));
+            Assert.That(decision.Detail, Does.Contain("higher --stale-seconds"));
+        }
+
+        /// <summary>
+        /// A baseline that the watchdog stopped for its memory use may fit under a higher limit, so the reason names that option.
+        /// </summary>
+        [Test]
+        public void Decide_BaselineMemory_FatalNamesTheMemoryLimit()
+        {
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=memory");
+
+            Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
+            Assert.That(decision.Detail, Does.StartWith("baseline did not finish: code=137 reason=memory ("));
+            Assert.That(decision.Detail, Does.Contain("higher --memory-limit-mb"));
         }
 
         /// <summary>
