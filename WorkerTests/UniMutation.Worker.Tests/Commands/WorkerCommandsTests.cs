@@ -337,7 +337,7 @@ namespace UniMutation.Worker.Tests.Commands
         public void Version_PrintsVersion()
         {
             Execute("--version").ShouldBe(WorkerExitCodes.Success);
-            output.ToString().Trim().ShouldBe("0.5.1");
+            output.ToString().Trim().ShouldBe("0.5.2");
         }
 
         /// <summary>
