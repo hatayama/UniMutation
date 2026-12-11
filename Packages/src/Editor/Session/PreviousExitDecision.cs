@@ -14,6 +14,9 @@ namespace UniMutation.Editor.Session
         /// <summary>Record the mutant with <see cref="PreviousExitDecision.Outcome"/> and move on to the next.</summary>
         Record,
 
+        /// <summary>Record nothing and run the same mutant again.</summary>
+        RunAgain,
+
         /// <summary>Stop the session.</summary>
         Fatal,
     }
@@ -37,7 +40,7 @@ namespace UniMutation.Editor.Session
         /// <summary>The outcome to record for <see cref="PreviousExitKind.Record"/>, otherwise "".</summary>
         public string Outcome { get; }
 
-        /// <summary>The detail to record with the outcome, or the reason the session stops.</summary>
+        /// <summary>The detail to record with the outcome, the exit that makes the mutant run again, or the reason the session stops.</summary>
         public string Detail { get; }
 
         public static PreviousExitDecision Record(string outcome, string detail)
@@ -46,6 +49,11 @@ namespace UniMutation.Editor.Session
                 PreviousExitKind.Record,
                 outcome ?? throw new ArgumentNullException(nameof(outcome)),
                 detail ?? throw new ArgumentNullException(nameof(detail)));
+        }
+
+        public static PreviousExitDecision RunAgain(string detail)
+        {
+            return new PreviousExitDecision(PreviousExitKind.RunAgain, "", detail ?? throw new ArgumentNullException(nameof(detail)));
         }
 
         public static PreviousExitDecision Fatal(string message)

@@ -417,7 +417,7 @@ Each mutant ends with one of these statuses. The score is
 | Survived | Every test that runs the code passed. A test is missing, or an assertion is too weak. |
 | NoCoverage | No test runs the code, so the mutant was not run; it counts as not detected. This includes code that only runs before the first test, while the Editor loads or to list test cases. |
 | Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |
-| RuntimeError | The run could not be judged: too many log messages, the memory limit, the Editor exited, a different number of tests ran than without mutants, or, in a search for useless tests, a test that failed also failed without the mutant afterwards. |
+| RuntimeError | The run could not be judged: too many log messages, the memory limit (also in a new Editor, where a mutant that ran after others runs again before this is recorded), the Editor exited, a different number of tests ran than without mutants, or, in a search for useless tests, a test that failed also failed without the mutant afterwards. |
 | CompileError | The mutant does not compile, so it never runs. |
 | Ignored | The mutant is not run on purpose. Most often it is in a static context, such as a static field initializer or a static constructor: that code runs only once, so switching the mutant on later would change nothing. |
 | Pending | The mutant did not run. |

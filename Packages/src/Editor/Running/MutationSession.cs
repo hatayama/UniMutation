@@ -51,6 +51,8 @@ namespace UniMutation.Editor.Running
         private RunDeadline runDeadline;
         private double runLimitSeconds = double.PositiveInfinity;
         private bool[] reachedByTests;
+        // How many mutants this Editor has started.
+        private int startedMutants;
 
         // The result of the mutant that has just run, until a test that failed with it has passed without it.
         private MutantResultData unconfirmed;
@@ -80,7 +82,7 @@ namespace UniMutation.Editor.Running
         public static void Start(SessionState state, SessionPaths paths)
         {
             state.attempt += 1;
-            RecordPreviousExit(state, paths);
+            RecordPreviousExit(state, ReadOrEmpty(paths.LastExitPath), ReadOrEmpty(paths.CurrentTestPath));
             DeleteIfExists(paths.LastExitPath);
             DeleteIfExists(paths.CurrentTestPath);
             state.phase = SessionState.Running;
@@ -101,32 +103,47 @@ namespace UniMutation.Editor.Running
         // Whether an earlier launch of this search has run all the tests without mutants.
         private bool ContinuesSearch => state.findUselessTests && state.baselineTotal >= 0;
 
-        private static void RecordPreviousExit(SessionState state, SessionPaths paths)
+        /// <summary>
+        /// Records the mutant the previous Editor was running from how that Editor ended, or leaves it to run again, and
+        /// leaves nothing running.
+        /// </summary>
+        /// <param name="lastExitText">The watchdog's exit record, or "" when there is none.</param>
+        /// <param name="lastStartedTest">The test that had started last, or "".</param>
+        /// <exception cref="FatalSessionException">The previous Editor froze, crashed or ran out of memory while the original code was tested.</exception>
+        internal static void RecordPreviousExit(SessionState state, string lastExitText, string lastStartedTest)
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(state.currentId, state.currentCancelReason, ReadOrEmpty(paths.LastExitPath));
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(
+                state.currentId, state.currentCancelReason, lastExitText, state.currentFollowsMutant);
             if (decision.Kind == PreviousExitKind.Fatal)
             {
                 throw new FatalSessionException(decision.Detail);
             }
 
-            if (decision.Kind == PreviousExitKind.None)
+            if (decision.Kind == PreviousExitKind.RunAgain)
             {
-                state.currentId = SessionState.NothingRunning;
-                return;
+                // The mutant stays at nextIndex, so it is the next one this Editor starts.
+                RequireCurrentIsNext(state);
+                Debug.Log(LogPrefix + "mutant " + state.currentId + " ran out of memory after other mutants; running it again ("
+                    + decision.Detail + ")");
             }
 
-            RequireCurrentIsNext(state);
-            MutantResults.Add(state.results, new MutantResultData
+            if (decision.Kind == PreviousExitKind.Record)
             {
-                id = state.currentId,
-                outcome = decision.Outcome,
-                lastStartedTest = ReadOrEmpty(paths.CurrentTestPath),
-                detail = decision.Detail,
-            });
-            Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + decision.Outcome + " (" + decision.Detail + ")");
-            state.nextIndex += 1;
+                RequireCurrentIsNext(state);
+                MutantResults.Add(state.results, new MutantResultData
+                {
+                    id = state.currentId,
+                    outcome = decision.Outcome,
+                    lastStartedTest = lastStartedTest,
+                    detail = decision.Detail,
+                });
+                Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + decision.Outcome + " (" + decision.Detail + ")");
+                state.nextIndex += 1;
+            }
+
             state.currentId = SessionState.NothingRunning;
             state.currentCancelReason = "";
+            state.currentFollowsMutant = false;
         }
 
         // The running mutant is always the next one in the plan; anything else means the saved state is broken, and
@@ -276,6 +293,12 @@ namespace UniMutation.Editor.Running
             failures.Clear();
             state.currentId = id;
             state.currentCancelReason = "";
+            state.currentFollowsMutant = id != SessionState.Baseline && startedMutants > 0;
+            if (id != SessionState.Baseline)
+            {
+                startedMutants += 1;
+            }
+
             // Saved before the tests start, so an Editor that freezes on this mutant leaves its id on disk.
             SessionStore.Save(paths.StatePath, state);
             Debug.Log(LogPrefix + (id == SessionState.Baseline ? "baseline" : "mutant " + id) + " started");
