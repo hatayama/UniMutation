@@ -78,6 +78,12 @@ namespace UniMutation.Editor.Session
         /// <summary>Why the running tests are being cancelled: "", <see cref="CancelRunDeadline"/> or <see cref="CancelLogFlood"/>.</summary>
         public string currentCancelReason = "";
 
+        /// <summary>
+        /// Whether the running mutant started after another mutant in the same Editor. The Editor's memory grows from one
+        /// mutant to the next, so only then can running out of memory come from the mutants before it.
+        /// </summary>
+        public bool currentFollowsMutant;
+
         /// <summary>How many times an Editor has started on this session.</summary>
         public int attempt;
 

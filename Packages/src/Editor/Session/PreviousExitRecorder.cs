@@ -14,8 +14,9 @@ namespace UniMutation.Editor.Session
         /// <param name="currentId">The saved <see cref="SessionState.currentId"/>.</param>
         /// <param name="cancelReason">The saved <see cref="SessionState.currentCancelReason"/>.</param>
         /// <param name="lastExitText">The watchdog's exit record, such as "code=137 reason=stale", or "" when there is none.</param>
+        /// <param name="followsMutant">The saved <see cref="SessionState.currentFollowsMutant"/>.</param>
         /// <exception cref="ArgumentException"><paramref name="cancelReason"/> is not one the runner writes.</exception>
-        public static PreviousExitDecision Decide(int currentId, string cancelReason, string lastExitText)
+        public static PreviousExitDecision Decide(int currentId, string cancelReason, string lastExitText, bool followsMutant)
         {
             if (currentId < SessionState.NothingRunning)
             {
@@ -64,7 +65,11 @@ namespace UniMutation.Editor.Session
 
             if (reason == "memory")
             {
-                return PreviousExitDecision.Record(RunnerOutcome.MemoryLimit, exitText);
+                // The memory of the mutants before it stays in the Editor, so a mutant that ran after them is not known to use
+                // too much by itself until a new Editor, where it runs first, runs out of memory on it too.
+                return followsMutant
+                    ? PreviousExitDecision.RunAgain(exitText)
+                    : PreviousExitDecision.Record(RunnerOutcome.MemoryLimit, exitText);
             }
 
             // "exited" with a code such as 139, "startup-timeout", or a record without a reason.

@@ -13,7 +13,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_NothingRunning_None()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-2, "", "code=137 reason=stale");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-2, "", "code=137 reason=stale", false);
 
             Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.None));
         }
@@ -25,7 +25,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_BaselineCrashed_Fatal()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=139 reason=exited");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=139 reason=exited", false);
 
             Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
             Assert.That(decision.Detail, Is.EqualTo("baseline did not finish: code=139 reason=exited"));
@@ -38,7 +38,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_BaselineStale_FatalNamesTheStaleLimit()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=stale\n");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=stale\n", false);
 
             Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
             Assert.That(decision.Detail, Does.StartWith("baseline did not finish: code=137 reason=stale ("));
@@ -51,7 +51,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_BaselineMemory_FatalNamesTheMemoryLimit()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=memory");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=memory", false);
 
             Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.Fatal));
             Assert.That(decision.Detail, Does.StartWith("baseline did not finish: code=137 reason=memory ("));
@@ -65,7 +65,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_BaselineNoRecord_None()
         {
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", " \n");
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", " \n", false);
 
             Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.None));
         }
@@ -77,16 +77,50 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_Stale_RecordsWatchdog()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=137 reason=stale\n"), RunnerOutcome.TimeoutWatchdog, "code=137 reason=stale");
+            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=137 reason=stale\n", false), RunnerOutcome.TimeoutWatchdog, "code=137 reason=stale");
         }
 
         /// <summary>
-        /// An Editor the watchdog killed for its memory use ran out of memory on the mutant.
+        /// An Editor the watchdog killed for its memory use on the first mutant after the tests without mutants ran out of
+        /// memory on that mutant.
         /// </summary>
         [Test]
-        public void Decide_Memory_RecordsMemoryLimit()
+        public void Decide_MemoryOnTheFirstMutant_RecordsMemoryLimit()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=137 reason=memory"), RunnerOutcome.MemoryLimit, "code=137 reason=memory");
+            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=137 reason=memory", false), RunnerOutcome.MemoryLimit, "code=137 reason=memory");
+        }
+
+        /// <summary>
+        /// An Editor killed for its memory use on a mutant that ran after others may have filled up on the earlier ones, so
+        /// the mutant runs again in the next Editor instead of being recorded.
+        /// </summary>
+        [Test]
+        public void Decide_MemoryAfterAnotherMutant_RunsAgain()
+        {
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(5, "", "code=137 reason=memory", true);
+
+            Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.RunAgain));
+            Assert.That(decision.Outcome, Is.EqualTo(""));
+            Assert.That(decision.Detail, Is.EqualTo("code=137 reason=memory"));
+        }
+
+        /// <summary>
+        /// Only a memory stop runs the mutant again: an Editor that froze after other mutants froze on this one.
+        /// </summary>
+        [Test]
+        public void Decide_StaleAfterAnotherMutant_RecordsWatchdog()
+        {
+            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=137 reason=stale", true), RunnerOutcome.TimeoutWatchdog, "code=137 reason=stale");
+        }
+
+        /// <summary>
+        /// A mutant that was already being cancelled for its log keeps that outcome when the Editor then ran out of memory
+        /// after other mutants, because the cancel reason is the cause.
+        /// </summary>
+        [Test]
+        public void Decide_LogFloodThenMemoryAfterAnotherMutant_RecordsLogFlood()
+        {
+            AssertRecord(PreviousExitRecorder.Decide(5, "LogFlood", "code=137 reason=memory", true), RunnerOutcome.LogFlood, "code=137 reason=memory");
         }
 
         /// <summary>
@@ -95,7 +129,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_Segfault_RecordsCrash()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=139 reason=exited"), RunnerOutcome.Crash, "code=139 reason=exited");
+            AssertRecord(PreviousExitRecorder.Decide(5, "", "code=139 reason=exited", false), RunnerOutcome.Crash, "code=139 reason=exited");
         }
 
         /// <summary>
@@ -105,7 +139,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_NoRecord_RecordsCrash()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "", ""), RunnerOutcome.Crash, "missing exit record");
+            AssertRecord(PreviousExitRecorder.Decide(5, "", "", false), RunnerOutcome.Crash, "missing exit record");
         }
 
         /// <summary>
@@ -116,7 +150,7 @@ namespace UniMutation.Editor.Tests.Session
         public void Decide_RunDeadlineThenStale_RecordsDeadline()
         {
             AssertRecord(
-                PreviousExitRecorder.Decide(5, "RunDeadline", "code=137 reason=stale"), RunnerOutcome.TimeoutRunDeadline, "code=137 reason=stale");
+                PreviousExitRecorder.Decide(5, "RunDeadline", "code=137 reason=stale", false), RunnerOutcome.TimeoutRunDeadline, "code=137 reason=stale");
         }
 
         /// <summary>
@@ -125,7 +159,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_LogFloodThenMemory_RecordsLogFlood()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "LogFlood", "code=137 reason=memory"), RunnerOutcome.LogFlood, "code=137 reason=memory");
+            AssertRecord(PreviousExitRecorder.Decide(5, "LogFlood", "code=137 reason=memory", false), RunnerOutcome.LogFlood, "code=137 reason=memory");
         }
 
         /// <summary>
@@ -134,7 +168,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_MalformedRecord_RecordsCrash()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "", "garbage"), RunnerOutcome.Crash, "garbage");
+            AssertRecord(PreviousExitRecorder.Decide(5, "", "garbage", false), RunnerOutcome.Crash, "garbage");
         }
 
         /// <summary>
@@ -144,7 +178,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Decide_UnknownCancelReason_Throws()
         {
-            Assert.Throws<ArgumentException>(() => PreviousExitRecorder.Decide(5, "Other", "code=137 reason=stale"));
+            Assert.Throws<ArgumentException>(() => PreviousExitRecorder.Decide(5, "Other", "code=137 reason=stale", false));
         }
 
         private static void AssertRecord(PreviousExitDecision decision, string outcome, string detail)

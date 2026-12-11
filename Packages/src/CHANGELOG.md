@@ -5,6 +5,14 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A mutant that the Editor ran out of memory on after other mutants runs again in a new Editor before it is recorded as
+  `MemoryLimit`. The Editor's memory grows from one mutant to the next, so a long run gave `MemoryLimit` to whichever
+  mutant was running when the limit was crossed, also one that leaves the tests passing.
+
 ## [0.5.3] - 2026-12-11
 
 ### Changed
