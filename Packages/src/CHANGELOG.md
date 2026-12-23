@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A target that treats warnings as errors (`-warnaserror` in its response file) no longer stops the run with "Scripts have
   compiler errors". Mutated code can earn warnings that the original does not, for example about null with
   `-nullable:enable`, so warnings are off in the files with mutants during a run.
+- An Editor that hangs or fails while it starts no longer ends a run that already has results. The launcher starts it
+  again, and gives up only after three times in a row.
 - A property written as an expression that assigns, such as `Items => items ??= Load()`, no longer stops the run with
   "does not read back as the mutated code".
 

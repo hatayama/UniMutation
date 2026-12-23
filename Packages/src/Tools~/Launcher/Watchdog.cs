@@ -15,7 +15,8 @@ namespace UniMutation.Launcher
     /// <remarks>
     /// Exit codes: 0 the runner wrote its done marker, or the target was prepared and the settings stop there; 2 three
     /// launches in a row made no progress; 4 the runner stopped with a fatal error; 6 the Editor did not start the
-    /// runner; 7 the project's files could not be restored. On 2, 4 and 6 the project's files are restored first.
+    /// runner, three times in a row when mutants had already run; 7 the project's files could not be restored. On 2, 4 and 6
+    /// the project's files are restored first.
     /// </remarks>
     internal sealed class Watchdog
     {
@@ -170,7 +171,15 @@ namespace UniMutation.Launcher
 
                 // Every launch after the preparing one writes a heartbeat before it runs anything, so none means it never started.
                 log.Line("the runner did not start");
-                return Finish(NotStarted);
+                noProgress++;
+                if (after <= 0 || noProgress >= NoProgressLimit)
+                {
+                    return Finish(NotStarted);
+                }
+
+                // Mutants have run, so the project compiles and the Editor failed for a reason of its own, such as a hang while
+                // it started. Giving up would throw their results away. The last-exit file stays, because no Editor has read it.
+                lockRetried = false;
             }
         }
 

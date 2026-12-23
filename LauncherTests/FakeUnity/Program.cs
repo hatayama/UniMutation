@@ -185,6 +185,21 @@ namespace FakeUnity
                     StartChild(session, "sleep");
                     Thread.Sleep(Hang);
                     return 0;
+                case "startup-hang-after-results":
+                    if (count == 1)
+                    {
+                        return EndWithResults(session);
+                    }
+
+                    if (count == 2)
+                    {
+                        StartChild(session, "sleep");
+                        Thread.Sleep(Hang);
+                    }
+
+                    return FinishDone(session);
+                case "never-starts-after-results":
+                    return count == 1 ? EndWithResults(session) : 1;
                 case "always-crash":
                     Heartbeat(session);
                     return 139;
@@ -194,10 +209,7 @@ namespace FakeUnity
                         return FinishDone(session);
                     }
 
-                    // The same shape SessionStore writes: one line, no space after the colons.
-                    File.WriteAllText(
-                        Path.Combine(session, "state.json"),
-                        "{\"schemaVersion\":1,\"phase\":\"Running\",\"nextIndex\":" + count + ",\"currentId\":-2}");
+                    WriteNextIndex(session, count);
                     Heartbeat(session);
                     return 139;
                 default:
@@ -244,6 +256,22 @@ namespace FakeUnity
         private static void Heartbeat(string session)
         {
             File.WriteAllText(Path.Combine(session, "heartbeat"), DateTime.UtcNow.ToString("O"));
+        }
+
+        // The runner asks for a new Editor after some mutants, as it does when a mutant leaves the Editor in a bad state.
+        private static int EndWithResults(string session)
+        {
+            WriteNextIndex(session, 5);
+            Heartbeat(session);
+            return 8;
+        }
+
+        // The same shape SessionStore writes: one line, no space after the colons.
+        private static void WriteNextIndex(string session, int nextIndex)
+        {
+            File.WriteAllText(
+                Path.Combine(session, "state.json"),
+                "{\"schemaVersion\":1,\"phase\":\"Running\",\"nextIndex\":" + nextIndex + ",\"currentId\":-2}");
         }
 
         private static int FinishDone(string session)
