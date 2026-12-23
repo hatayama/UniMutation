@@ -455,9 +455,9 @@ Each mutant ends with one of these statuses. The score is
 - During a run, a file with mutants holds only the code that the target's define symbols keep, without its `#if`,
   `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines. The file is put back as it was when the run ends, and
   by `restore`.
-- Code that depends on source generators cannot be mutated. The mutants are compiled outside Unity,
-  without its source generators and analyzers, and a target that does not compile there stops the
-  run.
+- The code that source generators make is not mutated. The mutants are compiled outside Unity with the target's source
+  generators and their additional files, but without the options of an analyzer config file. A target that does not
+  compile there stops the run, and the message names the generators that could not be loaded or stopped.
 - Static state in the code under test or in the tests carries over from one mutant to the next
   within one Editor launch.
 - A test whose name is another one after each launch of the Editor, for example with the time in the name of a test case,

@@ -26,5 +26,11 @@ namespace UniMutation.Editor.Protocol
         public string languageVersion;
 
         public bool allowUnsafeCode;
+
+        /// <summary>Absolute paths of the DLLs that Unity hands to the compiler as analyzers, the source generators among them.</summary>
+        public string[] analyzers;
+
+        /// <summary>Absolute paths of the files that the analyzers can read.</summary>
+        public string[] additionalFiles;
     }
 }

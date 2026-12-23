@@ -59,7 +59,7 @@ namespace UniMutation.Editor.Tests.Preparation
         }
 
         /// <summary>
-        /// Without a response file, nothing is set: no language version and no unsafe code.
+        /// Without a response file, nothing is set: no language version, no unsafe code and no analyzers.
         /// </summary>
         [Test]
         public void Read_NoResponseFile_SetsNothing()
@@ -68,6 +68,8 @@ namespace UniMutation.Editor.Tests.Preparation
 
             Assert.That(options.LanguageVersion, Is.EqualTo(""));
             Assert.That(options.AllowUnsafeCode, Is.False);
+            Assert.That(options.Analyzers, Is.Empty);
+            Assert.That(options.AdditionalFiles, Is.Empty);
         }
 
         /// <summary>
@@ -83,6 +85,34 @@ namespace UniMutation.Editor.Tests.Preparation
 
             Assert.That(options.LanguageVersion, Is.EqualTo("latest"));
             Assert.That(options.AllowUnsafeCode, Is.True);
+        }
+
+        /// <summary>
+        /// The analyzers and additional files that the response file names are found from the project folder, where Unity
+        /// runs the compiler. One option can name several, in quotes or not.
+        /// </summary>
+        [Test]
+        public void Read_AnalyzersAndAdditionalFiles_AreAbsolutePathsInTheProject()
+        {
+            Write(
+                Path.Combine(asmdefDirectory, "csc.rsp"),
+                "-analyzer:Assets/Analyzers/One.dll\n-a:\"Assets/My Analyzers/Two.dll\"\n-additionalfile:\"Settings/A.txt\"\n-additionalfile:Settings/B.txt;Settings/C.txt");
+
+            ResponseFileOptions options = ResponseFileOptions.Read(projectRoot, asmdefDirectory);
+
+            Assert.That(options.Analyzers, Is.EqualTo(new[]
+            {
+                InProject("Assets", "Analyzers", "One.dll"), InProject("Assets", "My Analyzers", "Two.dll"),
+            }));
+            Assert.That(options.AdditionalFiles, Is.EqualTo(new[]
+            {
+                InProject("Settings", "A.txt"), InProject("Settings", "B.txt"), InProject("Settings", "C.txt"),
+            }));
+        }
+
+        private string InProject(params string[] names)
+        {
+            return Path.GetFullPath(Path.Combine(projectRoot, Path.Combine(names)));
         }
 
         private static void Write(string path, string text)

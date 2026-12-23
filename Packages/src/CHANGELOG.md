@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A target whose code uses source generators can be mutated. The worker runs the generators that Unity hands to the
+  compiler, those of the target's response file included; until now such a target stopped the run with "do not
+  compile". The code they make is not mutated.
+
 ### Fixed
 
 - The target is compiled with the language version and the unsafe option of its response file (`csc.rsp`), the one

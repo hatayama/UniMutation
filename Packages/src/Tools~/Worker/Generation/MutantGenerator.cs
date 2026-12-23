@@ -76,15 +76,19 @@ namespace UniMutation.Worker.Generation
             }
 
             SyntaxTree switchTree = CSharpSyntaxTree.ParseText(switchSource.Text, parseOptions, switchPath, Encoding.UTF8);
-            CSharpCompilation original = CSharpCompilation.Create(
+            CSharpCompilation withoutGenerated = CSharpCompilation.Create(
                 target.AssemblyName,
                 trees.Append(switchTree),
                 target.References.Distinct(StringComparer.Ordinal).Select(path => MetadataReference.CreateFromFile(path)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: target.AllowUnsafeCode));
+            SourceGenerators generators = SourceGenerators.Load(target.Analyzers, target.AdditionalFiles, parseOptions);
+            SourceGeneratorRun originalRun = generators.Run(withoutGenerated);
+            CSharpCompilation original = originalRun.Compilation;
             List<Diagnostic> originalErrors = Errors(original.GetDiagnostics());
             if (originalErrors.Count > 0)
             {
-                throw new OriginalDoesNotCompileException(Describe("The sources of " + target.AssemblyName + " do not compile:", originalErrors));
+                throw new OriginalDoesNotCompileException(Describe(
+                    "The sources of " + target.AssemblyName + " do not compile:", originalErrors, originalRun.Problems));
             }
 
             // The sources that are not mutated still take part in the compilation, because the others use them.
@@ -117,7 +121,9 @@ namespace UniMutation.Worker.Generation
                 return new GenerationResult(records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles);
             }
 
-            foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => tree.FilePath != switchPath).ToList())
+            // Neither the switch nor the generated code holds mutants, and Unity makes the generated code again.
+            IReadOnlySet<string> sources = sourcePaths.ToHashSet(StringComparer.Ordinal);
+            foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => sources.Contains(tree.FilePath)).ToList())
             {
                 content.ReplaceSyntaxTree(tree, TokenSeparator.SeparateMutations(GuardInjector.Inject(tree, pending, switchSource)));
             }
@@ -127,7 +133,7 @@ namespace UniMutation.Worker.Generation
             // not compile or silently runs other code than the recorded mutants.
             Dictionary<string, string> newText = new Dictionary<string, string>(StringComparer.Ordinal);
             List<SyntaxTree> reparsed = new List<SyntaxTree>();
-            foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => tree.FilePath != switchPath))
+            foreach (SyntaxTree tree in content.SyntaxTrees.Where(tree => sources.Contains(tree.FilePath)))
             {
                 // A file with mutants is written with its conditional compilation resolved, since its copied code can
                 // hold directives that no longer pair as text; a file without mutants stays as it is.
@@ -142,11 +148,13 @@ namespace UniMutation.Worker.Generation
                 reparsed.Add(readBack);
             }
 
-            CSharpCompilation generated = original.RemoveAllSyntaxTrees().AddSyntaxTrees(reparsed.Append(switchTree));
-            List<Diagnostic> generatedErrors = Errors(generated.Emit(Stream.Null).Diagnostics);
+            // Unity runs the generators on the mutated sources, so the check does too.
+            SourceGeneratorRun mutatedRun = generators.Run(
+                withoutGenerated.RemoveAllSyntaxTrees().AddSyntaxTrees(reparsed.Append(switchTree)));
+            List<Diagnostic> generatedErrors = Errors(mutatedRun.Compilation.Emit(Stream.Null).Diagnostics);
             if (generatedErrors.Count > 0)
             {
-                throw new InternalGenerationException(Describe("The generated text does not compile:", generatedErrors));
+                throw new InternalGenerationException(Describe("The generated text does not compile:", generatedErrors, mutatedRun.Problems));
             }
 
             List<ModifiedFile> modifiedFiles = sourcePaths
@@ -248,9 +256,12 @@ namespace UniMutation.Worker.Generation
             return diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         }
 
-        private static string Describe(string heading, IReadOnlyCollection<Diagnostic> errors)
+        private static string Describe(string heading, IReadOnlyCollection<Diagnostic> errors, IReadOnlyCollection<string> generatorProblems)
         {
-            return heading + "\n" + string.Join("\n", errors.Take(ReportedErrorCount).Select(error => error.ToString()));
+            string description = heading + "\n" + string.Join("\n", errors.Take(ReportedErrorCount).Select(error => error.ToString()));
+            return generatorProblems.Count == 0
+                ? description
+                : description + "\nCode may be missing because of these source generators:\n" + string.Join("\n", generatorProblems);
         }
     }
 }
