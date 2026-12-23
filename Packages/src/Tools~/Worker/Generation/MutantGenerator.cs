@@ -138,7 +138,7 @@ namespace UniMutation.Worker.Generation
                 // A file with mutants is written with its conditional compilation resolved, since its copied code can
                 // hold directives that no longer pair as text; a file without mutants stays as it is.
                 string fullText = tree.GetRoot().ToFullString();
-                newText[tree.FilePath] = fullText == originalText[tree.FilePath] ? fullText : DirectiveResolver.Write(tree.GetRoot());
+                newText[tree.FilePath] = fullText == originalText[tree.FilePath] ? fullText : DirectiveResolver.WriteWithoutWarnings(tree.GetRoot());
                 SyntaxTree readBack = CSharpSyntaxTree.ParseText(newText[tree.FilePath], parseOptions, tree.FilePath, Encoding.UTF8);
                 if (!ReadBack.ReadsBackAs(tree.GetRoot(), readBack.GetRoot()))
                 {

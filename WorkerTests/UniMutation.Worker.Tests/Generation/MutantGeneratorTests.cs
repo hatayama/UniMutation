@@ -762,7 +762,7 @@ class A
             ShouldResolveTheDirectives(result);
             string text = result.ModifiedFiles.Single().NewText;
             text.ShouldNotContain("#error");
-            text.ShouldNotContain("#pragma");
+            text.ShouldNotContain("CS0219");
         }
 
         /// <summary>
@@ -791,7 +791,7 @@ class A
             result.Mutants.ShouldContain(mutant => mutant.MutatorName == type && mutant.Status == MutantRecords.Pending);
             ShouldResolveTheDirectives(result);
             string text = result.ModifiedFiles.Single().NewText;
-            text.ShouldContain("#pragma");
+            text.ShouldContain("#pragma warning disable CS0219");
             foreach (string line in text.Split('\n').Where(line => line.Contains("#pragma")))
             {
                 line.TrimStart().StartsWith("#pragma", StringComparison.Ordinal).ShouldBeTrue(text);
@@ -1024,6 +1024,53 @@ class A
 
             result.Mutants.ShouldNotBeEmpty();
             result.Mutants.ShouldAllBe(mutant => mutant.Status == "Pending");
+        }
+
+        /// <summary>
+        /// The mutated files compile in a target whose response file turns warnings into errors: mutated code can return null
+        /// where the original does not, or leave code unreachable. A source that turns warnings on again changes nothing.
+        /// </summary>
+        [TestMethod]
+        [DataRow("\n")]
+        [DataRow("\r\n")]
+        public void Generate_TargetTreatsWarningsAsErrors_MutatedFilesHaveNoWarnings(string newLine)
+        {
+            string source = @"#nullable enable
+class A
+{
+    private readonly string name;
+#pragma warning disable CS0219
+    A(string name) { this.name = name; }
+#pragma warning restore
+    string Name() { return name; }
+    int Kind(string text) => text switch { ""a"" => 1 + 2, _ => 3 };
+}".Replace("\r\n", "\n").Replace("\n", newLine);
+            PrepareRequest request = Request(WriteSource("A.cs", source));
+            request.MutatorTypes = new[] { "Block", "Statement", "Arithmetic", "Equality" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldNotBeEmpty();
+            WarningsAsErrors(source).ShouldBeEmpty();
+            WarningsAsErrors(result.ModifiedFiles.Single().NewText, result.Switches.Single().Text).ShouldBeEmpty();
+        }
+
+        private static IReadOnlyList<string> WarningsAsErrors(params string[] sources)
+        {
+            CSharpParseOptions parseOptions = new CSharpParseOptions(LanguageVersion.CSharp9);
+            CSharpCompilation compilation = CSharpCompilation.Create(
+                "Target",
+                sources.Select(source => CSharpSyntaxTree.ParseText(source, parseOptions)),
+                TestCompilation.ReferencePaths().Select(path => MetadataReference.CreateFromFile(path)),
+                new CSharpCompilationOptions(
+                    OutputKind.DynamicallyLinkedLibrary,
+                    generalDiagnosticOption: ReportDiagnostic.Error,
+                    warningLevel: 4,
+                    nullableContextOptions: NullableContextOptions.Enable));
+            return compilation.GetDiagnostics()
+                .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && !diagnostic.IsSuppressed)
+                .Select(diagnostic => diagnostic.ToString())
+                .ToList();
         }
 
         private string WriteSource(string name, string text, bool withByteOrderMark = false)

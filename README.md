@@ -453,8 +453,8 @@ Each mutant ends with one of these statuses. The score is
   switch that turns a mutant on. Burst jobs run as managed code, so a test that depends on Burst's own behaviour can act
   differently in a run.
 - During a run, a file with mutants holds only the code that the target's define symbols keep, without its `#if`,
-  `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines. The file is put back as it was when the run ends, and
-  by `restore`.
+  `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines, and compiler warnings are off in it, since a target can
+  treat them as errors. The file is put back as it was when the run ends, and by `restore`.
 - The code that source generators make is not mutated. The mutants are compiled outside Unity with the target's source
   generators and their additional files, but without the options of an analyzer config file. A target that does not
   compile there stops the run, and the message names the generators that could not be loaded or stopped.

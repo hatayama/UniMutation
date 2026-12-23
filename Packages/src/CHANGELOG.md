@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The target is compiled with the language version and the unsafe option of its response file (`csc.rsp`), the one
   beside its asmdef or else the one in `Assets`, as Unity does. A target that raised the language version there, for
   example to use record structs, stopped the run with "do not compile".
+- A target that treats warnings as errors (`-warnaserror` in its response file) no longer stops the run with "Scripts have
+  compiler errors". Mutated code can earn warnings that the original does not, for example about null with
+  `-nullable:enable`, so warnings are off in the files with mutants during a run.
 - A property written as an expression that assigns, such as `Items => items ??= Load()`, no longer stops the run with
   "does not read back as the mutated code".
 
