@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `-nullable:enable`, so warnings are off in the files with mutants during a run.
 - An Editor that hangs or fails while it starts no longer ends a run that already has results. The launcher starts it
   again, and gives up only after three times in a row.
+- In a large project without a search index yet, the Editor's import workers no longer push a run over the memory limit
+  before its first mutant: a run keeps their number as low as Unity allows.
 - A property written as an expression that assigns, such as `Items => items ??= Load()`, no longer stops the run with
   "does not read back as the mutated code".
 
