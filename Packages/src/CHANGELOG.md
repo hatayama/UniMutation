@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   compiler, those of the target's response file included; until now such a target stopped the run with "do not
   compile". The code they make is not mutated.
 
+### Changed
+
+- `--find-useless-tests` tries a test that passed with 50 mutants next with those that the fewest tests reach. A test that
+  shares a large setup with others used to spend all its 100 tries on that setup, and was listed without having met a
+  mutant in the code that it checks.
+
 ### Fixed
 
 - The target is compiled with the language version and the unsafe option of its response file (`csc.rsp`), the one

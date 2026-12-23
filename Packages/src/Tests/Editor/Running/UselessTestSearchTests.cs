@@ -144,6 +144,55 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A test that has passed with many mutants of code that it shares with others goes on with the mutants that the fewest
+        /// tests reach, because what it checks is more likely there. Before that, the mutants of the most tests come first.
+        /// </summary>
+        [Test]
+        public void Limit_TestTriedWithManyMutants_GoesOnWithThoseOfTheFewestTests()
+        {
+            UselessTestSearch search = SearchWithSharedMutants(out int[] plan, out int[] ownMutants);
+
+            search.Limit(new[] { Tried("A", UselessTestSearch.SharedMutants - 1) });
+            int before = plan[search.NextOrNull(plan, 0).Position];
+            search.Limit(new[] { Tried("A", UselessTestSearch.SharedMutants) });
+            search.Clear(new[] { "Shared1", "Shared2" });
+            int[] after = ownMutants.Select(_ => TakeStep(search, plan)).ToArray();
+
+            Assert.That(ownMutants, Has.No.Member(before));
+            Assert.That(after, Is.EquivalentTo(ownMutants));
+        }
+
+        /// <summary>
+        /// A mutant that was stopped does not come back, so a test can run out of the mutants picked for it before it was tried
+        /// with enough. It then goes on with the others: it must not end up as passed with all it reaches.
+        /// </summary>
+        [Test]
+        public void Limit_PickedMutantsRunOut_GoesOnWithTheOthers()
+        {
+            UselessTestSearch search = SearchWithSharedMutants(out int[] plan, out int[] ownMutants);
+            search.Limit(new[] { Tried("A", UselessTestSearch.SharedMutants) });
+            search.Clear(new[] { "Shared1", "Shared2" });
+
+            SearchStep step = search.NextOrNull(plan.Except(ownMutants).ToArray(), 0);
+
+            Assert.That(step.Selection.Names, Is.EqualTo(new[] { "A" }));
+        }
+
+        /// <summary>
+        /// A test that was tried with enough mutants does not run again.
+        /// </summary>
+        [Test]
+        public void Limit_TestTriedWithEnoughMutants_IsLeftOut()
+        {
+            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 0 }), ("B", new[] { 1 }));
+
+            search.Limit(new[] { Tried("A", UselessTestSearch.EnoughMutants) });
+
+            Assert.That(search.HasWaiting(0), Is.False);
+            Assert.That(search.HasWaiting(1), Is.True);
+        }
+
+        /// <summary>
         /// The test to confirm a failure with is the fastest of the given ones, and none when there are none.
         /// </summary>
         [Test]
@@ -181,6 +230,30 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(UselessTestSearch.TestsLeft(tests, results), Is.EqualTo(new[] { "Left", "Threw" }));
         }
 
+        // Test A reaches all the mutants, the last of them alone. The other two tests reach the rest too.
+        private static UselessTestSearch SearchWithSharedMutants(out int[] plan, out int[] ownMutants)
+        {
+            int ownCount = UselessTestSearch.EnoughMutants - UselessTestSearch.SharedMutants;
+            int[] shared = Enumerable.Range(0, UselessTestSearch.EnoughMutants).ToArray();
+            ownMutants = Enumerable.Range(shared.Length, ownCount).ToArray();
+            plan = shared.Concat(ownMutants).ToArray();
+            return SearchWithEqualTests(0.1, ("A", plan), ("Shared1", shared), ("Shared2", shared));
+        }
+
+        private static TestRecordData Tried(string name, int count)
+        {
+            return new TestRecordData { fullName = name, reached = 500, tried = count };
+        }
+
+        // Runs the next step, in which every test passes, and returns its mutant.
+        private static int TakeStep(UselessTestSearch search, int[] plan)
+        {
+            SearchStep step = search.NextOrNull(plan, 0);
+            int id = plan[step.Position];
+            search.Record(id, step.Selection.Names, Array.Empty<string>());
+            return id;
+        }
+
         private static UselessTestSearch SearchWithEqualTests(double seconds, params (string Name, int[] Mutants)[] tests)
         {
             return Search(tests.ToDictionary(test => test.Name, test => seconds), tests);
@@ -188,10 +261,11 @@ namespace UniMutation.Editor.Tests.Running
 
         private static UselessTestSearch Search(Dictionary<string, double> seconds, params (string Name, int[] Mutants)[] tests)
         {
-            ReachRecorder recorder = new ReachRecorder(MutantCount, true);
+            int mutantCount = Math.Max(MutantCount, tests.SelectMany(test => test.Mutants).DefaultIfEmpty(0).Max() + 1);
+            ReachRecorder recorder = new ReachRecorder(mutantCount, true);
             foreach ((string name, int[] mutants) in tests)
             {
-                bool[] reached = new bool[MutantCount];
+                bool[] reached = new bool[mutantCount];
                 foreach (int id in mutants)
                 {
                     reached[id] = true;
@@ -201,12 +275,12 @@ namespace UniMutation.Editor.Tests.Running
             }
 
             string[] names = tests.Select(test => test.Name).Append("Other").ToArray();
-            recorder.TestFinished("Other", new bool[MutantCount]);
-            MutantRecordData[] mutantRecords = Enumerable.Range(0, MutantCount)
+            recorder.TestFinished("Other", new bool[mutantCount]);
+            MutantRecordData[] mutantRecords = Enumerable.Range(0, mutantCount)
                 .Select(id => new MutantRecordData { id = id, relativePath = id < 2 ? "A.cs" : "B.cs", mutatorName = id < 2 ? "Block" : "Equality" })
                 .ToArray();
             return new UselessTestSearch(
-                recorder.Finish(names, Array.Empty<string>(), true, new bool[MutantCount]), names.ToDictionary(name => name, name => seconds.TryGetValue(name, out double own) ? own : 1), mutantRecords);
+                recorder.Finish(names, Array.Empty<string>(), true, new bool[mutantCount]), names.ToDictionary(name => name, name => seconds.TryGetValue(name, out double own) ? own : 1), mutantRecords);
         }
     }
 }

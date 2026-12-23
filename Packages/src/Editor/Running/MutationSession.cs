@@ -673,6 +673,7 @@ namespace UniMutation.Editor.Running
                 continued.SkipMet(met.mutantId, met.tests.Select(position => state.tests[position].fullName));
             }
 
+            continued.Limit(state.tests);
             return continued;
         }
 
@@ -764,7 +765,7 @@ namespace UniMutation.Editor.Running
             }
 
             search.Record(id, ran, detecting);
-            search.Clear(state.tests.Where(test => test.tried >= UselessTestSearch.EnoughMutants).Select(test => test.fullName));
+            search.Limit(state.tests);
             MetTestsData met = state.met.Find(other => other.mutantId == id) ?? new MetTestsData { mutantId = id };
             state.met.Remove(met);
             if (search.HasWaiting(id))

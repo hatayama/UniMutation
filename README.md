@@ -279,7 +279,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   state, such as a wrong value in a static field. The mutant is then listed as a runtime error, and a new Editor goes on.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
-  mutants is not tried with more.
+  mutants is not tried with more. The first 50 are those that clear the most tests, often in a setup that many tests
+  share, and the others are those that the fewest tests reach, which are more likely in the code that the test is about.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
   does not end the search for that test. If none of its own checks ever fails, the test is listed in one of two lists, with
   how many of the mutants it failed with were of each kind:

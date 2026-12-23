@@ -18,6 +18,13 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public const int EnoughMutants = 100;
 
+        /// <summary>
+        /// Number of mutants after which a test goes on with those that the fewest tests reach. The mutants that many tests reach
+        /// come first, because one of them can clear many tests at once. They are often in a common setup, though, and a test
+        /// that met only those would look useless without ever meeting a mutant in the code that it is about.
+        /// </summary>
+        public const int SharedMutants = 50;
+
         // A mutant in code that every test passes, such as a common setup, may fail none of them. With slow tests that would
         // cost as much as running them all, so a step takes only as many as fit in a small part of that time, and the others
         // wait for a later one. The fixed part is for fast tests, where starting a run costs more than the tests in it.
@@ -42,6 +49,12 @@ namespace UniMutation.Editor.Running
         // By mutant id, the positions in ascending order of the tests that reach it and have not met it.
         private readonly List<int>[] waiting;
 
+        // By mutant id, how many tests reach it.
+        private readonly int[] reachingTests;
+
+        // By position of a test that shared mutants have not cleared, the mutants that it goes on with; null for the others.
+        private readonly HashSet<int>[] picked;
+
         /// <param name="reach">Which tests reach each mutant.</param>
         /// <param name="secondsByName">By full name of every test, how long it takes without mutants.</param>
         /// <param name="mutants">The mutants of the run.</param>
@@ -63,6 +76,9 @@ namespace UniMutation.Editor.Running
                     waiting[id].Add(position);
                 }
             }
+
+            reachingTests = waiting.Select(tests => tests.Count).ToArray();
+            picked = new HashSet<int>[names.Length];
         }
 
         /// <summary>
@@ -85,36 +101,9 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public SearchStep NextOrNull(IReadOnlyList<int> plan, int start)
         {
-            int best = -1;
-            int bestCount = 0;
-            double bestScore = 0;
-            for (int position = start; position < plan.Count; position++)
-            {
-                int id = plan[position];
-                waiting[id].RemoveAll(test => cleared[test]);
-                if (waiting[id].Count == 0)
-                {
-                    continue;
-                }
-
-                int count = CountThatFit(waiting[id], out double duration);
-                double score = rates.Estimate(mutants[id]) * count / (duration + StartSeconds);
-                // The lower id only makes the order the same every time.
-                if (best < 0 || score > bestScore || (score == bestScore && id < plan[best]))
-                {
-                    best = position;
-                    bestCount = count;
-                    bestScore = score;
-                }
-            }
-
-            if (best < 0)
-            {
-                return null;
-            }
-
-            IEnumerable<string> chosen = waiting[plan[best]].Take(bestCount).Select(test => names[test]);
-            return new SearchStep(best, reach.SelectAmong(chosen, plan[best]));
+            // Some of the picked mutants may not be in the plan any more, because they were stopped. A test that has met the
+            // others would then end before it was tried with enough, so it goes on with those that were not picked.
+            return BestOrNull(plan, start, IsPicked) ?? BestOrNull(plan, start, (test, id) => true);
         }
 
         /// <summary>
@@ -156,6 +145,25 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// Takes in how many mutants each of the <paramref name="tests"/> has been tried with so far.
+        /// </summary>
+        public void Limit(IEnumerable<TestRecordData> tests)
+        {
+            foreach (TestRecordData test in tests.Where(test => test.tried >= SharedMutants && positions.ContainsKey(test.fullName)))
+            {
+                int position = positions[test.fullName];
+                if (test.tried >= EnoughMutants)
+                {
+                    cleared[position] = true;
+                }
+                else if (!cleared[position] && picked[position] == null)
+                {
+                    picked[position] = MutantsOfTheFewestTests(position, EnoughMutants - test.tried);
+                }
+            }
+        }
+
+        /// <summary>
         /// Stops using the tests named <paramref name="done"/>.
         /// </summary>
         public void Clear(IEnumerable<string> done)
@@ -180,6 +188,54 @@ namespace UniMutation.Editor.Running
         public bool HasWaiting(int mutantId)
         {
             return waiting[mutantId].Any(test => !cleared[test]);
+        }
+
+        private bool IsPicked(int test, int id)
+        {
+            return picked[test] == null || picked[test].Contains(id);
+        }
+
+        private SearchStep BestOrNull(IReadOnlyList<int> plan, int start, Func<int, int, bool> isOffered)
+        {
+            int best = -1;
+            List<int> bestTests = null;
+            int bestCount = 0;
+            double bestScore = 0;
+            for (int position = start; position < plan.Count; position++)
+            {
+                int id = plan[position];
+                waiting[id].RemoveAll(test => cleared[test]);
+                List<int> tests = waiting[id].Where(test => isOffered(test, id)).ToList();
+                if (tests.Count == 0)
+                {
+                    continue;
+                }
+
+                int count = CountThatFit(tests, out double duration);
+                double score = rates.Estimate(mutants[id]) * count / (duration + StartSeconds);
+                // The lower id only makes the order the same every time.
+                if (best < 0 || score > bestScore || (score == bestScore && id < plan[best]))
+                {
+                    best = position;
+                    bestTests = tests;
+                    bestCount = count;
+                    bestScore = score;
+                }
+            }
+
+            if (best < 0)
+            {
+                return null;
+            }
+
+            IEnumerable<string> chosen = bestTests.Take(bestCount).Select(test => names[test]);
+            return new SearchStep(best, reach.SelectAmong(chosen, plan[best]));
+        }
+
+        private HashSet<int> MutantsOfTheFewestTests(int position, int count)
+        {
+            IEnumerable<int> notMet = Enumerable.Range(0, waiting.Length).Where(id => waiting[id].BinarySearch(position) >= 0);
+            return new HashSet<int>(notMet.OrderBy(id => reachingTests[id]).ThenBy(id => id).Take(count));
         }
 
         // The fastest first, since each of them counts as much as a slow one. At least one, however long it takes.
