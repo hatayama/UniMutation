@@ -100,15 +100,20 @@ namespace UniMutation.Editor.Preparation
                 .Where(define => define.Length > 0)
                 .Distinct()
                 .ToList();
-            string languageVersion = target.compilerOptions.LanguageVersion;
+            string asmdefDirectory = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(projectRoot, asmdefPath)));
+            // The compiler options leave out the response file, which projects use to raise the language version.
+            ResponseFileOptions responseFile = ResponseFileOptions.Read(projectRoot, asmdefDirectory);
+            string languageVersion = responseFile.LanguageVersion.Length > 0
+                ? responseFile.LanguageVersion
+                : target.compilerOptions.LanguageVersion;
             return new TargetAssembly(
                 assemblyName,
-                Path.GetDirectoryName(Path.GetFullPath(Path.Combine(projectRoot, asmdefPath))),
+                asmdefDirectory,
                 target.sourceFiles.Select(file => Path.GetFullPath(Path.Combine(projectRoot, file))).ToList(),
                 defines,
                 references,
                 string.IsNullOrEmpty(languageVersion) ? DefaultLanguageVersion : languageVersion,
-                target.compilerOptions.AllowUnsafeCode);
+                target.compilerOptions.AllowUnsafeCode || responseFile.AllowUnsafeCode);
         }
     }
 }

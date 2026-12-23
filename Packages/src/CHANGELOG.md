@@ -5,6 +5,14 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The target is compiled with the language version and the unsafe option of its response file (`csc.rsp`), the one
+  beside its asmdef or else the one in `Assets`, as Unity does. A target that raised the language version there, for
+  example to use record structs, stopped the run with "do not compile".
+
 ## [0.5.4] - 2026-12-14
 
 ### Fixed
