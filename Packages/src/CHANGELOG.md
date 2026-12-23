@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The target is compiled with the language version and the unsafe option of its response file (`csc.rsp`), the one
   beside its asmdef or else the one in `Assets`, as Unity does. A target that raised the language version there, for
   example to use record structs, stopped the run with "do not compile".
+- A property written as an expression that assigns, such as `Items => items ??= Load()`, no longer stops the run with
+  "does not read back as the mutated code".
 
 ## [0.5.4] - 2026-12-14
 

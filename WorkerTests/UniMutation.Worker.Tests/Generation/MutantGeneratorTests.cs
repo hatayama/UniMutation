@@ -1004,6 +1004,28 @@ class A
             Should.Throw<ArgumentException>(() => MutantGenerator.Generate(request));
         }
 
+        /// <summary>
+        /// A property written as an expression that assigns its field on first use reads back once a mutant has turned it
+        /// into a getter with a body.
+        /// </summary>
+        [TestMethod]
+        public void Generate_ExpressionBodiedPropertyThatAssigns_ReadsBack()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    private A field;
+    private A Lazy => field ??= new A();
+    A M() { return Lazy; }
+}"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldNotBeEmpty();
+            result.Mutants.ShouldAllBe(mutant => mutant.Status == "Pending");
+        }
+
         private string WriteSource(string name, string text, bool withByteOrderMark = false)
         {
             string path = Path.Combine(targetDirectory, name);

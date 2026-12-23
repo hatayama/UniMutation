@@ -94,6 +94,10 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     statement level, because its operands declare a variable, is written in place, where `a || b && c` with `&&`
     replaced would read as `(a || b) || c`.
 
+13. `Stryker.Core/Stryker.Core/Mutants/CsharpNodeOrchestrators/ExpressionBodiedPropertyOrchestrator.cs`: a property
+    that gets a getter with a body has no semicolon token, as a method that gets a body has none. Upstream leaves a
+    missing one, which the parser does not make from the text, for the same reason as change 9.
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.
