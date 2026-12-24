@@ -452,7 +452,7 @@ namespace UniMutation.Editor.Running
         private Filter FilterFor(string[] testNames)
         {
             // Once the tests are known, their names replace the filter of the user. The framework matches a regular expression with
-            // every test of the project several times per run, which took 18 seconds for 26 tests in a project with 10,000.
+            // every test of the project several times per run, which takes far longer than the tests themselves when there are many.
             if (testNames.Length == 0 && reach != null && state.testFilters.Length > 0)
             {
                 testNames = state.tests.Select(test => test.fullName).Distinct().ToArray();
@@ -465,7 +465,7 @@ namespace UniMutation.Editor.Running
 
             // The names come from the baseline, so the assemblies add nothing to them unless another assembly has a test of
             // the same name. The framework asks every test of the project for the name of its assembly, and in Unity 2022.3
-            // each answer leaks: 7 MB per mutant in a project with 10,000 tests.
+            // each answer leaks, which adds up over the mutants of a run.
             return new Filter
             {
                 testMode = TestMode.EditMode,
