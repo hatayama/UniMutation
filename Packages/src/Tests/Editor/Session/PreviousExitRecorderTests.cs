@@ -156,13 +156,23 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
-        /// An Editor that ended in the middle of a mutant without an exit record is a crash, and says the record is
-        /// missing.
+        /// The watchdog leaves a record of every Editor that ended by itself. Without one, the run was stopped from outside in the middle
+        /// of the mutant, which has done nothing wrong and runs again.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Decide_MutantNoRecord_None(bool hasEarlierMemory)
+        {
+            Assert.That(PreviousExitRecorder.Decide(5, "", " \n", hasEarlierMemory).Kind, Is.EqualTo(PreviousExitKind.None));
+        }
+
+        /// <summary>
+        /// A mutant that had already run past its deadline keeps that outcome when the run was stopped from outside.
         /// </summary>
         [Test]
-        public void Decide_NoRecord_RecordsCrash()
+        public void Decide_RunDeadlineThenNoRecord_RecordsDeadline()
         {
-            AssertRecord(PreviousExitRecorder.Decide(5, "", "", false), RunnerOutcome.Crash, "missing exit record");
+            AssertRecord(PreviousExitRecorder.Decide(5, "RunDeadline", "", false), RunnerOutcome.TimeoutRunDeadline, "");
         }
 
         /// <summary>

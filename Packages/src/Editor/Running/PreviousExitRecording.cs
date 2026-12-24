@@ -54,7 +54,7 @@ namespace UniMutation.Editor.Running
         // What the round had found out is lost, except for the mutant that was on when the Editor ended.
         private static string RecordRound(SessionState state, string lastExitText, RunningMutant running)
         {
-            if (running == null)
+            if (running == null || PreviousExitRecorder.WasStopped(lastExitText))
             {
                 return "";
             }

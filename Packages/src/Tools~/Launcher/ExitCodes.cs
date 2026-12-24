@@ -39,5 +39,11 @@ namespace UniMutation.Launcher
         /// Wrong arguments, or the output folder is not empty.
         /// </summary>
         public const int Usage = 64;
+
+        /// <summary>
+        /// The run or the dry run was stopped from outside. When the project's files were mutated already, they still are, and the session is
+        /// kept. It is what a shell reports for a command that Ctrl+C has ended.
+        /// </summary>
+        public const int Stopped = 130;
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 
 namespace UniMutation.Launcher.Commands
 {
@@ -18,7 +17,8 @@ namespace UniMutation.Launcher.Commands
         // A closing Editor that is still there after this long is left to the watchdog's project lock retry.
         private static readonly TimeSpan WaitForPidLimit = TimeSpan.FromSeconds(120);
 
-        private CommandContext(LauncherOptions options, string unity, string projectRoot, TextWriter output, TextWriter errors)
+        private CommandContext(
+            LauncherOptions options, string unity, string projectRoot, TextWriter output, TextWriter errors, StopRequest stop)
         {
             Options = options;
             Unity = unity;
@@ -26,6 +26,7 @@ namespace UniMutation.Launcher.Commands
             Session = new SessionFiles(projectRoot);
             Out = output;
             Errors = errors;
+            Stop = stop;
             // The entry scripts name themselves here, so the commands this launcher suggests can be pasted as they are.
             string? entry = Environment.GetEnvironmentVariable("UNIMUTATION_ENTRY");
             Entry = string.IsNullOrEmpty(entry) ? "uni-mutation" : entry;
@@ -46,6 +47,8 @@ namespace UniMutation.Launcher.Commands
 
         public TextWriter Errors { get; }
 
+        public StopRequest Stop { get; }
+
         /// <summary>
         /// How the user starts this launcher, for the commands it suggests.
         /// </summary>
@@ -54,7 +57,7 @@ namespace UniMutation.Launcher.Commands
         /// <summary>
         /// Checks what every command needs, --unity and an existing --project folder, before anything is changed.
         /// </summary>
-        public static CommandContext Create(LauncherOptions options, TextWriter output, TextWriter errors)
+        public static CommandContext Create(LauncherOptions options, TextWriter output, TextWriter errors, StopRequest stop)
         {
             if (string.IsNullOrEmpty(options.Unity))
             {
@@ -72,7 +75,7 @@ namespace UniMutation.Launcher.Commands
                 throw new UsageException("no project folder at " + project);
             }
 
-            return new CommandContext(options, options.Unity, project, output, errors);
+            return new CommandContext(options, options.Unity, project, output, errors, stop);
         }
 
         /// <summary>
@@ -185,7 +188,7 @@ namespace UniMutation.Launcher.Commands
         }
 
         /// <summary>
-        /// Waits for the process given by --wait-for-pid to end, such as the Editor window that started this run.
+        /// Waits for the process given by --wait-for-pid to end, such as the Editor window that started this run, or for a stop.
         /// </summary>
         public void WaitForPid()
         {
@@ -195,9 +198,9 @@ namespace UniMutation.Launcher.Commands
             }
 
             DateTime deadline = DateTime.UtcNow + WaitForPidLimit;
-            while (DateTime.UtcNow < deadline && IsRunning(Options.WaitForPid.Value))
+            while (DateTime.UtcNow < deadline && IsRunning(Options.WaitForPid.Value) && !Stop.IsRequested)
             {
-                Thread.Sleep(1000);
+                Stop.WaitFor(1000);
             }
         }
 

@@ -168,6 +168,39 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(state.doubtful, Is.Empty);
         }
 
+        /// <summary>
+        /// A mutant that was on when the whole run was stopped from outside stays the next one to run and gets no result.
+        /// </summary>
+        [Test]
+        public void Record_RunWasStopped_RunsTheMutantAgain()
+        {
+            SessionState state = RunningSecondOf(7, 9);
+
+            PreviousExitRecording.Record(state, "", "T.Last");
+
+            Assert.That(state.results, Is.Empty);
+            Assert.That(state.nextIndex, Is.EqualTo(0));
+            Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
+        }
+
+        /// <summary>
+        /// When a search was stopped from outside in the middle of a round, neither the mutant that was on nor a test that ran without one
+        /// has done anything wrong. The mutant gets no result, and the test is not left out.
+        /// </summary>
+        [TestCase(9)]
+        [TestCase(SearchRound.NoMutant)]
+        public void Record_SearchWasStopped_BlamesNothing(int mutantId)
+        {
+            SessionState state = InRound(true);
+
+            PreviousExitRecording.Record(state, "", new RunningMutant(mutantId, "T.B").ToText());
+
+            Assert.That(state.results, Is.Empty);
+            Assert.That(state.stopped, Is.Empty);
+            Assert.That(state.tests.Any(test => test.failedWithoutMutants), Is.False);
+            Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
+        }
+
         private static SessionState InRound(bool followsRound)
         {
             return new SessionState

@@ -134,7 +134,7 @@ sh "$UNIMUTATION" resume --unity "$UNITY" --project <PROJECT_ROOT>
 sh "$UNIMUTATION" check --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
-# Put back the files of a run that could not restore them, for example after a crash or kill -9.
+# Put back the files of a run that was stopped or could not restore them.
 sh "$UNIMUTATION" restore --unity "$UNITY" --project <PROJECT_ROOT>
 ```
 
@@ -162,8 +162,12 @@ of each status.
 
 A watchdog launches the Editor and relaunches it when a mutant freezes it, crashes it or uses too
 much memory. The run continues where it stopped, and the mutant that brought the Editor down is
-recorded with the reason. If a run was cut off without restoring the files, the Editor logs an
-error with the restore command the next time you open the project.
+recorded with the reason.
+
+Ctrl+C, or `kill` on the launcher, stops a run together with its Editor. Once the target is mutated, the run can go on
+later: `resume` keeps what has been found so far, and until then the files stay mutated. `restore` puts them back
+instead. `kill -9` leaves the Editor running, so end that one too. If a run was cut off without restoring the files, the
+Editor logs an error with the restore command the next time you open the project.
 
 | Exit code | Meaning |
 |---|---|
@@ -175,6 +179,7 @@ error with the restore command the next time you open the project.
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
 | 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--exclude` or `--test-filter`, `--find-useless-tests` together with `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 130 | The run or the dry run was stopped with Ctrl+C or `kill`. When the run can go on, the files are still mutated, and the launcher prints the commands to go on or to put them back. Otherwise the files are as they were. |
 
 ### Mutate several assemblies
 

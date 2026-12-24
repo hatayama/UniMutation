@@ -9,7 +9,9 @@ namespace UniMutation.Launcher
     {
         public static int Main(string[] args)
         {
-            return LauncherApp.Run(args, Console.Out, Console.Error);
+            StopRequest stop = new StopRequest();
+            using StopSignals signals = new StopSignals(stop);
+            return LauncherApp.Run(args, Console.Out, Console.Error, stop);
         }
     }
 }

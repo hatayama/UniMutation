@@ -115,6 +115,15 @@ namespace UniMutation.E2E.Tests
             process.WaitForExit();
         }
 
+        /// <summary>
+        /// Sends the launcher the signal of the kill command. The entry script has become the launcher by the time an Editor runs.
+        /// </summary>
+        public void AskToStop()
+        {
+            using Process kill = Process.Start("kill", "-TERM " + process.Id);
+            kill.WaitForExit();
+        }
+
         public string Output()
         {
             lock (gate)

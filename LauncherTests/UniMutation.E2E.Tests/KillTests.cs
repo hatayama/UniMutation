@@ -150,6 +150,87 @@ namespace UniMutation.E2E.Tests
         }
 
         /// <summary>
+        /// A run that is stopped while a mutant is on goes on with resume, and that mutant ends as in a run that was never stopped. Outside
+        /// Windows the kill command stops the launcher, which ends the Editor first. On Windows everything is killed at once. The two
+        /// mutants of the slow test are on for more than a second each, so that the run can be stopped before the first one is over.
+        /// </summary>
+        [TestMethod]
+        public void Run_StoppedDuringAMutant_ResumeRunsItAgain()
+        {
+            string unity = E2EEnvironment.Unity();
+            string project = E2EEnvironment.Project();
+            string output = Path.Combine(project, "Library", "UniMutation", "dev", "e2e-stop");
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+
+            SampleBackup backup = SampleBackup.Take(project, unity);
+            Environment.SetEnvironmentVariable(SlowVariable, "1");
+            try
+            {
+                List<string> args = new List<string>
+                {
+                    "run", "--unity", unity, "--project", project,
+                    "--target", "UniMutation.Sample.Target", "--tests", "UniMutation.Sample.Tests", "--output", output,
+                    "--mutators", "Equality", "--test-filter", @"\.SampleMathTests\.IsAdult",
+                    "--guard-seconds", "1", "--run-seconds", "10", "--log-limit", "1000", "--stale-seconds", "20",
+                };
+                args.AddRange(E2EEnvironment.ExtraArguments());
+                using EntryProcess run = Entry.Start(args);
+                DateTime deadline = DateTime.UtcNow.AddSeconds(300);
+                while (ReadState(project, "currentId") < 0 && DateTime.UtcNow < deadline && !run.HasExited)
+                {
+                    Thread.Sleep(100);
+                }
+
+                if (ReadState(project, "currentId") < 0)
+                {
+                    run.Kill();
+                    Assert.Fail("the run was not seen running a mutant:\n" + run.Output());
+                }
+
+                int editor = LastEditorPid(output);
+                Stop(run);
+                WaitForTheEnd(editor);
+                Assert.IsTrue(ReadState(project, "currentId") >= 0, "no mutant was on when the run was stopped");
+
+                List<string> resume = new List<string> { "resume", "--unity", unity, "--project", project, "--stale-seconds", "20" };
+                resume.AddRange(E2EEnvironment.ExtraArguments());
+                EntryResult resumed = Entry.Run(resume, TimeSpan.FromMinutes(15));
+
+                Assert.AreEqual(0, resumed.Code, "resume exited " + resumed.Code + ":\n" + resumed.Output);
+                List<string> expected = OutcomeRows.OfIsAdult(OutcomeRows.Expected(project, "expected-outcomes.tsv"));
+                CollectionAssert.AreEqual(expected, OutcomeRows.OfIsAdult(OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv"))));
+                Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(SlowVariable, null);
+                backup.RestoreBackup();
+            }
+        }
+
+        // Windows has no command that asks one process to stop.
+        private static void Stop(EntryProcess run)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                run.Kill();
+                return;
+            }
+
+            run.AskToStop();
+            if (!run.WaitForExit(TimeSpan.FromSeconds(60)))
+            {
+                run.Kill();
+                Assert.Fail("the run did not stop:\n" + run.Output());
+            }
+
+            Assert.AreEqual(130, run.ExitCode, "the run exited " + run.ExitCode + ":\n" + run.Output());
+        }
+
+        /// <summary>
         /// When only the Editor dies before the run has started, as when Unity crashes, the run starts another one and goes on. It is
         /// killed at its very start: one that is killed while it starts a process can leave a copy of itself that keeps the project locked.
         /// </summary>

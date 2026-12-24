@@ -35,6 +35,17 @@ namespace UniMutation.E2E.Tests
                 .ToList();
         }
 
+        /// <summary>
+        /// The rows of the two comparisons in SampleMath.IsAdult, whose test can be made slow.
+        /// </summary>
+        public static List<string> OfIsAdult(IEnumerable<string> rows)
+        {
+            return rows
+                .Where(row => row.StartsWith("Assets/UniMutationSample/Target/SampleMath.cs\t", StringComparison.Ordinal)
+                    && row.Contains("\tage ", StringComparison.Ordinal))
+                .ToList();
+        }
+
         private static IEnumerable<string> Rows(string path)
         {
             return File.ReadAllLines(path).Skip(1).Where(line => line.Length > 0);
