@@ -106,6 +106,31 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The cases of a test can share its name. When a round is stopped before the last of them has ended, the others say nothing
+        /// about the test yet.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Stop_BeforeTheLastCaseOfATest_LeavesTheOthersOut(bool isInTheLastCase)
+        {
+            SessionState state = State();
+            SearchRun run = RunWithCases(state, Names.Append("F.A").ToArray(), new[] { 0, 1 }, new[] { 2, 3 }, new[] { 4, 5 });
+
+            run.StartRoundOrNull();
+            Pass(run, "F.A");
+            if (isInTheLastCase)
+            {
+                run.TestStarted("F.A");
+            }
+
+            run.Stop(RunnerOutcome.TimeoutRunDeadline, "too long");
+
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EqualTo(new[] { (0, RunnerOutcome.TimeoutRunDeadline) }));
+            Assert.That(state.recorded, Is.EqualTo(1));
+            Assert.That(state.tests[0].tried, Is.EqualTo(0));
+        }
+
+        /// <summary>
         /// When a round is stopped between two tests, the mutant of the test before is to blame, but the test keeps its own result.
         /// </summary>
         [Test]
@@ -268,6 +293,12 @@ namespace UniMutation.Editor.Tests.Running
         // The mutants that each of the tests reaches, in the order of the tests.
         private static SearchRun RunWith(SessionState state, params int[][] reached)
         {
+            return RunWithCases(state, Names, reached);
+        }
+
+        // The names of the tests come once for each of their cases.
+        private static SearchRun RunWithCases(SessionState state, string[] cases, params int[][] reached)
+        {
             ReachRecorder recorder = new ReachRecorder(6, false);
             recorder.SuiteStarted(new bool[6]);
             for (int test = 0; test < Names.Length; test++)
@@ -277,7 +308,7 @@ namespace UniMutation.Editor.Tests.Running
             }
 
             recorder.SuiteFinished("F", Names, false, new bool[6]);
-            TestReach reach = recorder.Finish(Names, Array.Empty<string>(), true, new bool[6]);
+            TestReach reach = recorder.Finish(cases, Array.Empty<string>(), true, new bool[6]);
             return new SearchRun(state, reach, Names.ToDictionary(name => name, _ => 0.1), Source);
         }
 

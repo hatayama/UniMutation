@@ -66,6 +66,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// How many tests are named <paramref name="name"/>.
+        /// </summary>
+        public int CountOf(string name)
+        {
+            return countByName[name];
+        }
+
+        /// <summary>
         /// The ids of the mutants that the tests named <paramref name="name"/> reach; none when there is no such test.
         /// </summary>
         public IEnumerable<int> MutantsOf(string name)

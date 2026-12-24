@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using NUnit.Framework;
 
@@ -24,6 +25,22 @@ namespace UniMutationSample.Tests
             bool failing = Environment.GetEnvironmentVariable("UNIMUTATION_SAMPLE_FAIL") == "1";
 
             Assert.That(SampleMath.Add(4, 5), Is.EqualTo(failing ? 0 : 9));
+        }
+
+        /// <summary>
+        /// Add returns the sum of its operands. The cases have the same name, because it tells only the type of their argument, and
+        /// the first one passes with a difference too.
+        /// </summary>
+        [TestCaseSource(nameof(Sums))]
+        public void Add_ReturnsSumOfSource(Sum sum)
+        {
+            Assert.That(SampleMath.Add(sum.Left, sum.Right), Is.EqualTo(sum.Total));
+        }
+
+        private static IEnumerable<Sum> Sums()
+        {
+            yield return new Sum { Left = 2, Right = 0, Total = 2 };
+            yield return new Sum { Left = 2, Right = 3, Total = 5 };
         }
 
         /// <summary>
@@ -110,6 +127,18 @@ namespace UniMutationSample.Tests
         public void ConstLimit_IsFifteen()
         {
             Assert.That(SampleMath.ConstLimit, Is.EqualTo(15));
+        }
+
+        /// <summary>
+        /// The operands of a sum and what it has to be.
+        /// </summary>
+        public sealed class Sum
+        {
+            public int Left { get; set; }
+
+            public int Right { get; set; }
+
+            public int Total { get; set; }
         }
     }
 }
