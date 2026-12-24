@@ -269,6 +269,9 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
 ```
 
+- Pick the tests that are about the target, with `--tests` and `--test-filter`. A test that only passes through the target on
+  its way to something else, such as through a common library, notices hardly any of its mutants. It is tried with 100 of them
+  and then listed, which takes long and tells nothing about it.
 - The search goes in rounds. In each round every test that is left runs with a mutant of its own: the one that a check of the
   test is most likely to notice for the time it takes, as far as the results so far tell. So one start of the test framework
   tries as many mutants as there are tests left, and a few dozen rounds can be enough where a whole run starts it for each of
