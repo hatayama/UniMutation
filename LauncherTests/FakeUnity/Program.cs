@@ -14,6 +14,10 @@ namespace FakeUnity
     {
         private static readonly TimeSpan Hang = TimeSpan.FromSeconds(600);
 
+        // What a process that crashes ends with: an access violation on Windows, the signal of abort() elsewhere. Unity also aborts when
+        // the project is open in another Editor.
+        private static readonly int Crashed = OperatingSystem.IsWindows() ? unchecked((int)0xC0000005) : 134;
+
         private static int Main(string[] args)
         {
             if (args.Length > 0 && args[0] == "sleep")
@@ -145,15 +149,29 @@ namespace FakeUnity
                     if (count == 1)
                     {
                         LockMessage(logFile);
-                        return 1;
+                        return Crashed;
                     }
 
                     return FinishDone(session);
                 case "locked-twice":
                     LockMessage(logFile);
-                    return 1;
+                    return Crashed;
                 case "no-heartbeat":
                     return 1;
+                case "no-license":
+                    return 198;
+                case "crash-at-start":
+                    return count == 1 ? Crashed : FinishDone(session);
+                case "crash-after-prepare":
+                    if (count == 1)
+                    {
+                        WriteRecorded(session, 0);
+                        return 5;
+                    }
+
+                    return count == 2 ? Crashed : FinishDone(session);
+                case "always-crash-at-start":
+                    return Crashed;
                 case "fatal-before-heartbeat":
                     // The Editor rejected an option before the runner started.
                     return 4;

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using UniMutation.Worker.Generation;
@@ -76,6 +77,11 @@ namespace UniMutation.Worker
                 // still there, so generating would fail for the wrong reason.
                 if (!request.DryRun)
                 {
+                    if (request.EditorProcessId <= 0)
+                    {
+                        throw new InvalidRequestException("The request does not name the process of the Editor that waits for it.");
+                    }
+
                     SessionWorkspace.EnsureRestored(request.SessionDirectory);
                 }
 
@@ -103,6 +109,14 @@ namespace UniMutation.Worker
                     return WorkerExitCodes.NoMutants;
                 }
 
+                // The Editor can crash while the mutants are made. By then the run has ended or a new Editor prepares it again, so
+                // nobody would put back what this worker writes.
+                if (!IsRunning(request.EditorProcessId))
+                {
+                    error.WriteLine("Nothing was changed, because the Editor that waited for the mutants is gone.");
+                    return WorkerExitCodes.EditorGone;
+                }
+
                 SessionWorkspace.Apply(request.SessionDirectory, result);
                 WriteResponse(responsePath, response);
                 return WorkerExitCodes.Success;
@@ -121,6 +135,19 @@ namespace UniMutation.Worker
             {
                 error.WriteLine(exception.Message);
                 return WorkerExitCodes.InvalidInput;
+            }
+        }
+
+        private static bool IsRunning(int processId)
+        {
+            try
+            {
+                using Process process = Process.GetProcessById(processId);
+                return !process.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                return false;
             }
         }
 

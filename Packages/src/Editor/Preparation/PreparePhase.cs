@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using UniMutation.Editor.Cli;
@@ -125,6 +126,7 @@ namespace UniMutation.Editor.Preparation
                 exclude = options.Exclude,
                 dryRun = dryRun,
                 sessionDirectory = paths.SessionDirectory,
+                editorProcessId = Process.GetCurrentProcess().Id,
             };
         }
 

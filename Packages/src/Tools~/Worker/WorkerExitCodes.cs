@@ -11,6 +11,7 @@ namespace UniMutation.Worker
         public const int InvalidInput = 4;
         public const int RestoreConflict = 5;
         public const int NoMutants = 6;
+        public const int EditorGone = 7;
         public const int Usage = 64;
     }
 }

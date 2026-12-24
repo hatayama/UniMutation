@@ -33,5 +33,8 @@ namespace UniMutation.Editor.Protocol
 
         /// <summary>Absolute path of the session folder under Library.</summary>
         public string sessionDirectory;
+
+        /// <summary>The process id of this Editor. When it is gone, the worker leaves the project as it is.</summary>
+        public int editorProcessId;
     }
 }
