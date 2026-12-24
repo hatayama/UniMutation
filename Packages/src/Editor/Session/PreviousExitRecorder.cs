@@ -97,8 +97,9 @@ namespace UniMutation.Editor.Session
             string reason = ValueOf(exitText, "reason=");
             if (reason == "stale")
             {
-                return " (the Editor did not answer for longer than --stale-seconds; a very long --test-filter or a slow test"
-                    + " setup can take that long without being stuck, so run again with a higher --stale-seconds)";
+                return " (the Editor did not answer for longer than --stale-seconds; a slow test or a very long --test-filter can"
+                    + " take that long without being stuck, so run again with a higher --stale-seconds, or leave the test out with"
+                    + " --test-filter)";
             }
 
             if (reason == "memory")
