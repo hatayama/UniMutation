@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -172,6 +173,42 @@ namespace UniMutation.Worker.Tests.Commands
             mutants.ShouldAllBe(mutant => mutant.Status != "Pending");
             File.ReadAllText(sourcePath).ShouldBe("class A { static readonly int Limit = 1 + 2; }");
             File.Exists(SwitchPath()).ShouldBeFalse();
+            File.Exists(ManifestPath()).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// When the Editor has died while the mutants were made, the project stays as it is: nobody waits for the mutants any more,
+        /// and nobody would put the files back.
+        /// </summary>
+        [TestMethod]
+        public void Prepare_EditorIsGone_ChangesNothing()
+        {
+            PrepareRequest request = Request(false);
+            request.EditorProcessId = IdOfAnEndedProcess();
+            ProtocolJson.Write(requestPath, request);
+
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.EditorGone);
+
+            error.ToString().ShouldContain("the Editor");
+            File.ReadAllText(sourcePath).ShouldBe(Source);
+            File.Exists(SwitchPath()).ShouldBeFalse();
+            File.Exists(ManifestPath()).ShouldBeFalse();
+            File.Exists(responsePath).ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// A request to change files has to name its Editor, or the worker could not tell when that one is gone.
+        /// </summary>
+        [TestMethod]
+        public void Prepare_RequestWithoutItsEditor_IsInvalidInput()
+        {
+            PrepareRequest request = Request(false);
+            request.EditorProcessId = 0;
+            ProtocolJson.Write(requestPath, request);
+
+            Execute("prepare", requestPath, responsePath).ShouldBe(WorkerExitCodes.InvalidInput);
+
+            File.ReadAllText(sourcePath).ShouldBe(Source);
             File.Exists(ManifestPath()).ShouldBeFalse();
         }
 
@@ -364,6 +401,15 @@ namespace UniMutation.Worker.Tests.Commands
             return WorkerCommands.Execute(args, output, error);
         }
 
+        private static int IdOfAnEndedProcess()
+        {
+            ProcessStartInfo startInfo = new ProcessStartInfo("dotnet", "--version") { UseShellExecute = false, RedirectStandardOutput = true };
+            using Process process = Process.Start(startInfo)!;
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return process.Id;
+        }
+
         private string SessionDirectory()
         {
             return Path.Combine(projectRoot, "Library", "UniMutation", "session");
@@ -398,6 +444,7 @@ namespace UniMutation.Worker.Tests.Commands
                 MutatorTypes = new[] { "Arithmetic", "Equality", "Logical", "Boolean" },
                 DryRun = dryRun,
                 SessionDirectory = SessionDirectory(),
+                EditorProcessId = Environment.ProcessId,
             };
         }
     }

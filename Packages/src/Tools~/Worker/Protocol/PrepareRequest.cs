@@ -32,5 +32,8 @@ namespace UniMutation.Worker.Protocol
 
         /// <summary>Absolute path of the session folder under Library.</summary>
         public string SessionDirectory { get; set; } = "";
+
+        /// <summary>The process id of the Editor that waits for the mutants.</summary>
+        public int EditorProcessId { get; set; }
     }
 }

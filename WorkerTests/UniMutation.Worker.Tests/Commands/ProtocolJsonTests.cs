@@ -53,6 +53,7 @@ namespace UniMutation.Worker.Tests.Commands
                 Exclude = "/Generated/",
                 DryRun = true,
                 SessionDirectory = "/p/Library/UniMutation/session",
+                EditorProcessId = 123,
             };
 
             PrepareRequest read = WriteAndRead(request);
