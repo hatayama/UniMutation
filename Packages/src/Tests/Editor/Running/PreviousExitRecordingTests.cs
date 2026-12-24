@@ -47,6 +47,36 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
         }
 
+        /// <summary>
+        /// When the Editor froze while the tests ran without mutants, the message names the test that had started last. That is the one to
+        /// make faster or to leave out, and nothing else tells it.
+        /// </summary>
+        [Test]
+        public void RecordPreviousExit_FrozeWithoutMutants_NamesTheLastTest()
+        {
+            SessionState state = new SessionState { currentId = SessionState.Baseline };
+
+            FatalSessionException exception = Assert.Throws<FatalSessionException>(
+                () => MutationSession.RecordPreviousExit(state, "code=137 reason=stale", "T.Slow"));
+
+            Assert.That(exception.Message, Does.StartWith("baseline did not finish: code=137 reason=stale "));
+            Assert.That(exception.Message, Does.EndWith("; the last test that started: T.Slow"));
+        }
+
+        /// <summary>
+        /// An Editor that froze before the first test names none.
+        /// </summary>
+        [Test]
+        public void RecordPreviousExit_FrozeBeforeTheFirstTest_NamesNone()
+        {
+            SessionState state = new SessionState { currentId = SessionState.Baseline };
+
+            FatalSessionException exception = Assert.Throws<FatalSessionException>(
+                () => MutationSession.RecordPreviousExit(state, "code=139 reason=exited", ""));
+
+            Assert.That(exception.Message, Is.EqualTo("baseline did not finish: code=139 reason=exited"));
+        }
+
         // The state an Editor saves when it starts mutant first of the plan after it has run another mutant.
         private static SessionState RunningSecondOf(int first, int second)
         {

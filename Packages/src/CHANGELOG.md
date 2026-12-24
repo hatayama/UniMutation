@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- When the Editor stops answering or crashes while the tests run without mutants, the message names the test that had started
+  last. The run cannot go on without that test's result, and until now nothing told which test to make faster or to leave out
+  with `--test-filter`.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added
