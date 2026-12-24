@@ -20,7 +20,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "T.A", Reached(0, 1));
             Run(recorder, "T.B", Reached(1));
             Run(recorder, "T.C", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.C" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.C" }, NoFailures, Reached());
 
             TestSelection first = reach.SelectFor(0);
             TestSelection second = reach.SelectFor(1);
@@ -39,7 +39,7 @@ namespace UniMutation.Editor.Tests.Running
         {
             ReachRecorder recorder = new ReachRecorder(MutantCount, true);
             Run(recorder, "T.A", Reached(0));
-            TestReach reach = recorder.Finish(new[] { "T.A" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A" }, NoFailures, Reached());
 
             Assert.That(reach.SelectFor(2).Count, Is.EqualTo(0));
         }
@@ -62,7 +62,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "B.Only", Reached(2));
             recorder.SuiteFinished("Suite", new[] { "B.Only" }, false, Reached());
             recorder.SuiteFinished("Suite", new[] { "A.First", "A.Second", "B.Only" }, false, Reached());
-            TestReach reach = recorder.Finish(new[] { "A.First", "A.Second", "B.Only" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "A.First", "A.Second", "B.Only" }, NoFailures, Reached());
 
             Assert.That(reach.SelectFor(0).Names, Is.EqualTo(new[] { "A.First", "A.Second" }));
             Assert.That(reach.SelectFor(1).Names, Is.EqualTo(new[] { "A.First", "A.Second" }));
@@ -71,7 +71,7 @@ namespace UniMutation.Editor.Tests.Running
 
         /// <summary>
         /// What runs between two fixtures counts for the suite around them, and what runs before or after all the suites
-        /// counts for every test. All the tests are selected without naming them.
+        /// counts for every test.
         /// </summary>
         [Test]
         public void SelectFor_ReachedOutsideFixtures_SelectsTheTestsAround()
@@ -85,12 +85,11 @@ namespace UniMutation.Editor.Tests.Running
             recorder.SuiteStarted(Reached());
             Run(recorder, "B.Only", Reached());
             recorder.SuiteFinished("Suite", new[] { "B.Only" }, false, Reached());
-            TestReach reach = recorder.Finish(new[] { "A.Only", "B.Only" }, NoFailures, true, Reached(2));
+            TestReach reach = recorder.Finish(new[] { "A.Only", "B.Only" }, NoFailures, Reached(2));
 
             foreach (int everywhere in new[] { 0, 2 })
             {
-                Assert.That(reach.SelectFor(everywhere).Names, Is.Empty);
-                Assert.That(reach.SelectFor(everywhere).Count, Is.EqualTo(2));
+                Assert.That(reach.SelectFor(everywhere).Names, Is.EqualTo(new[] { "A.Only", "B.Only" }));
             }
 
             Assert.That(reach.SelectFor(1).Names, Is.EqualTo(new[] { "A.Only" }));
@@ -109,23 +108,9 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "A.Only", Reached());
             recorder.SuiteFinished("Suite", new[] { "A.Only" }, false, Reached(1));
             recorder.SuiteFinished("Suite", new[] { "A.Only" }, true, Reached(0));
-            TestReach reach = recorder.Finish(new[] { "A.Only" }, NoFailures, true, Reached(2));
+            TestReach reach = recorder.Finish(new[] { "A.Only" }, NoFailures, Reached(2));
 
             Assert.That(new[] { 0, 1, 2 }.Select(id => reach.SelectFor(id).Count), Is.EqualTo(new[] { 0, 1, 0 }));
-        }
-
-        /// <summary>
-        /// When only some of the tests ran, a mutant that all of them reach has to name them, because a run without names would
-        /// bring the others back.
-        /// </summary>
-        [Test]
-        public void SelectFor_OnlySomeTestsRan_NamesThem()
-        {
-            ReachRecorder recorder = new ReachRecorder(MutantCount, true);
-            Run(recorder, "T.A", Reached(0));
-            TestReach reach = recorder.Finish(new[] { "T.A" }, NoFailures, false, Reached());
-
-            Assert.That(reach.SelectFor(0).Names, Is.EqualTo(new[] { "T.A" }));
         }
 
         /// <summary>
@@ -139,7 +124,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "T.A(1)", Reached(0));
             Run(recorder, "T.A(1)", Reached(1));
             Run(recorder, "T.B", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, NoFailures, Reached());
 
             TestSelection selection = reach.SelectFor(0);
 
@@ -158,7 +143,7 @@ namespace UniMutation.Editor.Tests.Running
             ReachRecorder recorder = new ReachRecorder(MutantCount, true);
             Run(recorder, "T.A", Reached(0));
             Run(recorder, "T.A", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A", "T.B" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A", "T.B" }, NoFailures, Reached());
 
             TestSelection selection = reach.SelectFor(0);
 
@@ -167,8 +152,7 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
-        /// A test that failed without mutants says nothing about a mutant, so it never runs again. The tests that are left have
-        /// to be named even when a mutant runs with all of them, because a run without names would bring the failed one back.
+        /// A test that failed without mutants says nothing about a mutant, so it never runs again.
         /// </summary>
         [Test]
         public void SelectFor_TestFailedWithoutMutants_IsLeftOut()
@@ -177,7 +161,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "T.A", Reached(0));
             Run(recorder, "T.B", Reached(0));
             Run(recorder, "T.Failed", Reached(0, 1));
-            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.Failed" }, new[] { "T.Failed" }, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A", "T.B", "T.Failed" }, new[] { "T.Failed" }, Reached());
 
             Assert.That(reach.SelectFor(0).Names, Is.EqualTo(new[] { "T.A", "T.B" }));
             Assert.That(reach.SelectFor(0).Count, Is.EqualTo(2));
@@ -194,7 +178,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "T.A(1)", Reached(0));
             Run(recorder, "T.A(1)", Reached(0));
             Run(recorder, "T.B", Reached());
-            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, new[] { "T.A(1)" }, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, new[] { "T.A(1)" }, Reached());
 
             Assert.That(reach.SelectFor(0).Count, Is.EqualTo(0));
         }
@@ -214,7 +198,7 @@ namespace UniMutation.Editor.Tests.Running
             Run(recorder, "F.B", Reached());
             recorder.SuiteFinished("F", new[] { "F.A", "F.B" }, false, Reached());
             recorder.SuiteFinished("Namespace", new[] { "F.A", "F.B" }, true, Reached(2));
-            TestReach reach = recorder.Finish(new[] { "F.A", "F.B" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A", "F.B" }, NoFailures, Reached());
 
             Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 0, 1 }));
             Assert.That(reach.MutantsAround("F.A"), Is.EqualTo(new[] { 0 }));
@@ -237,7 +221,7 @@ namespace UniMutation.Editor.Tests.Running
             recorder.SuiteFinished("F(1)", new[] { "F(1).A" }, false, Reached());
             recorder.SuiteFinished("F", new[] { "F(1).A" }, false, Reached());
             recorder.SuiteFinished("Namespace", new[] { "F(1).A" }, true, Reached());
-            TestReach reach = recorder.Finish(new[] { "F(1).A" }, NoFailures, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "F(1).A" }, NoFailures, Reached());
 
             Assert.That(reach.FixtureOf("F(1).A"), Is.EqualTo("F"));
         }

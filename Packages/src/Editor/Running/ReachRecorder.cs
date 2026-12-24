@@ -73,9 +73,8 @@ namespace UniMutation.Editor.Running
         /// </summary>
         /// <param name="testNames">The full name of every test in the results of the run.</param>
         /// <param name="failedNames">The full names of those that failed. The tests with these names are left out.</param>
-        /// <param name="ranAll">Whether the run had all the tests of the session.</param>
         /// <param name="reached">The mutants reached since the last call.</param>
-        public TestReach Finish(IEnumerable<string> testNames, IReadOnlyCollection<string> failedNames, bool ranAll, bool[] reached)
+        public TestReach Finish(IEnumerable<string> testNames, IReadOnlyCollection<string> failedNames, bool[] reached)
         {
             AddBetweenTests(reached);
             // Counted from the results, because the framework can report one test several times while it runs.
@@ -95,7 +94,7 @@ namespace UniMutation.Editor.Running
                 Add(reachedByName, name, countsSharedSuites ? outsideSuites : new BitArray(mutantCount));
             }
 
-            return new TestReach(mutantCount, reachedByName, aroundByName, fixtureByName, countByName, ranAll && failedNames.Count == 0);
+            return new TestReach(mutantCount, reachedByName, aroundByName, fixtureByName, countByName);
         }
 
         // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test
@@ -106,7 +105,7 @@ namespace UniMutation.Editor.Running
             current.Or(new BitArray(reached));
         }
 
-        // Tests can share a name, and the framework runs tests by name, so they are kept as one.
+        // Tests can share a name, and a run gets its tests by name, so they are kept as one.
         private void Add(Dictionary<string, BitArray> mutantsByName, string fullName, BitArray mutants)
         {
             if (!mutantsByName.TryGetValue(fullName, out BitArray all))

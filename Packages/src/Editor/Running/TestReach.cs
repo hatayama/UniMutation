@@ -14,28 +14,24 @@ namespace UniMutation.Editor.Running
         private readonly IReadOnlyDictionary<string, BitArray> aroundByName;
         private readonly IReadOnlyDictionary<string, string> fixtureByName;
         private readonly IReadOnlyDictionary<string, int> countByName;
-        private readonly bool hasAllTests;
 
         /// <param name="mutantCount">One more than the highest mutant id.</param>
         /// <param name="reachedByName">By full name of every test, the ids of the mutants it reached.</param>
         /// <param name="aroundByName">By full name, those of them that the setups and teardowns around the tests reached.</param>
         /// <param name="fixtureByName">By full name, the full name of the suite of the test's fixture.</param>
         /// <param name="countByName">By full name, how many tests of the run have it. Only these tests are selected.</param>
-        /// <param name="hasAllTests">Whether <paramref name="countByName"/> has every test of the session.</param>
         public TestReach(
             int mutantCount,
             IReadOnlyDictionary<string, BitArray> reachedByName,
             IReadOnlyDictionary<string, BitArray> aroundByName,
             IReadOnlyDictionary<string, string> fixtureByName,
-            IReadOnlyDictionary<string, int> countByName,
-            bool hasAllTests)
+            IReadOnlyDictionary<string, int> countByName)
         {
             MutantCount = mutantCount;
             this.reachedByName = reachedByName;
             this.aroundByName = aroundByName;
             this.fixtureByName = fixtureByName;
             this.countByName = countByName;
-            this.hasAllTests = hasAllTests;
         }
 
         /// <summary>One more than the highest mutant id.</summary>
@@ -50,19 +46,7 @@ namespace UniMutation.Editor.Running
         public TestSelection SelectFor(int mutantId)
         {
             string[] selected = Names.Where(name => reachedByName[name][mutantId]).ToArray();
-            int count = selected.Sum(name => countByName[name]);
-            // All the tests need no names, which the framework would compare with every test.
-            return hasAllTests && selected.Length > 0 && selected.Length == countByName.Count
-                ? TestSelection.All(count)
-                : TestSelection.Named(selected, count);
-        }
-
-        /// <summary>
-        /// The full names of the tests in <paramref name="selection"/>, also when it is all of them.
-        /// </summary>
-        public IReadOnlyCollection<string> NamesOf(TestSelection selection)
-        {
-            return selection.Names.Length > 0 ? selection.Names : Names.ToArray();
+            return new TestSelection(selected, selected.Sum(CountOf));
         }
 
         /// <summary>

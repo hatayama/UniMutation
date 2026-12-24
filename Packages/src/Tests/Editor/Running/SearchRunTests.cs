@@ -40,6 +40,22 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A round that ran to its end has a result of every test in it, also of every case that shares the name of another one. A test
+        /// that did not run would otherwise look like one that notices nothing.
+        /// </summary>
+        [TestCase("F.A", "F.C")]
+        [TestCase("F.A", "F.B", "F.C")]
+        public void Complete_WithoutTheResultOfATest_Throws(params string[] ended)
+        {
+            SearchRun run = RunWithCases(State(), Names.Append("F.B").ToArray(), new[] { 0, 1 }, new[] { 2, 3 }, new[] { 4, 5 });
+            run.StartRoundOrNull();
+
+            FatalSessionException exception = Assert.Throws<FatalSessionException>(() => run.Complete(ended.Select(Passed)));
+
+            Assert.That(exception.Message, Does.Contain("F.B"));
+        }
+
+        /// <summary>
         /// The framework reports a test that it repeats each time, and only its result at the end counts.
         /// </summary>
         [Test]
@@ -51,9 +67,9 @@ namespace UniMutation.Editor.Tests.Running
             run.StartRoundOrNull();
             run.TestStarted("F.A");
             run.TestFinished(Failed("F.A"), null, null);
-            run.Complete(new[] { Passed("F.A") });
+            run.Complete(Names.Select(Passed));
 
-            Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EqualTo(new[] { (0, RunnerOutcome.Survived) }));
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Does.Contain((0, RunnerOutcome.Survived)));
         }
 
         /// <summary>
@@ -308,7 +324,7 @@ namespace UniMutation.Editor.Tests.Running
             }
 
             recorder.SuiteFinished("F", Names, false, new bool[6]);
-            TestReach reach = recorder.Finish(cases, Array.Empty<string>(), true, new bool[6]);
+            TestReach reach = recorder.Finish(cases, Array.Empty<string>(), new bool[6]);
             return new SearchRun(state, reach, Names.ToDictionary(name => name, _ => 0.1), Source);
         }
 

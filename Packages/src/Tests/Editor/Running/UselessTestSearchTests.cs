@@ -324,7 +324,7 @@ namespace UniMutation.Editor.Tests.Running
             Record(search, search.NextOrNull(), (test, id) => Passed(id));
 
             SearchRound round = search.NextOrNull();
-            search.Record(round, new[] { ("F.B", new MutantResultData { id = 0, outcome = RunnerOutcome.TimeoutRunDeadline }) }, false);
+            search.Record(round, new[] { ("F.B", new MutantResultData { id = 0, outcome = RunnerOutcome.TimeoutRunDeadline }) });
 
             Assert.That(Described(round), Is.EqualTo("F.A=0,F.B=0"));
             Assert.That(search.NextOrNull(), Is.Null);
@@ -389,7 +389,7 @@ namespace UniMutation.Editor.Tests.Running
             SearchRound round = search.NextOrNull();
             List<(string Test, MutantResultData Result)> results = round.Tests.OrderByDescending(test => test)
                 .Select(test => (test, test == "F.D" ? Passed(3) : CheckFailed(round.MutantOf(test), test))).ToList();
-            IReadOnlyList<(string Test, MutantResultData Result)> settled = search.Record(round, results, true);
+            IReadOnlyList<(string Test, MutantResultData Result)> settled = search.Record(round, results);
 
             Assert.That(search.IsEditorBroken, Is.True);
             Assert.That(
@@ -424,19 +424,17 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
-        /// A test that did not run although the round ran to its end cannot run by its name, so it does not come back. When the round was
-        /// cancelled, the tests that had not had their turn stay in the search.
+        /// The tests that had not had their turn when a round was stopped come back.
         /// </summary>
-        [TestCase(true, false)]
-        [TestCase(false, true)]
-        public void Record_TestDidNotRun_ComesBackOnlyAfterACancelledRound(bool isComplete, bool comesBack)
+        [Test]
+        public void Record_TestDidNotRun_ComesBack()
         {
             Test("F.A", 0, 1);
             UselessTestSearch search = Search();
 
-            search.Record(search.NextOrNull(), Array.Empty<(string, MutantResultData)>(), isComplete);
+            search.Record(search.NextOrNull(), Array.Empty<(string, MutantResultData)>());
 
-            Assert.That(search.NextOrNull() != null, Is.EqualTo(comesBack));
+            Assert.That(search.NextOrNull(), Is.Not.Null);
         }
 
         /// <summary>
@@ -524,7 +522,7 @@ namespace UniMutation.Editor.Tests.Running
             }
 
             string[] names = setups.Select(test => test.Name).ToArray();
-            TestReach reach = recorder.Finish(names, Array.Empty<string>(), true, new bool[mutantCount]);
+            TestReach reach = recorder.Finish(names, Array.Empty<string>(), new bool[mutantCount]);
             MutantRecordData[] mutants = Enumerable.Range(0, mutantCount)
                 .Select(id => new MutantRecordData { id = id, kind = kinds.TryGetValue(id, out string kind) ? kind : "Other", mutatorName = "Any", relativePath = "A.cs" })
                 .ToArray();
@@ -563,7 +561,7 @@ namespace UniMutation.Editor.Tests.Running
         {
             List<(string, MutantResultData)> results =
                 round.Tests.OrderBy(test => test).Select(test => (test, resultOf(test, round.MutantOf(test)))).ToList();
-            return search.Record(round, results, true).Select(settled => settled.Test + " " + settled.Result.id + " " + settled.Result.outcome).ToList();
+            return search.Record(round, results).Select(settled => settled.Test + " " + settled.Result.id + " " + settled.Result.outcome).ToList();
         }
 
         private static MutantResultData Passed(int id)
