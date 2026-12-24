@@ -15,8 +15,8 @@ namespace UniMutation.Launcher
     /// <remarks>
     /// Exit codes: 0 the runner wrote its done marker, or the target was prepared and the settings stop there; 2 three
     /// launches in a row made no progress; 4 the runner stopped with a fatal error; 6 the Editor did not start the
-    /// runner, three times in a row when mutants had already run; 7 the project's files could not be restored. On 2, 4 and 6
-    /// the project's files are restored first.
+    /// runner, three times in a row when it crashed or mutants had already run; 7 the project's files could not be restored.
+    /// On 2, 4 and 6 the project's files are restored first.
     /// </remarks>
     internal sealed class Watchdog
     {
@@ -160,7 +160,8 @@ namespace UniMutation.Launcher
                     continue;
                 }
 
-                if (reason == "exited" && !lockRetried && ProjectLock.IsLockedError(attemptLog))
+                bool locked = reason == "exited" && ProjectLock.IsLockedError(attemptLog);
+                if (locked && !lockRetried)
                 {
                     lockRetried = true;
                     log.Line("the project is still open in another Editor -> wait 5s and launch again");
@@ -172,15 +173,42 @@ namespace UniMutation.Launcher
                 // Every launch after the preparing one writes a heartbeat before it runs anything, so none means it never started.
                 log.Line("the runner did not start");
                 noProgress++;
-                if (after <= 0 || noProgress >= NoProgressLimit)
+                // Unity aborts, which looks like a crash, when the project is open in another Editor. That one stays open however often
+                // this one is launched.
+                bool crashed = reason == "exited" && IsCrash(code) && !locked;
+                if (noProgress >= NoProgressLimit || !MayStartNextTime(after, crashed))
                 {
                     return Finish(NotStarted);
                 }
 
-                // Mutants have run, so the project compiles and the Editor failed for a reason of its own, such as a hang while
-                // it started. Giving up would throw their results away. The last-exit file stays, because no Editor has read it.
+                // The last-exit file stays, because no Editor has read it.
                 lockRetried = false;
             }
+        }
+
+        /// <summary>
+        /// Whether the runner may start with the next launch when this Editor did not start it.
+        /// </summary>
+        private bool MayStartNextTime(int recorded, bool crashed)
+        {
+            // Mutants have run, so the project compiles and the Editor failed for a reason of its own, such as a hang while it
+            // started. Giving up would throw their results away.
+            if (recorded > 0)
+            {
+                return true;
+            }
+
+            // An Editor that cannot compile the project ends with a code of its own, and would do so again. A crash can be over with
+            // the next launch, but one in the middle of the preparation leaves files half changed, which the next Editor refuses.
+            bool halfPrepared = recorded < 0 && File.Exists(session.ManifestPath);
+            return crashed && !halfPrepared;
+        }
+
+        // A process that a signal ended has 128 plus the signal's number as its code, and one that an exception ended on Windows a
+        // negative one. The codes above are Unity's own, such as 198 for a missing license.
+        private static bool IsCrash(int code)
+        {
+            return code < 0 || (code > 128 && code < 160);
         }
 
         private string AttemptLogPath(int attempt)

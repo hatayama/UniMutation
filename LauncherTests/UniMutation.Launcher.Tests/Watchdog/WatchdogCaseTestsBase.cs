@@ -12,7 +12,8 @@ namespace UniMutation.Launcher.Tests.Watchdog
 {
     /// <summary>
     /// The ways an Editor can end under the watchdog, with the fake Unity in place of Unity and of the worker. Every case
-    /// runs on a fresh fake project with a manifest in its session, as if the target were mutated.
+    /// runs on a fresh fake project with a manifest in its session, as if the target were mutated; only the cases named
+    /// "not-prepared" have none.
     /// </summary>
     public abstract class WatchdogCaseTestsBase
     {
@@ -53,6 +54,18 @@ namespace UniMutation.Launcher.Tests.Watchdog
         [DataRow("project-locked-twice", "locked-twice", 3, false, 6, "", 2, 1, DisplayName = "project-locked-twice")]
         [DataRow("no-heartbeat", "no-heartbeat", 3, false, 6, "", 1, 1, DisplayName = "no-heartbeat")]
         [DataRow("startup-timeout", "startup-hang", 3, false, 6, "", 1, 1, DisplayName = "startup-timeout")]
+        // A crash can be over with the next launch, unlike a project that does not compile.
+        [DataRow("crash-at-start-not-prepared", "crash-at-start", 3, false, 0, "", 2, 0, DisplayName = "crash-at-start-not-prepared")]
+        [DataRow("crash-after-prepare", "crash-after-prepare", 3, false, 0, "", 3, 0, DisplayName = "crash-after-prepare")]
+        [DataRow("always-crash-at-start-not-prepared", "always-crash-at-start", 3, false, 6, "", 3, 0, DisplayName = "always-crash-at-start-not-prepared")]
+        // An Editor that finds the project open ends like one that crashed too, but the other Editor stays open.
+        [DataRow("project-locked-twice-not-prepared", "locked-twice", 3, false, 6, "", 2, 0, DisplayName = "project-locked-twice-not-prepared")]
+        [DataRow("no-heartbeat-not-prepared", "no-heartbeat", 3, false, 6, "", 1, 0, DisplayName = "no-heartbeat-not-prepared")]
+        [DataRow("no-license-not-prepared", "no-license", 3, false, 6, "", 1, 0, DisplayName = "no-license-not-prepared")]
+        // An Editor that the watchdog kills ends like one that crashed, but it has already taken the whole time limit.
+        [DataRow("startup-timeout-not-prepared", "startup-hang", 3, false, 6, "", 1, 0, DisplayName = "startup-timeout-not-prepared")]
+        // The Editor died while the worker changed the files. The next one could only refuse the half-prepared session.
+        [DataRow("crash-while-preparing", "crash-at-start", 3, false, 6, "", 1, 1, DisplayName = "crash-while-preparing")]
         // With results to lose, an Editor that hangs while it starts is launched again, and the next one still learns how the last
         // one that ran had ended.
         [DataRow("startup-timeout-after-results", "startup-hang-after-results", 3, false, 0, "code=8 reason=exited", 3, 0, DisplayName = "startup-timeout-after-results")]
@@ -86,6 +99,11 @@ namespace UniMutation.Launcher.Tests.Watchdog
                 if (name == "restore-without-command")
                 {
                     File.Delete(Path.Combine(session, "worker-command.txt"));
+                }
+
+                if (name.EndsWith("-not-prepared", StringComparison.Ordinal))
+                {
+                    File.Delete(Path.Combine(session, "manifest.json"));
                 }
 
                 Dictionary<string, string> environment = new Dictionary<string, string>

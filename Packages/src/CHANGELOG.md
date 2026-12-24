@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   runs again before it is recorded as `MemoryLimit`.
 - A test that only passes after another test no longer makes a search for useless tests start one Editor after another. One that
   fails in a new Editor before any mutant has run is left out.
+- A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
+  crashes in a row.
 - When Unity crashes while the mutants are made, they are no longer written into the project after the run has ended. The worker
   that makes them outlives the Editor, and nothing put the files back.
 
