@@ -50,6 +50,7 @@ namespace UniMutation.Worker.Generation
 // Added by UniMutation only while a mutation run is in progress, and deleted when it ends.
 // </auto-generated>
 #nullable disable
+#pragma warning disable
 
 namespace UniMutation.Generated
 {

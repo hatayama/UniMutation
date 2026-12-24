@@ -5,6 +5,38 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A target whose code uses source generators can be mutated. The worker runs the generators that Unity hands to the
+  compiler, those of the target's response file included; until now such a target stopped the run with "do not
+  compile". The code they make is not mutated.
+
+### Changed
+
+- `--find-useless-tests` tries a test that passed with 50 mutants next with those that the fewest tests reach. A test that
+  shares a large setup with others used to spend all its 100 tries on that setup, and was listed without having met a
+  mutant in the code that it checks.
+
+### Fixed
+
+- The target is compiled with the language version and the unsafe option of its response file (`csc.rsp`), the one
+  beside its asmdef or else the one in `Assets`, as Unity does. A target that raised the language version there, for
+  example to use record structs, stopped the run with "do not compile".
+- A target that treats warnings as errors (`-warnaserror` in its response file) no longer stops the run with "Scripts have
+  compiler errors". Mutated code can earn warnings that the original does not, for example about null with
+  `-nullable:enable`, so warnings are off in the files with mutants during a run.
+- An Editor that hangs or fails while it starts no longer ends a run that already has results. The launcher starts it
+  again, and gives up only after three times in a row.
+- A run no longer ends with "CancelTestRun kept returning false" when something that a mutant left behind, such as a task
+  that throws later, stops the test framework before the tests of the next mutant. That mutant runs again in a new
+  Editor. One that stops the framework on its own is recorded as `RuntimeError`.
+- In a large project without a search index yet, the Editor's import workers no longer push a run over the memory limit
+  before its first mutant: a run keeps their number as low as Unity allows.
+- A property written as an expression that assigns, such as `Items => items ??= Load()`, no longer stops the run with
+  "does not read back as the mutated code".
+
 ## [0.5.4] - 2026-12-14
 
 ### Fixed

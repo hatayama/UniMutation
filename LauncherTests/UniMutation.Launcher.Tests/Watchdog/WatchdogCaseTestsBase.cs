@@ -53,6 +53,10 @@ namespace UniMutation.Launcher.Tests.Watchdog
         [DataRow("project-locked-twice", "locked-twice", 3, false, 6, "", 2, 1, DisplayName = "project-locked-twice")]
         [DataRow("no-heartbeat", "no-heartbeat", 3, false, 6, "", 1, 1, DisplayName = "no-heartbeat")]
         [DataRow("startup-timeout", "startup-hang", 3, false, 6, "", 1, 1, DisplayName = "startup-timeout")]
+        // With results to lose, an Editor that hangs while it starts is launched again, and the next one still learns how the last
+        // one that ran had ended.
+        [DataRow("startup-timeout-after-results", "startup-hang-after-results", 3, false, 0, "code=8 reason=exited", 3, 0, DisplayName = "startup-timeout-after-results")]
+        [DataRow("no-heartbeat-after-results", "never-starts-after-results", 3, false, 6, "code=8 reason=exited", 4, 1, DisplayName = "no-heartbeat-after-results")]
         [DataRow("no-progress-limit", "always-crash", 3, false, 2, "code=139 reason=exited", 3, 1, DisplayName = "no-progress-limit")]
         [DataRow("progress-keeps-relaunching", "progress-crash", 3, false, 0, "code=139 reason=exited", 13, 0, DisplayName = "progress-keeps-relaunching")]
         // A restore that fails leaves the manifest, so the files can be restored later.

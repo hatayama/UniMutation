@@ -29,7 +29,7 @@ internal class ExpressionBodiedPropertyOrchestrator : BaseFunctionOrchestrator<P
         return node.WithExpressionBody(null).WithAccessorList(
                 SyntaxFactory.AccessorList(SyntaxFactory.List(new[]{
                     SyntaxFactory.AccessorDeclaration(SyntaxKind.GetAccessorDeclaration, blockBody)}))).
-            WithSemicolonToken(SyntaxFactory.MissingToken(SyntaxKind.SemicolonToken));
+            WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.None));
     }
 
     protected override PropertyDeclarationSyntax OrchestrateChildrenMutation(PropertyDeclarationSyntax node, SemanticModel semanticModel, MutationContext context)

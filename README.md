@@ -171,7 +171,7 @@ error with the restore command the next time you open the project.
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
 | 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
 | 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`, a `--test-filter` that is not a regular expression), a test assembly that does not exist, a `--test-filter` no test matches, a `--since` revision git does not know, an `--exclude` that is not a regular expression or that no file of the targets matches, or more than half of the tests failing without mutants. The launcher prints the Editor's reason. The files were restored. |
-| 6 | The Editor did not start the run or the dry run, for example because the project does not compile. The launcher prints the path of the Editor's log. The files were restored. |
+| 6 | The Editor did not start the run or the dry run, for example because the project does not compile. Once mutants have run, the launcher tries three times before it gives up. It prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
 | 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--exclude` or `--test-filter`, `--find-useless-tests` together with `--since`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
@@ -279,7 +279,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   state, such as a wrong value in a static field. The mutant is then listed as a runtime error, and a new Editor goes on.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
-  mutants is not tried with more.
+  mutants is not tried with more. The first 50 are those that clear the most tests, often in a setup that many tests
+  share, and the others are those that the fewest tests reach, which are more likely in the code that the test is about.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
   does not end the search for that test. If none of its own checks ever fails, the test is listed in one of two lists, with
   how many of the mutants it failed with were of each kind:
@@ -417,7 +418,7 @@ Each mutant ends with one of these statuses. The score is
 | Survived | Every test that runs the code passed. A test is missing, or an assertion is too weak. |
 | NoCoverage | No test runs the code, so the mutant was not run; it counts as not detected. This includes code that only runs before the first test, while the Editor loads or to list test cases. |
 | Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |
-| RuntimeError | The run could not be judged: too many log messages, the memory limit (also in a new Editor, where a mutant that ran after others runs again before this is recorded), the Editor exited, a different number of tests ran than without mutants, or, in a search for useless tests, a test that failed also failed without the mutant afterwards. |
+| RuntimeError | The run could not be judged: too many log messages, the memory limit (also in a new Editor, where a mutant that ran after others runs again before this is recorded), the Editor exited, a different number of tests ran than without mutants, the test framework stopped before the tests (also when the mutant ran first in a new Editor), or, in a search for useless tests, a test that failed also failed without the mutant afterwards. |
 | CompileError | The mutant does not compile, so it never runs. |
 | Ignored | The mutant is not run on purpose. Most often it is in a static context, such as a static field initializer or a static constructor: that code runs only once, so switching the mutant on later would change nothing. |
 | Pending | The mutant did not run. |
@@ -453,11 +454,11 @@ Each mutant ends with one of these statuses. The score is
   switch that turns a mutant on. Burst jobs run as managed code, so a test that depends on Burst's own behaviour can act
   differently in a run.
 - During a run, a file with mutants holds only the code that the target's define symbols keep, without its `#if`,
-  `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines. The file is put back as it was when the run ends, and
-  by `restore`.
-- Code that depends on source generators cannot be mutated. The mutants are compiled outside Unity,
-  without its source generators and analyzers, and a target that does not compile there stops the
-  run.
+  `#elif`, `#else`, `#endif`, `#region` and `#endregion` lines, and compiler warnings are off in it, since a target can
+  treat them as errors. The file is put back as it was when the run ends, and by `restore`.
+- The code that source generators make is not mutated. The mutants are compiled outside Unity with the target's source
+  generators and their additional files, but without the options of an analyzer config file. A target that does not
+  compile there stops the run, and the message names the generators that could not be loaded or stopped.
 - Static state in the code under test or in the tests carries over from one mutant to the next
   within one Editor launch.
 - A test whose name is another one after each launch of the Editor, for example with the time in the name of a test case,

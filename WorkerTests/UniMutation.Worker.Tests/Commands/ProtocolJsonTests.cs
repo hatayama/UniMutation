@@ -44,6 +44,8 @@ namespace UniMutation.Worker.Tests.Commands
                         References = new[] { "/r/UnityEngine.dll" },
                         LanguageVersion = "9.0",
                         AllowUnsafeCode = true,
+                        Analyzers = new[] { "/p/Assets/Analyzers/Generator.dll" },
+                        AdditionalFiles = new[] { "/p/Settings/A.txt" },
                     },
                 },
                 MutatorTypes = new[] { "Arithmetic", "Equality" },

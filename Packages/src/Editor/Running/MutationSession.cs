@@ -382,9 +382,50 @@ namespace UniMutation.Editor.Running
             result.guardKind = "";
             result.detail = "tests that failed with it also fail without it afterwards";
             RecordAndAdvance(result);
+            GoOnInNewEditor("tests keep failing without a mutant");
+        }
+
+        private void GoOnInNewEditor(string reason)
+        {
             BeginExit();
-            Debug.Log(LogPrefix + "tests keep failing without a mutant; going on in a new Editor");
+            Debug.Log(LogPrefix + reason + "; going on in a new Editor");
             EditorApplication.Exit(RunnerExitCodes.Relaunch);
+        }
+
+        // The framework stops without a result when something throws or logs an error in one of its steps before the tests, such
+        // as an IPrebuildSetup.
+        private void OnRunFailed(string message)
+        {
+            // It can also stop in a step after the tests, when their results have been taken in.
+            if (!running)
+            {
+                return;
+            }
+
+            if (isConfirming)
+            {
+                FinishConfirmation(false);
+                return;
+            }
+
+            string detail = "the test framework stopped before it had the results of the tests: " + message;
+            if (state.currentId == SessionState.Baseline)
+            {
+                throw new FatalSessionException("baseline failed: " + detail);
+            }
+
+            if (!state.currentFollowsMutant)
+            {
+                RecordAndAdvance(EndMutant(RunnerOutcome.RuntimeError, -1, -1, "", detail));
+                return;
+            }
+
+            // Something that an earlier mutant left behind, such as a task that throws later, stops the framework too. The
+            // mutant stays the next one in the plan, and the new Editor runs it first.
+            Debug.Log(LogPrefix + "mutant " + state.currentId + " has no result after other mutants; running it again (" + detail + ")");
+            state.currentId = SessionState.NothingRunning;
+            SessionStore.Save(paths.StatePath, state);
+            GoOnInNewEditor("the test framework stopped");
         }
 
         // The handlers of the project, those of the update and those of the tick, run between these two. What they reach belongs
@@ -673,6 +714,7 @@ namespace UniMutation.Editor.Running
                 continued.SkipMet(met.mutantId, met.tests.Select(position => state.tests[position].fullName));
             }
 
+            continued.Limit(state.tests);
             return continued;
         }
 
@@ -764,7 +806,7 @@ namespace UniMutation.Editor.Running
             }
 
             search.Record(id, ran, detecting);
-            search.Clear(state.tests.Where(test => test.tried >= UselessTestSearch.EnoughMutants).Select(test => test.fullName));
+            search.Limit(state.tests);
             MetTestsData met = state.met.Find(other => other.mutantId == id) ?? new MetTestsData { mutantId = id };
             state.met.Remove(met);
             if (search.HasWaiting(id))
@@ -879,7 +921,7 @@ namespace UniMutation.Editor.Running
             }
         }
 
-        private sealed class Callbacks : ICallbacks
+        private sealed class Callbacks : IErrorCallbacks
         {
             private readonly MutationSession session;
 
@@ -896,6 +938,11 @@ namespace UniMutation.Editor.Running
             public void RunFinished(ITestResultAdaptor result)
             {
                 session.Guarded(() => session.OnRunFinished(result));
+            }
+
+            public void OnError(string message)
+            {
+                session.Guarded(() => session.OnRunFailed(message));
             }
 
             public void TestStarted(ITestAdaptor test)

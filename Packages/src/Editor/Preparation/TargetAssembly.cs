@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEditor.PackageManager;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
@@ -17,7 +18,8 @@ namespace UniMutation.Editor.Preparation
 
         private TargetAssembly(
             string assemblyName, string asmdefDirectory, IReadOnlyList<string> sourceFiles, IReadOnlyList<string> defines,
-            IReadOnlyList<string> references, string languageVersion, bool allowUnsafeCode)
+            IReadOnlyList<string> references, string languageVersion, bool allowUnsafeCode, IReadOnlyList<string> analyzers,
+            IReadOnlyList<string> additionalFiles)
         {
             AssemblyName = assemblyName;
             AsmdefDirectory = asmdefDirectory;
@@ -26,6 +28,8 @@ namespace UniMutation.Editor.Preparation
             References = references;
             LanguageVersion = languageVersion;
             AllowUnsafeCode = allowUnsafeCode;
+            Analyzers = analyzers;
+            AdditionalFiles = additionalFiles;
         }
 
         public string AssemblyName { get; }
@@ -44,6 +48,14 @@ namespace UniMutation.Editor.Preparation
         public string LanguageVersion { get; }
 
         public bool AllowUnsafeCode { get; }
+
+        /// <summary>
+        /// Absolute paths of the DLLs that Unity hands to the compiler as analyzers, the source generators among them.
+        /// </summary>
+        public IReadOnlyList<string> Analyzers { get; }
+
+        /// <summary>Absolute paths of the files that the analyzers can read.</summary>
+        public IReadOnlyList<string> AdditionalFiles { get; }
 
         /// <summary>
         /// Finds <paramref name="assemblyName"/> among the Editor's assemblies and checks that it can be mutated and
@@ -100,15 +112,28 @@ namespace UniMutation.Editor.Preparation
                 .Where(define => define.Length > 0)
                 .Distinct()
                 .ToList();
-            string languageVersion = target.compilerOptions.LanguageVersion;
+            string asmdefDirectory = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(projectRoot, asmdefPath)));
+            // The compiler options leave out the response file, which projects use to raise the language version.
+            ResponseFileOptions responseFile = ResponseFileOptions.Read(projectRoot, asmdefDirectory);
+            string languageVersion = responseFile.LanguageVersion.Length > 0
+                ? responseFile.LanguageVersion
+                : target.compilerOptions.LanguageVersion;
             return new TargetAssembly(
                 assemblyName,
-                Path.GetDirectoryName(Path.GetFullPath(Path.Combine(projectRoot, asmdefPath))),
+                asmdefDirectory,
                 target.sourceFiles.Select(file => Path.GetFullPath(Path.Combine(projectRoot, file))).ToList(),
                 defines,
                 references,
                 string.IsNullOrEmpty(languageVersion) ? DefaultLanguageVersion : languageVersion,
-                target.compilerOptions.AllowUnsafeCode);
+                target.compilerOptions.AllowUnsafeCode || responseFile.AllowUnsafeCode,
+                PhysicalPaths(projectRoot, target.compilerOptions.RoslynAnalyzerDllPaths).Concat(responseFile.Analyzers).Distinct().ToList(),
+                PhysicalPaths(projectRoot, target.compilerOptions.RoslynAdditionalFilePaths).Concat(responseFile.AdditionalFiles).Distinct().ToList());
+        }
+
+        // A package's files have paths under Packages/, which is not where a package from a registry or git is.
+        private static IEnumerable<string> PhysicalPaths(string projectRoot, string[] paths)
+        {
+            return (paths ?? new string[0]).Select(path => Path.GetFullPath(Path.Combine(projectRoot, FileUtil.GetPhysicalPath(path))));
         }
     }
 }

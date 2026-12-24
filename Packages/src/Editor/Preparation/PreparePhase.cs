@@ -139,6 +139,8 @@ namespace UniMutation.Editor.Preparation
                 references = target.References.ToArray(),
                 languageVersion = target.LanguageVersion,
                 allowUnsafeCode = target.AllowUnsafeCode,
+                analyzers = target.Analyzers.ToArray(),
+                additionalFiles = target.AdditionalFiles.ToArray(),
             };
         }
 

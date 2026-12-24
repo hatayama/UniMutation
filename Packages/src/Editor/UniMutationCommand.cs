@@ -115,6 +115,10 @@ namespace UniMutation.Editor
                 throw new FatalSessionException("unexpected phase " + state.phase);
             }
 
+            // After it starts, the Editor builds its search index in import workers. In a large project without an index yet,
+            // several of them take gigabytes, which count against the memory limit of the run. Unity keeps at least one. This
+            // holds for this Editor only; the project's setting stays as it is.
+            AssetDatabase.DesiredWorkerCount = 0;
             // Returns once the runner is on the Editor's update loop; the runner exits the Editor when it ends.
             MutationSession.Start(state, paths);
         }
