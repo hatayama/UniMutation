@@ -13,6 +13,7 @@ namespace UniMutation.Editor.Running
     internal sealed class SearchRun
     {
         private readonly SessionState state;
+        private readonly TestReach reach;
         private readonly UselessTestSearch search;
         private readonly FailureSource source;
         private SearchRound round;
@@ -26,6 +27,7 @@ namespace UniMutation.Editor.Running
         public SearchRun(SessionState state, TestReach reach, IReadOnlyDictionary<string, double> secondsByName, FailureSource source)
         {
             this.state = state;
+            this.reach = reach;
             this.source = source;
             search = new UselessTestSearch(reach, secondsByName, state.catalog, state.plan.Except(state.stopped).ToArray(), state.guardSeconds);
             SearchProgress.Continue(search, state);
@@ -115,7 +117,9 @@ namespace UniMutation.Editor.Running
             string test = run.CurrentTest;
             // When no mutant of the round has caused it, the next round would be stopped too.
             bool isEditorBroken = running == null || !round.HasMutants;
-            List<(string Test, MutantResultData Result)> ended = results.ToList().ToList();
+            // The cases of a test can share its name, and it has no result before all of them have ended.
+            List<(string Test, MutantResultData Result)> ended =
+                results.ToList().Where(result => result.Result.total == reach.CountOf(result.Test)).ToList();
             MutantResultData stopped = new MutantResultData
             {
                 id = running?.MutantId ?? SearchRound.NoMutant, outcome = outcome, lastStartedTest = running?.TestName ?? "", detail = detail,

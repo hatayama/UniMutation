@@ -40,6 +40,8 @@ namespace UniMutation.Editor.Running
         private readonly int reachSize;
         private readonly FailureSource failureSource;
         private readonly RunFailures failures;
+        // By the id of each test, its name in the results. When a test starts, the framework numbers the ones that share a name.
+        private readonly Dictionary<string, string> nameById = new Dictionary<string, string>();
         private ReachRecorder recorder;
         private string[] baselineNames = Array.Empty<string>();
         private bool fixturesAreShared;
@@ -428,16 +430,17 @@ namespace UniMutation.Editor.Running
             logGuard.ResetForTest();
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too.
             SetGuardDeadline(guardDeadline.TestStarted(test.FullName, Stopwatch.GetTimestamp()));
+            string name = nameById.TryGetValue(test.Id, out string known) ? known : test.FullName;
             if (state.currentId != SessionState.Round)
             {
-                File.WriteAllText(paths.CurrentTestPath, test.FullName);
+                File.WriteAllText(paths.CurrentTestPath, name);
                 return;
             }
 
             // Every test of a round has a result of its own, so the limits are its own too.
-            runLimitSeconds = runClock.Elapsed.TotalSeconds + runDeadline.SecondsFor(new[] { test.FullName });
+            runLimitSeconds = runClock.Elapsed.TotalSeconds + runDeadline.SecondsFor(new[] { name });
             switchAccess.ResetGuard();
-            search.TestStarted(test.FullName);
+            search.TestStarted(name);
             SwitchToRunning();
         }
 
@@ -606,6 +609,7 @@ namespace UniMutation.Editor.Running
                 throw new FatalSessionException("guard fired during baseline");
             }
 
+            tests.ForEach(test => nameById[test.Test.Id] = test.FullName);
             if (state.baselineTotal < 0)
             {
                 state.baselineTotal = tests.Count;
