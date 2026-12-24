@@ -44,7 +44,10 @@ namespace UniMutation.Editor.Running
         private readonly Dictionary<string, string> nameById = new Dictionary<string, string>();
         private ReachRecorder recorder;
         private string[] baselineNames = Array.Empty<string>();
-        private bool fixturesAreShared;
+        // Null until the framework has listed the tests, which it does in the first run of each launch.
+        private TestTree testTree;
+        // How many tests of it the last run was given.
+        private int given;
         private TestReach reach;
         private SearchRun search;
         private TestSelection selection;
@@ -116,6 +119,10 @@ namespace UniMutation.Editor.Running
         // Whether an earlier launch of this search has run all the tests without mutants.
         private bool ContinuesSearch => state.findUselessTests && state.baselineTotal >= 0;
 
+        // Whether the first run of this launch runs no test and only makes the framework list them, because the first tests to run
+        // have to be chosen from the list.
+        private bool OnlyListsTests => testTree == null && ContinuesSearch;
+
         private void Tick()
         {
             Guarded(TickBody);
@@ -171,7 +178,6 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            fixturesAreShared = AreFixturesShared();
             StartRun(SessionState.Baseline, baselineNames);
         }
 
@@ -228,7 +234,7 @@ namespace UniMutation.Editor.Running
             }
         }
 
-        // No names runs all the tests.
+        // No names runs the tests that the user has chosen.
         private void StartRun(int id, string[] testNames)
         {
             failures.Clear();
@@ -261,9 +267,38 @@ namespace UniMutation.Editor.Running
             // own timeout, and a frozen Editor by the watchdog.
             runLimitSeconds = MeasuresTimes ? double.PositiveInfinity : runDeadline.SecondsFor(testNames);
             runClock = Stopwatch.StartNew();
-            runGuid = api.Execute(new ExecutionSettings(FilterFor(testNames)));
+            runGuid = Execute(testNames);
             // The framework has just added its handler behind those of the project.
             ArrangeHandlers();
+        }
+
+        private string Execute(string[] testNames)
+        {
+            if (testTree == null && !OnlyListsTests)
+            {
+                return api.Execute(new ExecutionSettings(new Filter
+                {
+                    testMode = TestMode.EditMode,
+                    assemblyNames = state.testAssemblies,
+                    groupNames = state.testFilters,
+                }));
+            }
+
+            // Not by the names, because the framework compares each of them with every test of the project, several times per run. That
+            // takes far longer than the tests themselves when there are many.
+            string guid = api.Execute(new ExecutionSettings(new Filter
+            {
+                testMode = TestMode.EditMode,
+                categoryNames = new[] { TestTree.Category },
+            }));
+            // None of the tests has the category as long as the framework makes the list itself.
+            if (!OnlyListsTests)
+            {
+                given = testTree.Keep(testNames);
+                testJobs.SetTests(testTree.Root);
+            }
+
+            return guid;
         }
 
         // Whether this run records what each test reaches apart from what the handlers of the project reach.
@@ -353,31 +388,6 @@ namespace UniMutation.Editor.Running
                 switchAccess.ExchangeReached(reachedByTests);
                 reachedByTests = null;
             }
-        }
-
-        private Filter FilterFor(string[] testNames)
-        {
-            // Once the tests are known, their names replace the filter of the user. The framework matches a regular expression with
-            // every test of the project several times per run, which takes far longer than the tests themselves when there are many.
-            if (testNames.Length == 0 && reach != null && state.testFilters.Length > 0)
-            {
-                testNames = state.tests.Select(test => test.fullName).Distinct().ToArray();
-            }
-
-            if (testNames.Length == 0)
-            {
-                return new Filter { testMode = TestMode.EditMode, assemblyNames = state.testAssemblies, groupNames = state.testFilters };
-            }
-
-            // The names come from the baseline, so the assemblies add nothing to them unless another assembly has a test of
-            // the same name. The framework asks every test of the project for the name of its assembly, and in Unity 2022.3
-            // each answer leaks, which adds up over the mutants of a run.
-            return new Filter
-            {
-                testMode = TestMode.EditMode,
-                assemblyNames = fixturesAreShared ? state.testAssemblies : Array.Empty<string>(),
-                testNames = testNames,
-            };
         }
 
         // The recording starts here, after the framework has listed the tests. It does that once per launch, so the code
@@ -499,7 +509,7 @@ namespace UniMutation.Editor.Running
                     ReportOf(result),
                     switchAccess.GuardFired ? switchAccess.GuardFiredKind ?? "" : null,
                     logGuard.Tripped ? LogFloodDetail() : null);
-                // Between two tests the framework walks through all the tests again when there are many.
+                // The framework also takes time between two tests.
                 runLimitSeconds = runClock.Elapsed.TotalSeconds + runDeadline.SecondsFor(Array.Empty<string>());
             }
 
@@ -539,6 +549,16 @@ namespace UniMutation.Editor.Running
             List<ITestResultAdaptor> failed = tests.Where(test => test.TestStatus == TestStatus.Failed).ToList();
             if (state.currentId == SessionState.Baseline)
             {
+                bool onlyListed = OnlyListsTests;
+                testTree = testTree ?? new TestTree(testJobs.Tests(), state.testAssemblies);
+                if (onlyListed)
+                {
+                    // The next update runs the tests that are left.
+                    recorder = null;
+                    running = false;
+                    return;
+                }
+
                 FinishBaseline(tests, failed.Select(test => test.FullName).ToArray());
                 return;
             }
@@ -598,6 +618,12 @@ namespace UniMutation.Editor.Running
             {
                 RequireTestable(tests, failed);
             }
+            else if (tests.Count != given)
+            {
+                // The search would take a test that did not run for one that runs no mutated code.
+                throw new FatalSessionException(
+                    "baseline failed: the test framework ran " + tests.Count + " of the " + given + " tests that it was given");
+            }
 
             if (logGuard.Tripped)
             {
@@ -633,10 +659,9 @@ namespace UniMutation.Editor.Running
             }
 
             reach = recorder.Finish(
-                tests.Select(test => test.FullName), failedNames, baselineNames.Length == 0, switchAccess.ExchangeReached(null));
+                tests.Select(test => test.FullName), failedNames, switchAccess.ExchangeReached(null));
             recorder = null;
             CountReachedByTests();
-            fixturesAreShared = AreFixturesShared();
             Dictionary<string, double> seconds = BaselineSeconds.Measure(
                 tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);
             runDeadline = new RunDeadline(seconds, state.runSeconds);
@@ -671,12 +696,6 @@ namespace UniMutation.Editor.Running
             {
                 throw new FatalSessionException("baseline test count changed from " + state.baselineTotal + " to " + tests.Count);
             }
-        }
-
-        private bool AreFixturesShared()
-        {
-            return FixtureNames.AreShared(
-                state.tests.Select(test => test.fixture), state.testAssemblies, AppDomain.CurrentDomain.GetAssemblies());
         }
 
         private void Cancel(string reason)
@@ -753,7 +772,7 @@ namespace UniMutation.Editor.Running
             }
 
             // A test that a setup stopped did not run against the mutant.
-            HashSet<string> ran = new HashSet<string>(reach.NamesOf(selection).Except(failures.Stopped));
+            HashSet<string> ran = new HashSet<string>(selection.Names.Except(failures.Stopped));
             foreach (TestRecordData test in state.tests.Where(test => ran.Contains(test.fullName)))
             {
                 test.tried += 1;
@@ -836,7 +855,7 @@ namespace UniMutation.Editor.Running
             switch (id)
             {
                 case SessionState.Baseline:
-                    return "baseline";
+                    return OnlyListsTests ? "list of the tests" : "baseline";
                 case SessionState.Round:
                     return "round " + started + " of " + testCount + " tests";
                 default:

@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   has passed without the mutant in between. Until now this was tried for only one of the tests that failed, so another one
   that fails now and then could pass for a useful one.
 - With `--find-useless-tests`, `--run-seconds` holds for each test and no longer for all the tests of a mutant together.
+- The tests of a mutant start sooner, above all when the project has many tests. The test framework listed all the tests of the
+  project again for every mutant, and compared each of them with the names of the tests that the mutant needs. It is now given a
+  list with only the tests to run.
 - When a mutant leaves the Editor in a bad state, a search for useless tests can no longer tell for sure which one it was. It
   lists the mutant of the test that failed first.
 

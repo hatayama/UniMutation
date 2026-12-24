@@ -97,6 +97,7 @@ namespace UniMutation.Editor.Running
         /// </summary>
         /// <param name="reports">How the tests ended, as the framework tells it at the end. For a test that it repeats, that can differ from
         /// what it told while the test ran.</param>
+        /// <exception cref="FatalSessionException">A test has no result.</exception>
         public void Complete(IEnumerable<TestReport> reports)
         {
             foreach (TestReport report in reports)
@@ -104,7 +105,15 @@ namespace UniMutation.Editor.Running
                 results.Take(report);
             }
 
-            Record(results.ToList(), true);
+            IReadOnlyList<(string Test, MutantResultData Result)> ended = Ended();
+            string[] missing = round.Tests.Except(ended.Select(result => result.Test)).ToArray();
+            if (missing.Length > 0)
+            {
+                // The search would take a test that did not run for one that notices nothing.
+                throw new FatalSessionException("the test framework has no result of " + string.Join(", ", missing));
+            }
+
+            Record(ended);
         }
 
         /// <summary>
@@ -117,9 +126,7 @@ namespace UniMutation.Editor.Running
             string test = run.CurrentTest;
             // When no mutant of the round has caused it, the next round would be stopped too.
             bool isEditorBroken = running == null || !round.HasMutants;
-            // The cases of a test can share its name, and it has no result before all of them have ended.
-            List<(string Test, MutantResultData Result)> ended =
-                results.ToList().Where(result => result.Result.total == reach.CountOf(result.Test)).ToList();
+            List<(string Test, MutantResultData Result)> ended = Ended().ToList();
             MutantResultData stopped = new MutantResultData
             {
                 id = running?.MutantId ?? SearchRound.NoMutant, outcome = outcome, lastStartedTest = running?.TestName ?? "", detail = detail,
@@ -129,7 +136,7 @@ namespace UniMutation.Editor.Running
                 ended.Add((test, stopped));
             }
 
-            Record(ended, false);
+            Record(ended);
             if (test == "" && running != null)
             {
                 search.Learn(stopped);
@@ -139,9 +146,15 @@ namespace UniMutation.Editor.Running
             NeedsNewEditor |= isEditorBroken;
         }
 
-        private void Record(IReadOnlyList<(string Test, MutantResultData Result)> ended, bool isComplete)
+        // The cases of a test can share its name, and it has no result before all of them have ended.
+        private IReadOnlyList<(string Test, MutantResultData Result)> Ended()
         {
-            SearchProgress.Add(state, search.Record(round, ended, isComplete));
+            return results.ToList().Where(result => result.Result.total >= reach.CountOf(result.Test)).ToList();
+        }
+
+        private void Record(IReadOnlyList<(string Test, MutantResultData Result)> ended)
+        {
+            SearchProgress.Add(state, search.Record(round, ended));
             SearchProgress.AddFailedWithoutMutants(state, search.FailedWithoutMutants, search.IsEditorBroken);
             NeedsNewEditor = search.IsEditorBroken;
             round = null;

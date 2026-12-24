@@ -1,5 +1,3 @@
-using System;
-
 namespace UniMutation.Editor.Running
 {
     /// <summary>
@@ -7,13 +5,15 @@ namespace UniMutation.Editor.Running
     /// </summary>
     internal sealed class TestSelection
     {
-        private TestSelection(string[] names, int count)
+        /// <param name="names">Full names of the tests, once each.</param>
+        /// <param name="count">How many tests have these names.</param>
+        public TestSelection(string[] names, int count)
         {
             Names = names;
             Count = count;
         }
 
-        /// <summary>Full names of the tests to run, or none to run all of them.</summary>
+        /// <summary>Full names of the tests to run, once each.</summary>
         public string[] Names { get; }
 
         /// <summary>
@@ -21,17 +21,5 @@ namespace UniMutation.Editor.Running
         /// one.
         /// </summary>
         public int Count { get; }
-
-        /// <summary>All the tests, which are <paramref name="count"/>.</summary>
-        public static TestSelection All(int count)
-        {
-            return new TestSelection(Array.Empty<string>(), count);
-        }
-
-        /// <summary>The <paramref name="count"/> tests with the given names.</summary>
-        public static TestSelection Named(string[] names, int count)
-        {
-            return new TestSelection(names, count);
-        }
     }
 }

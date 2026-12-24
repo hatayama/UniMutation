@@ -149,19 +149,10 @@ namespace UniMutation.Editor.Running
         /// <param name="round">The round that ran.</param>
         /// <param name="results">The results of its tests in the order they ran, by the full name of the test. Each is the result of that
         /// test alone, and <see cref="RunnerOutcome.Survived"/> when it passed, also in a round without mutants.</param>
-        /// <param name="isComplete">Whether the round ran to its end, so that a test without a result cannot run by its name.</param>
         /// <returns>The results that count from now on, by the full name of the test.</returns>
         public IReadOnlyList<(string Test, MutantResultData Result)> Record(
-            SearchRound round, IReadOnlyList<(string Test, MutantResultData Result)> results, bool isComplete)
+            SearchRound round, IReadOnlyList<(string Test, MutantResultData Result)> results)
         {
-            if (isComplete)
-            {
-                foreach (string name in round.Tests.Except(results.Select(result => result.Test)))
-                {
-                    tests[name].Finish();
-                }
-            }
-
             return round.HasMutants ? RecordWithMutants(results) : RecordWithoutMutants(results);
         }
 
