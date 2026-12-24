@@ -18,7 +18,7 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public const int EnoughMutants = 100;
 
-        // What a round finds out is lost when the Editor freezes in it, while each round costs the start of the test framework.
+        // What a round finds out is lost when a mutant freezes the Editor in it, while each round costs the start of the test framework.
         private const double RoundSeconds = 60;
 
         private readonly Dictionary<string, SearchedTest> tests;
@@ -134,7 +134,13 @@ namespace UniMutation.Editor.Running
             // Right after the round with the failures, so that a mutant that left something behind spoils no other round. Those that
             // could still wait join in, because the time goes to the start of the framework and not to them.
             SearchRound withMutants = open.Any(test => test.HasToPass) ? null : WithMutantsOrNull(open);
-            return withMutants ?? WithoutMutantsOrNull(open.Where(test => test.HasFailures));
+            if (withMutants != null)
+            {
+                return withMutants;
+            }
+
+            Dictionary<string, int> failed = open.Where(test => test.HasFailures).ToDictionary(test => test.Name, test => test.FirstToFail);
+            return failed.Count == 0 ? null : SearchRound.WithoutMutants(failed);
         }
 
         /// <summary>
@@ -204,25 +210,6 @@ namespace UniMutation.Editor.Running
                 detail = "tests that failed with it also fail without it afterwards",
             }));
             return settled;
-        }
-
-        private SearchRound WithoutMutantsOrNull(IEnumerable<SearchedTest> failed)
-        {
-            Dictionary<string, int> chosen = new Dictionary<string, int>();
-            double seconds = 0;
-            foreach (SearchedTest test in failed)
-            {
-                if (seconds >= RoundSeconds)
-                {
-                    break;
-                }
-
-                test.LastRound = rounds;
-                seconds += test.Seconds;
-                chosen.Add(test.Name, test.FirstToFail);
-            }
-
-            return chosen.Count == 0 ? null : SearchRound.WithoutMutants(chosen);
         }
 
         private SearchRound WithMutantsOrNull(IEnumerable<SearchedTest> open)
@@ -298,10 +285,10 @@ namespace UniMutation.Editor.Running
             return test.Doubted != SearchRound.NoMutant || (!test.HasTriedEnough && test.Around.Any(id => choice.IsOffered(test, id)));
         }
 
-        // The tests of a fixture that meet the same mutant of its one-time setup.
+        // The tests of a fixture that meet the same mutant of its one-time setup, the one that the first of them has to meet.
         private IReadOnlyList<(SearchedTest Test, int Id)> ChooseTogether(IReadOnlyList<SearchedTest> waiting)
         {
-            SearchedTest first = waiting.FirstOrDefault(test => test.Doubted != SearchRound.NoMutant) ?? waiting[0];
+            SearchedTest first = waiting[0];
             int id = first.Doubted != SearchRound.NoMutant ? first.Doubted : choice.BestOrNone(first, first.Around, out bool _);
             if (id == SearchRound.NoMutant)
             {

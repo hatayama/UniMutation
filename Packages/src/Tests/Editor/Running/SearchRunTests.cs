@@ -40,6 +40,45 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The framework reports a test that it repeats each time, and only its result at the end counts.
+        /// </summary>
+        [Test]
+        public void Complete_TestThatPassedAtTheEnd_Survived()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            run.TestStarted("F.A");
+            run.TestFinished(Failed("F.A"), null, null);
+            run.Complete(new[] { Passed("F.A") });
+
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EqualTo(new[] { (0, RunnerOutcome.Survived) }));
+        }
+
+        /// <summary>
+        /// What earlier Editors found out decides about the first round: the mutant that the checks of other tests noticed comes first, and
+        /// one that had to be stopped does not come back, also when its result is that a test detected it before.
+        /// </summary>
+        [TestCase(false, 1)]
+        [TestCase(true, 0)]
+        public void StartRound_GoesOnFromTheEarlierResults(bool wasStopped, int expected)
+        {
+            SessionState state = State();
+            state.results.Add(new MutantResultData
+            {
+                id = 1, outcome = RunnerOutcome.Killed, total = 1, failedTests = new[] { "F.Other" }, failedByCheck = new[] { "F.Other" },
+            });
+            state.stopped.AddRange(wasStopped ? new[] { 1 } : Array.Empty<int>());
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            run.TestStarted("F.A");
+
+            Assert.That(run.ActiveId, Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// When a round is stopped in a test, its mutant is recorded and does not come back. The test before keeps its result, and the one
         /// after runs again with the same mutant.
         /// </summary>
@@ -83,6 +122,22 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(state.stopped, Is.EqualTo(new[] { 0 }));
             Assert.That(state.tests[0].tried, Is.EqualTo(1));
             Assert.That(run.NeedsNewEditor, Is.False);
+        }
+
+        /// <summary>
+        /// A mutant that did something wrong between two tests does not run with the other tests that reach it.
+        /// </summary>
+        [Test]
+        public void Stop_BetweenTests_LeavesTheMutantOut()
+        {
+            SearchRun run = RunWith(State(), new[] { 0 }, new[] { 0 }, new int[0]);
+
+            string[] names = run.StartRoundOrNull();
+            Pass(run, "F.A");
+            run.Stop(RunnerOutcome.LogFlood, "too many");
+
+            Assert.That(names, Is.EqualTo(new[] { "F.A" }));
+            Assert.That(run.StartRoundOrNull(), Is.Null);
         }
 
         /// <summary>
@@ -185,8 +240,7 @@ namespace UniMutation.Editor.Tests.Running
 
         private static void Fail(SearchRun run, string[] names)
         {
-            TestReport[] reports = names
-                .Select(name => new TestReport { Id = name, FullName = name, HasFailed = true, ResultState = "Failed", Message = "Expected: 1" }).ToArray();
+            TestReport[] reports = names.Select(Failed).ToArray();
             foreach (TestReport report in reports)
             {
                 run.TestStarted(report.FullName);
@@ -201,14 +255,25 @@ namespace UniMutation.Editor.Tests.Running
             return new TestReport { Id = name, FullName = name, HasPassed = true, ResultState = "Passed" };
         }
 
+        private static TestReport Failed(string name)
+        {
+            return new TestReport { Id = name, FullName = name, HasFailed = true, ResultState = "Failed", Message = "Expected: 1" };
+        }
+
         private static SearchRun Run(SessionState state)
+        {
+            return RunWith(state, new[] { 0, 1 }, new[] { 2, 3 }, new[] { 4, 5 });
+        }
+
+        // The mutants that each of the tests reaches, in the order of the tests.
+        private static SearchRun RunWith(SessionState state, params int[][] reached)
         {
             ReachRecorder recorder = new ReachRecorder(6, false);
             recorder.SuiteStarted(new bool[6]);
             for (int test = 0; test < Names.Length; test++)
             {
                 recorder.TestStarted(new bool[6]);
-                recorder.TestFinished(Names[test], Enumerable.Range(0, 6).Select(id => id / 2 == test).ToArray());
+                recorder.TestFinished(Names[test], Enumerable.Range(0, 6).Select(reached[test].Contains).ToArray());
             }
 
             recorder.SuiteFinished("F", Names, false, new bool[6]);

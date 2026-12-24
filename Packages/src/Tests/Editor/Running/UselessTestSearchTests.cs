@@ -38,6 +38,18 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// Of the tests that wait for the same mutant, the one with the fewest others takes it, so that the others still find one.
+        /// </summary>
+        [Test]
+        public void Next_TestWithFewMutants_ChoosesFirst()
+        {
+            Test("F.A", 0, 1);
+            Test("F.B", 0);
+
+            Assert.That(Described(Search().NextOrNull()), Is.EqualTo("F.A=1,F.B=0"));
+        }
+
+        /// <summary>
         /// A test meets first the mutants of the kind of code that made the checks of other tests fail.
         /// </summary>
         [Test]
@@ -52,6 +64,26 @@ namespace UniMutation.Editor.Tests.Running
 
             search.Learn(Threw(2, "F.B"));
             search.Learn(CheckFailed(3, "F.C"));
+
+            Assert.That(search.NextOrNull().MutantOf("F.A"), Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Of two mutants that the checks of as many tests noticed, the one that hung with none of them comes first, because the test is
+        /// likely to be done with it sooner.
+        /// </summary>
+        [Test]
+        public void Next_MutantThatHungSometimes_ComesAfterOneThatNeverDid()
+        {
+            Test("F.A", 0, 1);
+            UselessTestSearch search = Search();
+            string[] noticed = Enumerable.Range(0, 9).Select(test => "G." + test).ToArray();
+
+            search.Learn(new MutantResultData
+            {
+                id = 0, outcome = RunnerOutcome.TimeoutGuard, failedTests = noticed.Append("G.Hung").ToArray(), failedByCheck = noticed, total = 20,
+            });
+            search.Learn(new MutantResultData { id = 1, outcome = RunnerOutcome.Killed, failedTests = noticed, failedByCheck = noticed, total = 20 });
 
             Assert.That(search.NextOrNull().MutantOf("F.A"), Is.EqualTo(1));
         }
@@ -123,13 +155,30 @@ namespace UniMutation.Editor.Tests.Running
         [Test]
         public void Next_SlowTests_TakeTurns()
         {
-            foreach (string name in new[] { "F.A", "F.B", "G.C", "G.D", "H.E" })
-            {
-                Test(name, setups.Count);
-                setups.Last().Seconds = name == "H.E" ? 500 : 40;
-            }
+            Test("F.A", 0, 10);
+            Test("F.B", 1, 11);
+            Test("G.C", 2);
+            Test("G.D", 3);
+            Test("H.E", 4);
+            setups.ForEach(test => test.Seconds = test.Name == "H.E" ? 500 : 40);
 
-            Assert.That(Rounds(Search(), (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=0,F.B=1", "G.C=2,G.D=3", "H.E=4" }));
+            Assert.That(
+                Rounds(Search(), (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=0,F.B=1", "G.C=2,G.D=3", "H.E=4", "F.A=10,F.B=11" }));
+        }
+
+        /// <summary>
+        /// The slow tests of one fixture take turns too, whatever the number of their mutants.
+        /// </summary>
+        [Test]
+        public void Next_SlowTestsOfAFixture_TakeTurns()
+        {
+            Test("F.A", 0, 1, 2);
+            Test("F.B", 3, 4);
+            Test("F.C", 5, 6);
+            setups.ForEach(test => test.Seconds = 40);
+
+            Assert.That(
+                Rounds(Search(), (test, id) => Passed(id)), Is.EqualTo(new[] { "F.B=3,F.C=5", "F.A=0,F.B=4", "F.A=1,F.C=6", "F.A=2" }));
         }
 
         /// <summary>
@@ -143,13 +192,15 @@ namespace UniMutation.Editor.Tests.Running
             int[] own = { 1000, 1001 };
             Test("F.A", shared.Concat(own).ToArray());
             Test("G.B", shared);
-            foreach (int id in shared)
+            int[] noticed = Enumerable.Range(400, 400).ToArray();
+            foreach (int id in shared.Concat(noticed))
             {
                 kinds[id] = "WholeBody";
             }
 
             UselessTestSearch search = Search();
-            search.Learn(CheckFailed(0, "F.Other"));
+            noticed.ToList().ForEach(id => search.Learn(CheckFailed(id, "H.C")));
+            Enumerable.Range(800, 100).ToList().ForEach(id => search.Learn(Passed(id)));
             List<int> met = new List<int>();
             for (SearchRound round = search.NextOrNull(); round != null; round = search.NextOrNull())
             {
@@ -157,8 +208,8 @@ namespace UniMutation.Editor.Tests.Running
                 Record(search, round, (test, id) => Passed(id));
             }
 
-            Assert.That(met.Take(3).Intersect(own), Is.Empty);
-            Assert.That(met, Is.SupersetOf(own));
+            Assert.That(met.Take(UselessTestSearch.EnoughMutants / 2).Intersect(own), Is.Empty);
+            Assert.That(met.Skip(UselessTestSearch.EnoughMutants / 2).Take(2), Is.EqualTo(own));
         }
 
         /// <summary>
@@ -183,6 +234,39 @@ namespace UniMutation.Editor.Tests.Running
             }
 
             Assert.That(rounds, Is.EqualTo(new[] { "F.A=0,F.B=1,G.D=3 F:-1 G:-1", "F.C=2 F:2 G:-1", "F.A=2,F.B=2 F:2 G:-1" }));
+        }
+
+        /// <summary>
+        /// A test that has met a mutant of the one-time setup does not run while the mutant is on for the other tests of the fixture.
+        /// </summary>
+        [Test]
+        public void Next_MutantOfAOneTimeSetUp_LeavesOutTheTestsThatMetIt()
+        {
+            Test("F.A");
+            Test("F.B");
+            Around("F", 0, 1);
+            UselessTestSearch search = Search();
+            search.Learn(Passed(0));
+            search.Learn(Passed(1));
+
+            search.Continue("F.B", 1, new[] { 0 });
+
+            Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=0", "F.A=1,F.B=1" }));
+        }
+
+        /// <summary>
+        /// While tests of a fixture wait for a mutant that another one has in this round, the fixture does not switch to those of its
+        /// one-time setup. The first of them would only run with one test, and nothing else of the fixture in the same round.
+        /// </summary>
+        [Test]
+        public void Next_TestsWaitForAMutantOfTheirOwn_DoNotSwitchToTheSetUp()
+        {
+            Test("F.A", 0);
+            Test("F.B", 0);
+            Test("F.C", 0);
+            Around("F", 1);
+
+            Assert.That(Rounds(Search(), (test, id) => Passed(id)).Take(2), Is.EqualTo(new[] { "F.A=0", "F.B=0,F.C=0" }));
         }
 
         /// <summary>
@@ -225,6 +309,25 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(rounds, Is.EqualTo(new[] { "F.A=0", "without F.A", "F.A=0" }));
             Assert.That(settled, Is.EqualTo(new[] { "F.A 0 Killed" }));
             Assert.That(search.IsEditorBroken, Is.False);
+        }
+
+        /// <summary>
+        /// A test whose check failed does not wait for its mutant when that had to be stopped with another test in the meantime.
+        /// </summary>
+        [Test]
+        public void Record_MutantStoppedBeforeTheCheckFailedAgain_EndsTheTest()
+        {
+            Test("F.A", 0);
+            Test("F.B", 0);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => CheckFailed(id, test));
+            Record(search, search.NextOrNull(), (test, id) => Passed(id));
+
+            SearchRound round = search.NextOrNull();
+            search.Record(round, new[] { ("F.B", new MutantResultData { id = 0, outcome = RunnerOutcome.TimeoutRunDeadline }) }, false);
+
+            Assert.That(Described(round), Is.EqualTo("F.A=0,F.B=0"));
+            Assert.That(search.NextOrNull(), Is.Null);
         }
 
         /// <summary>
@@ -337,12 +440,15 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
-        /// A test that was tried with enough mutants does not run again, although it reaches more.
+        /// A test that was tried with enough mutants does not run again, although it, or the one-time setup of its fixture, reaches more.
         /// </summary>
-        [Test]
-        public void Next_TestTriedWithEnoughMutants_IsLeftOut()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Next_TestTriedWithEnoughMutants_IsLeftOut(bool isInTheSetUp)
         {
-            Test("F.A", Enumerable.Range(0, 2 * UselessTestSearch.EnoughMutants).ToArray());
+            int[] many = Enumerable.Range(0, 2 * UselessTestSearch.EnoughMutants).ToArray();
+            Test("F.A", isInTheSetUp ? Array.Empty<int>() : many);
+            Around("F", isInTheSetUp ? many : Array.Empty<int>());
 
             Assert.That(Rounds(Search(), (test, id) => Passed(id)).Count, Is.EqualTo(UselessTestSearch.EnoughMutants));
         }
