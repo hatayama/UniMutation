@@ -127,6 +127,10 @@ jobs:
         run: |
           logs=Library/UniMutation/dev
           mkdir -p "$logs"
+          # A 2022.3 job tests a project next to the checkout. Its logs come here, so that they are treated and uploaded too.
+          if [ "${PROJECT_UNDER_TEST:-$PWD}" != "$PWD" ] && [ -d "$PROJECT_UNDER_TEST/$logs" ]; then
+            cp -R "$PROJECT_UNDER_TEST/$logs/." "$logs/"
+          fi
           find "$logs" -name '*.log' -exec sed -i -e 's/^  Id: .*/  Id: <LICENSE_ID>/' -e 's/\(Serial number assigned to: \).*/\1<LICENSE_ID>/' {} +
           echo "hidden in $(find "$logs" -name '*.log' -exec grep -l '<LICENSE_ID>' {} + | wc -l) of $(find "$logs" -name '*.log' | wc -l) logs"
       - uses: actions/upload-artifact@v4
