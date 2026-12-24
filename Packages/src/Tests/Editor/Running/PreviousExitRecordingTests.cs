@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
+using UniMutation.Editor.Protocol;
 using UniMutation.Editor.Running;
 using UniMutation.Editor.Session;
 
@@ -14,11 +16,11 @@ namespace UniMutation.Editor.Tests.Running
         /// next Editor starts it again with nothing running.
         /// </summary>
         [Test]
-        public void RecordPreviousExit_MemoryAfterAnotherMutant_KeepsTheMutantNextWithoutAResult()
+        public void Record_MemoryAfterAnotherMutant_KeepsTheMutantNextWithoutAResult()
         {
             SessionState state = RunningSecondOf(7, 9);
 
-            MutationSession.RecordPreviousExit(state, MemoryExit, "T.Last");
+            PreviousExitRecording.Record(state, MemoryExit, "T.Last");
 
             Assert.That(state.results, Is.Empty);
             Assert.That(state.nextIndex, Is.EqualTo(0));
@@ -31,20 +33,132 @@ namespace UniMutation.Editor.Tests.Running
         /// the session moves on to the next mutant.
         /// </summary>
         [Test]
-        public void RecordPreviousExit_MemoryAgainAsTheFirstMutant_RecordsOneMemoryLimit()
+        public void Record_MemoryAgainAsTheFirstMutant_RecordsOneMemoryLimit()
         {
             SessionState state = RunningSecondOf(7, 9);
-            MutationSession.RecordPreviousExit(state, MemoryExit, "T.Last");
+            PreviousExitRecording.Record(state, MemoryExit, "T.Last");
             state.currentId = 7;
             state.currentFollowsMutant = false;
 
-            MutationSession.RecordPreviousExit(state, MemoryExit, "T.Last");
+            PreviousExitRecording.Record(state, MemoryExit, "T.Last");
 
             Assert.That(state.results.Count, Is.EqualTo(1));
             Assert.That(state.results[0].id, Is.EqualTo(7));
             Assert.That(state.results[0].outcome, Is.EqualTo(RunnerOutcome.MemoryLimit));
             Assert.That(state.nextIndex, Is.EqualTo(1));
             Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
+        }
+
+        /// <summary>
+        /// When the Editor froze while the tests ran without mutants, the message names the test that had started last. That is the one to
+        /// make faster or to leave out, and nothing else tells it.
+        /// </summary>
+        [Test]
+        public void Record_FrozeWithoutMutants_NamesTheLastTest()
+        {
+            SessionState state = new SessionState { currentId = SessionState.Baseline };
+
+            FatalSessionException exception = Assert.Throws<FatalSessionException>(
+                () => PreviousExitRecording.Record(state, "code=137 reason=stale", "T.Slow"));
+
+            Assert.That(exception.Message, Does.StartWith("baseline did not finish: code=137 reason=stale "));
+            Assert.That(exception.Message, Does.EndWith("; the last test that started: T.Slow"));
+        }
+
+        /// <summary>
+        /// An Editor that froze before the first test names none.
+        /// </summary>
+        [Test]
+        public void Record_FrozeBeforeTheFirstTest_NamesNone()
+        {
+            SessionState state = new SessionState { currentId = SessionState.Baseline };
+
+            FatalSessionException exception = Assert.Throws<FatalSessionException>(
+                () => PreviousExitRecording.Record(state, "code=139 reason=exited", ""));
+
+            Assert.That(exception.Message, Is.EqualTo("baseline did not finish: code=139 reason=exited"));
+        }
+
+        /// <summary>
+        /// When the Editor froze in a round of a search, only the mutant that was on is to blame. It is recorded with its test and does not
+        /// run again.
+        /// </summary>
+        [Test]
+        public void Record_FrozeInARound_RecordsTheMutantThatWasOn()
+        {
+            SessionState state = InRound(true);
+
+            string line = PreviousExitRecording.Record(state, "code=137 reason=stale", new RunningMutant(9, "T.B").ToText());
+
+            Assert.That(line, Does.StartWith("mutant 9 -> TimeoutWatchdog"));
+            Assert.That(
+                state.results.Select(result => (result.id, result.outcome, result.lastStartedTest)),
+                Is.EqualTo(new[] { (9, RunnerOutcome.TimeoutWatchdog, "T.B") }));
+            Assert.That(state.stopped, Is.EqualTo(new[] { 9 }));
+            Assert.That(state.recorded, Is.EqualTo(1));
+            Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
+            Assert.That(state.nextIndex, Is.EqualTo(0), "a search does not go through the plan");
+        }
+
+        /// <summary>
+        /// The memory of the rounds before stays in the Editor, so only running out of memory in the first round is the fault of the mutant.
+        /// </summary>
+        [TestCase(true, 0)]
+        [TestCase(false, 1)]
+        public void Record_MemoryInARound_BlamesTheMutantOnlyInTheFirstOne(bool followsRound, int recorded)
+        {
+            SessionState state = InRound(followsRound);
+
+            PreviousExitRecording.Record(state, MemoryExit, new RunningMutant(9, "T.B").ToText());
+
+            Assert.That(state.results.Count, Is.EqualTo(recorded));
+            Assert.That(state.stopped.Count, Is.EqualTo(recorded));
+        }
+
+        /// <summary>
+        /// Between two rounds, and before the first test of one, no mutant is to blame.
+        /// </summary>
+        [Test]
+        public void Record_EndedBetweenRounds_RecordsNothing()
+        {
+            SessionState state = InRound(true);
+
+            string line = PreviousExitRecording.Record(state, "code=139 reason=exited", "");
+
+            Assert.That(line, Is.Empty);
+            Assert.That(state.results, Is.Empty);
+            Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
+        }
+
+        /// <summary>
+        /// A test that freezes a new Editor before any mutant has been on cannot run without the others. It is left out, or the next Editor
+        /// would freeze in it again.
+        /// </summary>
+        [Test]
+        public void Record_FrozeInATestWithoutAMutantToBlame_LeavesTheTestOut()
+        {
+            SessionState state = InRound(false);
+            state.doubtful.Add(1);
+
+            string line = PreviousExitRecording.Record(
+                state, "code=137 reason=stale", new RunningMutant(SearchRound.NoMutant, "T.B").ToText());
+
+            Assert.That(line, Does.EndWith("T.B"));
+            Assert.That(state.results, Is.Empty);
+            Assert.That(state.tests.Select(test => test.failedWithoutMutants), Is.EqualTo(new[] { false, true }));
+            Assert.That(state.doubtful, Is.Empty);
+        }
+
+        private static SessionState InRound(bool followsRound)
+        {
+            return new SessionState
+            {
+                findUselessTests = true,
+                plan = new List<int> { 7, 9 },
+                tests = new List<TestRecordData> { new TestRecordData { fullName = "T.A", reached = 2 }, new TestRecordData { fullName = "T.B", reached = 2 } },
+                currentId = SessionState.Round,
+                currentFollowsMutant = followsRound,
+            };
         }
 
         // The state an Editor saves when it starts mutant first of the plan after it has run another mutant.

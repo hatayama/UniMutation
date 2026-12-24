@@ -11,12 +11,15 @@ namespace UniMutation.Editor.Session
     [Serializable]
     internal sealed class SessionState
     {
-        public const int CurrentSchemaVersion = 3;
+        public const int CurrentSchemaVersion = 4;
 
         public const string Prepared = "Prepared";
         public const string Running = "Running";
         public const string Finished = "Finished";
         public const string Failed = "Failed";
+
+        /// <summary><see cref="currentId"/> while a round of a search for useless tests runs, in which each test has another mutant.</summary>
+        public const int Round = -3;
 
         /// <summary><see cref="currentId"/> when nothing is running.</summary>
         public const int NothingRunning = -2;
@@ -63,24 +66,27 @@ namespace UniMutation.Editor.Session
         /// <summary>The generated switches: one for every target with a mutant to run.</summary>
         public SwitchData[] switches = Array.Empty<SwitchData>();
 
-        /// <summary>
-        /// Ids of the mutants to run, in the order they run: ascending, except that a search for useless tests brings each
-        /// mutant it chooses to <see cref="nextIndex"/>, and adds it again at the end when it has to run with more tests.
-        /// </summary>
+        /// <summary>Ids of the mutants to run, in ascending order. A search for useless tests chooses among them.</summary>
         public List<int> plan = new List<int>();
 
-        /// <summary>Position in <see cref="plan"/> of the next mutant to run.</summary>
+        /// <summary>Position in <see cref="plan"/> of the next mutant to run. A search for useless tests does not use it.</summary>
         public int nextIndex;
 
-        /// <summary>The mutant running now, <see cref="Baseline"/>, or <see cref="NothingRunning"/>.</summary>
+        /// <summary>
+        /// How many results have been recorded: one per mutant, or, in a search for useless tests, one per test and mutant. The
+        /// watchdog gives up when several Editors in a row add none.
+        /// </summary>
+        public int recorded;
+
+        /// <summary>The mutant running now, <see cref="Baseline"/>, <see cref="Round"/>, or <see cref="NothingRunning"/>.</summary>
         public int currentId = NothingRunning;
 
         /// <summary>Why the running tests are being cancelled: "", <see cref="CancelRunDeadline"/> or <see cref="CancelLogFlood"/>.</summary>
         public string currentCancelReason = "";
 
         /// <summary>
-        /// Whether the running mutant started after another mutant in the same Editor. The Editor's memory grows from one
-        /// mutant to the next, so only then can running out of memory come from the mutants before it.
+        /// Whether the running mutant, or the running round, started after another one in the same Editor. The Editor's memory grows
+        /// from one mutant to the next, so only then can running out of memory come from the mutants before it.
         /// </summary>
         public bool currentFollowsMutant;
 
@@ -99,8 +105,20 @@ namespace UniMutation.Editor.Session
         /// <summary>One per mutant that ran.</summary>
         public List<MutantResultData> results = new List<MutantResultData>();
 
-        /// <summary>For the mutants that are in <see cref="plan"/> again, the tests they do not have to run with.</summary>
-        public List<MetTestsData> met = new List<MetTestsData>();
+        /// <summary>For the tests that a search for useless tests still runs, the mutants they do not have to meet again.</summary>
+        public List<MetMutantsData> met = new List<MetMutantsData>();
+
+        /// <summary>
+        /// Ids of the mutants that a search for useless tests does not run again, because they had to be stopped or may have left the
+        /// Editor in a bad state.
+        /// </summary>
+        public List<int> stopped = new List<int>();
+
+        /// <summary>
+        /// Positions in <see cref="tests"/> of those that failed without a mutant at the end of the last Editor. The next one finds out
+        /// whether they can run without the other tests at all.
+        /// </summary>
+        public List<int> doubtful = new List<int>();
 
         /// <summary>Why the session failed, when <see cref="phase"/> is <see cref="Failed"/>.</summary>
         public string failureReason = "";

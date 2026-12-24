@@ -39,7 +39,7 @@ namespace UniMutation.Editor.Tests.Session
             SessionState loaded = SessionStore.LoadOrNull(path);
 
             Assert.That(loaded, Is.Not.Null);
-            Assert.That(loaded.schemaVersion, Is.EqualTo(3));
+            Assert.That(loaded.schemaVersion, Is.EqualTo(4));
             Assert.That(loaded.phase, Is.EqualTo(SessionState.Running));
             Assert.That(loaded.targetAssemblies, Is.EqualTo(new[] { "Core", "Game" }));
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
@@ -72,8 +72,11 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(result.failedByCheck, Is.EqualTo(new[] { "T.A" }));
             Assert.That(new[] { result.id, result.total, result.passed, result.stoppedBySetUp }, Is.EqualTo(new[] { 7, 14, 13, 2 }));
             Assert.That(result.durationMs, Is.EqualTo(1234L));
-            Assert.That(loaded.met[0].mutantId, Is.EqualTo(9));
-            Assert.That(loaded.met[0].tests, Is.EqualTo(new[] { 0, 2 }));
+            Assert.That(loaded.recorded, Is.EqualTo(8));
+            Assert.That(loaded.met[0].test, Is.EqualTo(0));
+            Assert.That(loaded.met[0].mutants, Is.EqualTo(new[] { 2, 9 }));
+            Assert.That(loaded.stopped, Is.EqualTo(new[] { 5 }));
+            Assert.That(loaded.doubtful, Is.EqualTo(new[] { 0 }));
         }
 
         /// <summary>
@@ -116,18 +119,17 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
-        /// The state is written on one line without spaces after the colons, because the shell entry point and the
-        /// watchdog read nextIndex and outputDirectory out of it with sed.
+        /// The launcher, which shares no code with the Editor, finds how many results there are and where the reports go by these names.
         /// </summary>
         [Test]
-        public void Save_WritesTheFieldsTheShellReadsInItsPattern()
+        public void Save_WritesTheFieldsThatTheLauncherReads()
         {
             SessionStore.Save(path, FullState());
 
             string[] lines = File.ReadAllLines(path);
 
             Assert.That(lines.Length, Is.EqualTo(1));
-            Assert.That(lines[0], Does.Contain("\"nextIndex\":1,"));
+            Assert.That(lines[0], Does.Contain("\"recorded\":8,"));
             Assert.That(lines[0], Does.Contain("\"outputDirectory\":\"/reports/run\""));
         }
 
@@ -154,7 +156,10 @@ namespace UniMutation.Editor.Tests.Session
                 currentCancelReason = SessionState.CancelRunDeadline,
                 attempt = 4,
                 baselineTotal = 14,
-                met = { new MetTestsData { mutantId = 9, tests = new[] { 0, 2 } } },
+                recorded = 8,
+                met = { new MetMutantsData { test = 0, mutants = new[] { 2, 9 } } },
+                stopped = { 5 },
+                doubtful = { 0 },
                 tests = new List<TestRecordData> { new TestRecordData { fullName = "T.A", fixture = "T" } },
                 catalog = new List<MutantRecordData>
                 {

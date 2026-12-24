@@ -9,199 +9,357 @@ namespace UniMutation.Editor.Tests.Running
 {
     public class UselessTestSearchTests
     {
-        private const int MutantCount = 4;
+        private const double GuardSeconds = 2;
 
-        private static readonly int[] Plan = { 0, 1, 2, 3 };
+        private readonly List<TestSetup> setups = new List<TestSetup>();
+        private readonly Dictionary<int, string> kinds = new Dictionary<int, string>();
 
-        /// <summary>
-        /// While nothing is known about the mutants, the one that the most tests reach comes first, since it can clear the
-        /// most of them at once, and it runs with those tests.
-        /// </summary>
-        [Test]
-        public void Next_TakesTheMutantOfTheMostTests()
+        [SetUp]
+        public void SetUp()
         {
-            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 0, 2 }), ("B", new[] { 2 }), ("C", new[] { 1 }));
-
-            SearchStep step = search.NextOrNull(Plan, 0);
-
-            Assert.That(step.Position, Is.EqualTo(2));
-            Assert.That(step.Selection.Names, Is.EquivalentTo(new[] { "A", "B" }));
-            Assert.That(step.Selection.Count, Is.EqualTo(2));
+            setups.Clear();
+            kinds.Clear();
         }
 
         /// <summary>
-        /// Mutants like the ones the tests passed with are put off, even when more tests reach them: they would cost the same
-        /// time again and clear as little. Mutants 0 and 1 are alike, and so are 2 and 3.
+        /// Every test runs in the same round with a mutant that it reaches, and each with another one.
         /// </summary>
         [Test]
-        public void Next_PutsOffMutantsLikeTheOnesThatClearedNothing()
+        public void Next_EveryTestHasAMutantOfItsOwn()
         {
-            (string, int[])[] tests = Enumerable.Range(0, 20).Select(index => ("T" + index, index < 15 ? new[] { 0, 1, 2 } : new[] { 0, 1 })).ToArray();
-            UselessTestSearch search = SearchWithEqualTests(0.1, tests);
+            Test("F.A", 0, 1, 2);
+            Test("F.B", 1, 2);
+            Test("G.C", 2);
 
-            SearchStep first = search.NextOrNull(Plan, 0);
-            search.Record(0, first.Selection.Names, Array.Empty<string>());
+            SearchRound round = Search().NextOrNull();
 
-            Assert.That(first.Position, Is.EqualTo(0));
-            Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(2));
+            Assert.That(round.HasMutants, Is.True);
+            Assert.That(Described(round), Is.EqualTo("F.A=0,F.B=1,G.C=2"));
         }
 
         /// <summary>
-        /// A mutant that had to be stopped, for example because it hangs, cleared no test and took long. Mutants like it are put off
-        /// until the others have run, but they still run. Mutants 0 and 1 are alike, and so are 2 and 3.
+        /// A test meets first the mutants of the kind of code that made the checks of other tests fail.
         /// </summary>
         [Test]
-        public void Next_PutsOffMutantsLikeTheOnesThatWereStopped()
+        public void Next_TakesTheMutantThatACheckIsLikelyToNotice()
         {
-            (string, int[])[] tests = Enumerable.Range(0, 20).Select(index => ("T" + index, index < 5 ? new[] { 0, 1, 2 } : new[] { 0, 1 })).ToArray();
-            UselessTestSearch search = SearchWithEqualTests(0.1, tests);
+            Test("F.A", 0, 1);
+            Test("F.B", 2);
+            Test("F.C", 3);
+            kinds[0] = kinds[2] = "Precondition";
+            kinds[1] = kinds[3] = "WholeBody";
+            UselessTestSearch search = Search();
 
-            search.LearnStopped(0);
+            search.Learn(Threw(2, "F.B"));
+            search.Learn(CheckFailed(3, "F.C"));
 
-            Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(2));
-            search.Clear(search.NextOrNull(Plan, 1).Selection.Names);
-            Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(1));
+            Assert.That(search.NextOrNull().MutantOf("F.A"), Is.EqualTo(1));
         }
 
         /// <summary>
-        /// A test that has failed no longer counts: its mutants are only worth the tests that are left, and it does not run
-        /// again.
+        /// A mutant that has not run yet can hang, and would then hang every test that has it. So one test runs with it first, and the
+        /// others follow in the next round.
         /// </summary>
         [Test]
-        public void Clear_LeavesTheFailedTestsOut()
+        public void Next_MutantThatHasNotRun_IsGivenToOneTest()
         {
-            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 1 }), ("B", new[] { 1, 2 }), ("C", new[] { 2 }), ("D", new[] { 2, 1 }));
+            Test("F.A", 0);
+            Test("F.B", 0);
+            Test("F.C", 0);
 
-            search.Clear(new[] { "A", "D" });
-            SearchStep step = search.NextOrNull(Plan, 0);
-
-            Assert.That(step.Position, Is.EqualTo(2));
-            Assert.That(step.Selection.Names, Is.EquivalentTo(new[] { "B", "C" }));
+            Assert.That(Rounds(Search(), (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=0", "F.B=0,F.C=0" }));
         }
 
         /// <summary>
-        /// Clearing a test twice, or one that this launch does not know, changes nothing else.
+        /// A mutant that hung with one test comes after all the others, and one test at a time meets it.
         /// </summary>
         [Test]
-        public void Clear_TwiceOrUnknown_IsIgnored()
+        public void Next_MutantThatHung_ComesLast()
         {
-            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 1 }), ("B", new[] { 1 }));
+            Test("F.A", 0);
+            Test("F.B", 0, 1);
+            Test("F.C", 0, 2);
 
-            search.Clear(new[] { "A", "Unknown" });
-            search.Clear(new[] { "A" });
+            IReadOnlyList<string> rounds = Rounds(Search(), (test, id) => id == 0 ? Hung(0, test) : Passed(id));
 
-            Assert.That(search.NextOrNull(Plan, 0).Selection.Names, Is.EqualTo(new[] { "B" }));
+            Assert.That(rounds, Is.EqualTo(new[] { "F.A=0,F.B=1,F.C=2", "F.B=0", "F.C=0", "without F.A,F.B,F.C" }));
         }
 
         /// <summary>
-        /// A mutant that slow tests reach runs with only some of them at a time, so one that fails none of them costs little.
-        /// The others meet it in a later step, and no test meets it twice. Here 10 seconds have room for two tests of 4.
+        /// A test that has met several other mutants is not tried with one that is likely to hang. It takes as long as dozens of others,
+        /// and a test that hangs does not get to its checks.
         /// </summary>
         [Test]
-        public void Next_SlowTests_RunInParts()
+        public void Next_MutantThatHung_IsLeftOutForATestThatMetSeveral()
         {
-            UselessTestSearch search = SearchWithEqualTests(4, ("A", new[] { 1 }), ("B", new[] { 1 }), ("C", new[] { 1 }));
+            Test("F.A", 0);
+            Test("F.B", Enumerable.Range(0, 12).ToArray());
 
-            SearchStep first = search.NextOrNull(Plan, 0);
-            search.Record(1, first.Selection.Names, Array.Empty<string>());
-            bool waits = search.HasWaiting(1);
-            SearchStep second = search.NextOrNull(Plan, 0);
-            search.Record(1, second.Selection.Names, Array.Empty<string>());
+            IReadOnlyList<string> rounds = Rounds(Search(), (test, id) => id == 0 ? Hung(0, test) : Passed(id));
 
-            Assert.That(first.Selection.Count, Is.EqualTo(2));
-            Assert.That(waits, Is.True);
-            Assert.That(second.Selection.Count, Is.EqualTo(1));
-            Assert.That(first.Selection.Names.Concat(second.Selection.Names), Is.EquivalentTo(new[] { "A", "B", "C" }));
-            Assert.That(search.HasWaiting(1), Is.False);
+            Assert.That(rounds.Count(round => round.Contains("F.B=")), Is.EqualTo(11));
+            Assert.That(rounds.Any(round => round.Contains("F.B=0")), Is.False);
         }
 
         /// <summary>
-        /// A test that alone takes longer than a step should still runs.
+        /// A mutant that had to be stopped, for example because the tests never ended, does not come back, whatever test reaches it.
         /// </summary>
         [Test]
-        public void Next_TestLongerThanAStep_Runs()
+        public void Next_MutantThatWasStopped_DoesNotComeBack()
         {
-            UselessTestSearch search = SearchWithEqualTests(60, ("A", new[] { 1 }), ("B", new[] { 1 }));
+            Test("F.A", 0, 1);
+            Test("F.B", 0);
+            UselessTestSearch search = Search();
 
-            Assert.That(search.NextOrNull(Plan, 0).Selection.Count, Is.EqualTo(1));
+            search.Learn(new MutantResultData { id = 0, outcome = RunnerOutcome.TimeoutRunDeadline });
+
+            Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=1" }));
         }
 
         /// <summary>
-        /// The search goes on while a test is left that reaches a mutant it has not met, so a test only ends up useless after
-        /// it has met all of them. Mutants before the start do not run again.
+        /// The tests of one round take about a minute, because what it finds out is lost when the Editor freezes. The tests that found no
+        /// room come first in the next one. One that takes longer alone still runs.
         /// </summary>
         [Test]
-        public void Next_EndsWhenTheTestsLeftHaveMetTheirMutants()
+        public void Next_SlowTests_TakeTurns()
         {
-            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 0 }), ("B", new[] { 0, 1 }), ("C", Array.Empty<int>()));
-            search.Clear(new[] { "A" });
+            foreach (string name in new[] { "F.A", "F.B", "G.C", "G.D", "H.E" })
+            {
+                Test(name, setups.Count);
+                setups.Last().Seconds = name == "H.E" ? 500 : 40;
+            }
 
-            Assert.That(search.NextOrNull(Plan, 1).Position, Is.EqualTo(1));
-            Assert.That(search.NextOrNull(Plan, 2), Is.Null);
-            search.Record(0, new[] { "B" }, Array.Empty<string>());
-            search.Record(1, new[] { "B" }, Array.Empty<string>());
-            Assert.That(search.NextOrNull(Plan, 0), Is.Null);
+            Assert.That(Rounds(Search(), (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=0,F.B=1", "G.C=2,G.D=3", "H.E=4" }));
         }
 
         /// <summary>
-        /// A test that has passed with many mutants of code that it shares with others goes on with the mutants that the fewest
-        /// tests reach, because what it checks is more likely there. Before that, the mutants of the most tests come first.
+        /// A test that passed with half of its mutants goes on with those that the fewest tests reach. One that shares a large setup
+        /// with others would otherwise come to its end there, without ever meeting a mutant in the code that it is about.
         /// </summary>
         [Test]
-        public void Limit_TestTriedWithManyMutants_GoesOnWithThoseOfTheFewestTests()
+        public void Next_TestThatMetManySharedMutants_GoesOnWithThoseOfItsOwn()
         {
-            UselessTestSearch search = SearchWithSharedMutants(out int[] plan, out int[] ownMutants);
+            int[] shared = Enumerable.Range(0, 2 * UselessTestSearch.EnoughMutants).ToArray();
+            int[] own = { 1000, 1001 };
+            Test("F.A", shared.Concat(own).ToArray());
+            Test("G.B", shared);
+            foreach (int id in shared)
+            {
+                kinds[id] = "WholeBody";
+            }
 
-            search.Limit(new[] { Tried("A", UselessTestSearch.SharedMutants - 1) });
-            int before = plan[search.NextOrNull(plan, 0).Position];
-            search.Limit(new[] { Tried("A", UselessTestSearch.SharedMutants) });
-            search.Clear(new[] { "Shared1", "Shared2" });
-            int[] after = ownMutants.Select(_ => TakeStep(search, plan)).ToArray();
+            UselessTestSearch search = Search();
+            search.Learn(CheckFailed(0, "F.Other"));
+            List<int> met = new List<int>();
+            for (SearchRound round = search.NextOrNull(); round != null; round = search.NextOrNull())
+            {
+                met.Add(round.MutantOf("F.A"));
+                Record(search, round, (test, id) => Passed(id));
+            }
 
-            Assert.That(ownMutants, Has.No.Member(before));
-            Assert.That(after, Is.EquivalentTo(ownMutants));
+            Assert.That(met.Take(3).Intersect(own), Is.Empty);
+            Assert.That(met, Is.SupersetOf(own));
         }
 
         /// <summary>
-        /// A mutant that was stopped does not come back, so a test can run out of the mutants picked for it before it was tried
-        /// with enough. It then goes on with the others: it must not end up as passed with all it reaches.
+        /// A mutant that the one-time setup of a fixture runs has to be on for the whole fixture. The tests meet it after those of
+        /// their own, all of them together once one of them has run with it.
         /// </summary>
         [Test]
-        public void Limit_PickedMutantsRunOut_GoesOnWithTheOthers()
+        public void Next_MutantOfAOneTimeSetUp_IsOnForTheWholeFixture()
         {
-            UselessTestSearch search = SearchWithSharedMutants(out int[] plan, out int[] ownMutants);
-            search.Limit(new[] { Tried("A", UselessTestSearch.SharedMutants) });
-            search.Clear(new[] { "Shared1", "Shared2" });
+            Test("F.A", 0);
+            Test("F.B", 1);
+            Test("F.C");
+            Around("F", 2);
+            Test("G.D", 3);
+            UselessTestSearch search = Search();
 
-            SearchStep step = search.NextOrNull(plan.Except(ownMutants).ToArray(), 0);
+            List<string> rounds = new List<string>();
+            for (SearchRound round = search.NextOrNull(); round != null; round = search.NextOrNull())
+            {
+                rounds.Add(Described(round) + " F:" + round.MutantOfFixture("F") + " G:" + round.MutantOfFixture("G"));
+                Record(search, round, (test, id) => Passed(id));
+            }
 
-            Assert.That(step.Selection.Names, Is.EqualTo(new[] { "A" }));
+            Assert.That(rounds, Is.EqualTo(new[] { "F.A=0,F.B=1,G.D=3 F:-1 G:-1", "F.C=2 F:2 G:-1", "F.A=2,F.B=2 F:2 G:-1" }));
         }
 
         /// <summary>
-        /// A test that was tried with enough mutants does not run again.
+        /// A check that failed with a mutant of the one-time setup has to fail with it once more, with the mutant on for the whole
+        /// fixture again.
         /// </summary>
         [Test]
-        public void Limit_TestTriedWithEnoughMutants_IsLeftOut()
+        public void Next_CheckFailedWithAMutantOfAOneTimeSetUp_RepeatsItForTheFixture()
         {
-            UselessTestSearch search = SearchWithEqualTests(0.1, ("A", new[] { 0 }), ("B", new[] { 1 }));
+            Test("F.A");
+            Around("F", 0);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => CheckFailed(id, test));
+            Record(search, search.NextOrNull(), (test, id) => Passed(id));
 
-            search.Limit(new[] { Tried("A", UselessTestSearch.EnoughMutants) });
+            SearchRound round = search.NextOrNull();
+            IReadOnlyList<string> settled = Record(search, round, (test, id) => CheckFailed(id, test));
 
-            Assert.That(search.HasWaiting(0), Is.False);
-            Assert.That(search.HasWaiting(1), Is.True);
+            Assert.That((round.HasMutants, round.MutantOf("F.A"), round.MutantOfFixture("F")), Is.EqualTo((true, 0, 0)));
+            Assert.That(settled, Is.EqualTo(new[] { "F.A 0 Killed" }));
         }
 
         /// <summary>
-        /// The test to confirm a failure with is the fastest of the given ones, and none when there are none.
+        /// A test whose check failed runs without the mutant, once more with it, and then never again. Its result counts only then.
         /// </summary>
         [Test]
-        public void FastestOf_IsTheFastestOfTheGivenTests()
+        public void Record_CheckFailedAgain_EndsTheTest()
         {
-            UselessTestSearch search = Search(new Dictionary<string, double> { ["A"] = 1, ["B"] = 3, ["C"] = 2 }, ("A", new[] { 1 }), ("B", new[] { 1 }), ("C", new[] { 1 }));
+            Test("F.A", 0, 1);
+            UselessTestSearch search = Search();
+            List<string> rounds = new List<string>();
+            List<string> settled = new List<string>();
+            for (SearchRound round = search.NextOrNull(); round != null; round = search.NextOrNull())
+            {
+                rounds.Add(Described(round));
+                bool hasMutants = round.HasMutants;
+                settled.AddRange(Record(search, round, (test, id) => hasMutants ? CheckFailed(id, test) : Passed(id)));
+            }
 
-            Assert.That(search.FastestOf(new[] { "B", "C" }), Is.EqualTo(new[] { "C" }));
-            Assert.That(search.FastestOf(Array.Empty<string>()), Is.Empty);
+            Assert.That(rounds, Is.EqualTo(new[] { "F.A=0", "without F.A", "F.A=0" }));
+            Assert.That(settled, Is.EqualTo(new[] { "F.A 0 Killed" }));
+            Assert.That(search.IsEditorBroken, Is.False);
+        }
+
+        /// <summary>
+        /// Right after a round in which a check failed, the tests that failed run without mutants, also those whose code only threw. No
+        /// other test runs then, because its mutant could leave something behind that fails them.
+        /// </summary>
+        [Test]
+        public void Next_CheckFailed_RunsAllThatFailedWithoutMutants()
+        {
+            Test("F.A", 0, 10);
+            Test("F.B", 1, 11);
+            Test("F.C", 2, 12);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => id == 0 ? CheckFailed(0, test) : id == 1 ? Threw(1, test) : Passed(id));
+
+            SearchRound round = search.NextOrNull();
+            IReadOnlyList<string> settled = Record(search, round, (test, id) => Passed(id));
+
+            Assert.That(Described(round), Is.EqualTo("without F.A,F.B"));
+            Assert.That((round.MutantOf("F.A"), round.MutantOf("F.B")), Is.EqualTo((0, 1)));
+            Assert.That(settled, Is.EqualTo(new[] { "F.B 1 Killed" }));
+            Assert.That(Described(search.NextOrNull()), Is.EqualTo("F.A=0,F.B=11,F.C=12"));
+        }
+
+        /// <summary>
+        /// The search does not end before a test that failed with its last mutant has passed without one, because its failure would not
+        /// count.
+        /// </summary>
+        [Test]
+        public void Next_LastMutantFailed_RunsTheTestWithoutIt()
+        {
+            Test("F.A", 0);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => Threw(0, test));
+
+            SearchRound round = search.NextOrNull();
+            IReadOnlyList<string> settled = Record(search, round, (test, id) => Passed(id));
+
+            Assert.That(Described(round), Is.EqualTo("without F.A"));
+            Assert.That(settled, Is.EqualTo(new[] { "F.A 0 Killed" }));
+            Assert.That(search.NextOrNull(), Is.Null);
+        }
+
+        /// <summary>
+        /// When tests also fail without a mutant, one of the mutants has left the Editor in a bad state. The mutant of the first failure is
+        /// the closest to the cause: it is recorded as a runtime error and does not come back. The other failures do not count, so the next
+        /// Editor tries those mutants again.
+        /// </summary>
+        [Test]
+        public void Record_TestsFailWithoutAMutant_BlamesTheFirstFailure()
+        {
+            Test("F.A", 0);
+            Test("F.B", 1);
+            Test("F.C", 2);
+            Test("F.D", 3);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => id == 0 ? Passed(0) : CheckFailed(id, test));
+
+            SearchRound round = search.NextOrNull();
+            List<(string Test, MutantResultData Result)> results = round.Tests.OrderByDescending(test => test)
+                .Select(test => (test, test == "F.D" ? Passed(3) : CheckFailed(round.MutantOf(test), test))).ToList();
+            IReadOnlyList<(string Test, MutantResultData Result)> settled = search.Record(round, results, true);
+
+            Assert.That(search.IsEditorBroken, Is.True);
+            Assert.That(
+                settled.Select(result => (result.Test, result.Result.id, result.Result.outcome)),
+                Is.EqualTo(new[] { ("F.B", 1, RunnerOutcome.RuntimeError) }));
+            Assert.That(settled[0].Result.failedTests, Is.Empty);
+            Assert.That(settled[0].Result.detail, Does.Contain("also fail without it"));
+            Assert.That(search.FailedWithoutMutants, Is.EquivalentTo(new[] { "F.B", "F.C" }));
+        }
+
+        /// <summary>
+        /// Tests that failed without a mutant at the end of the last Editor run before anything else. One that fails there too cannot run
+        /// without other tests before it, so the search goes on without it and does not ask for another Editor.
+        /// </summary>
+        [Test]
+        public void RunAloneFirst_FailsAgain_IsLeftOut()
+        {
+            Test("F.A", 0);
+            Test("F.B", 1);
+            Test("F.C", 2);
+            UselessTestSearch search = Search();
+            search.RunAloneFirst(new[] { "F.B", "F.A", "Unknown" });
+
+            SearchRound first = search.NextOrNull();
+            IReadOnlyList<string> settled = Record(search, first, (test, id) => test == "F.A" ? CheckFailed(-1, test) : Passed(-1));
+
+            Assert.That(Described(first), Is.EqualTo("without F.A,F.B"));
+            Assert.That(settled, Is.Empty);
+            Assert.That(search.FailedWithoutMutants, Is.EqualTo(new[] { "F.A" }));
+            Assert.That(search.IsEditorBroken, Is.False);
+            Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "F.B=1,F.C=2" }));
+        }
+
+        /// <summary>
+        /// A test that did not run although the round ran to its end cannot run by its name, so it does not come back. When the round was
+        /// cancelled, the tests that had not had their turn stay in the search.
+        /// </summary>
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void Record_TestDidNotRun_ComesBackOnlyAfterACancelledRound(bool isComplete, bool comesBack)
+        {
+            Test("F.A", 0, 1);
+            UselessTestSearch search = Search();
+
+            search.Record(search.NextOrNull(), Array.Empty<(string, MutantResultData)>(), isComplete);
+
+            Assert.That(search.NextOrNull() != null, Is.EqualTo(comesBack));
+        }
+
+        /// <summary>
+        /// A test that was tried with enough mutants does not run again, although it reaches more.
+        /// </summary>
+        [Test]
+        public void Next_TestTriedWithEnoughMutants_IsLeftOut()
+        {
+            Test("F.A", Enumerable.Range(0, 2 * UselessTestSearch.EnoughMutants).ToArray());
+
+            Assert.That(Rounds(Search(), (test, id) => Passed(id)).Count, Is.EqualTo(UselessTestSearch.EnoughMutants));
+        }
+
+        /// <summary>
+        /// A later launch of the Editor goes on with the mutants that a test has not met.
+        /// </summary>
+        [Test]
+        public void Continue_TestHasMetMutants_GoesOnWithTheOthers()
+        {
+            Test("F.A", 0, 1, 2);
+            UselessTestSearch search = Search();
+
+            search.Continue("F.A", 2, new[] { 0, 2 });
+            search.Continue("Unknown", 1, new[] { 0 });
+
+            Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=1" }));
         }
 
         /// <summary>
@@ -230,57 +388,109 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(UselessTestSearch.TestsLeft(tests, results), Is.EqualTo(new[] { "Left", "Threw" }));
         }
 
-        // Test A reaches all the mutants, the last of them alone. The other two tests reach the rest too.
-        private static UselessTestSearch SearchWithSharedMutants(out int[] plan, out int[] ownMutants)
+        // Adds a test, whose fixture is the part of the name before the dot, with the mutants that it reaches itself.
+        private void Test(string name, params int[] mutants)
         {
-            int ownCount = UselessTestSearch.EnoughMutants - UselessTestSearch.SharedMutants;
-            int[] shared = Enumerable.Range(0, UselessTestSearch.EnoughMutants).ToArray();
-            ownMutants = Enumerable.Range(shared.Length, ownCount).ToArray();
-            plan = shared.Concat(ownMutants).ToArray();
-            return SearchWithEqualTests(0.1, ("A", plan), ("Shared1", shared), ("Shared2", shared));
+            setups.Add(new TestSetup { Name = name, Fixture = name.Substring(0, name.IndexOf('.')), Own = mutants });
         }
 
-        private static TestRecordData Tried(string name, int count)
+        // The one-time setup of the fixture reaches the mutants.
+        private void Around(string fixture, params int[] mutants)
         {
-            return new TestRecordData { fullName = name, reached = 500, tried = count };
+            setups.Where(test => test.Fixture == fixture).ToList().ForEach(test => test.Around = mutants);
         }
 
-        // Runs the next step, in which every test passes, and returns its mutant.
-        private static int TakeStep(UselessTestSearch search, int[] plan)
+        private UselessTestSearch Search()
         {
-            SearchStep step = search.NextOrNull(plan, 0);
-            int id = plan[step.Position];
-            search.Record(id, step.Selection.Names, Array.Empty<string>());
-            return id;
-        }
-
-        private static UselessTestSearch SearchWithEqualTests(double seconds, params (string Name, int[] Mutants)[] tests)
-        {
-            return Search(tests.ToDictionary(test => test.Name, test => seconds), tests);
-        }
-
-        private static UselessTestSearch Search(Dictionary<string, double> seconds, params (string Name, int[] Mutants)[] tests)
-        {
-            int mutantCount = Math.Max(MutantCount, tests.SelectMany(test => test.Mutants).DefaultIfEmpty(0).Max() + 1);
-            ReachRecorder recorder = new ReachRecorder(mutantCount, true);
-            foreach ((string name, int[] mutants) in tests)
+            int mutantCount = setups.SelectMany(test => test.Own.Concat(test.Around)).Max() + 1;
+            ReachRecorder recorder = new ReachRecorder(mutantCount, false);
+            foreach (IGrouping<string, TestSetup> fixture in setups.GroupBy(test => test.Fixture))
             {
-                bool[] reached = new bool[mutantCount];
-                foreach (int id in mutants)
+                recorder.SuiteStarted(new bool[mutantCount]);
+                bool[] around = Marks(mutantCount, fixture.First().Around);
+                foreach (TestSetup test in fixture)
                 {
-                    reached[id] = true;
+                    recorder.TestStarted(around);
+                    recorder.TestFinished(test.Name, Marks(mutantCount, test.Own));
                 }
 
-                recorder.TestFinished(name, reached);
+                recorder.SuiteFinished(fixture.Key, fixture.Select(test => test.Name), false, new bool[mutantCount]);
             }
 
-            string[] names = tests.Select(test => test.Name).Append("Other").ToArray();
-            recorder.TestFinished("Other", new bool[mutantCount]);
-            MutantRecordData[] mutantRecords = Enumerable.Range(0, mutantCount)
-                .Select(id => new MutantRecordData { id = id, relativePath = id < 2 ? "A.cs" : "B.cs", mutatorName = id < 2 ? "Block" : "Equality" })
+            string[] names = setups.Select(test => test.Name).ToArray();
+            TestReach reach = recorder.Finish(names, Array.Empty<string>(), true, new bool[mutantCount]);
+            MutantRecordData[] mutants = Enumerable.Range(0, mutantCount)
+                .Select(id => new MutantRecordData { id = id, kind = kinds.TryGetValue(id, out string kind) ? kind : "Other", mutatorName = "Any", relativePath = "A.cs" })
                 .ToArray();
-            return new UselessTestSearch(
-                recorder.Finish(names, Array.Empty<string>(), true, new bool[mutantCount]), names.ToDictionary(name => name, name => seconds.TryGetValue(name, out double own) ? own : 1), mutantRecords);
+            return new UselessTestSearch(reach, setups.ToDictionary(test => test.Name, test => test.Seconds), mutants, Enumerable.Range(0, mutantCount).ToArray(), GuardSeconds);
+        }
+
+        private static bool[] Marks(int mutantCount, int[] mutants)
+        {
+            return Enumerable.Range(0, mutantCount).Select(mutants.Contains).ToArray();
+        }
+
+        // Runs the search to its end, with every test passing without mutants and ending as resultOf says for its name and its mutant
+        // otherwise. Returns the rounds as Described does.
+        private static IReadOnlyList<string> Rounds(UselessTestSearch search, Func<string, int, MutantResultData> resultOf)
+        {
+            List<string> rounds = new List<string>();
+            for (SearchRound round = search.NextOrNull(); round != null; round = search.NextOrNull())
+            {
+                rounds.Add(Described(round));
+                bool hasMutants = round.HasMutants;
+                Record(search, round, (test, id) => hasMutants ? resultOf(test, id) : Passed(id));
+            }
+
+            return rounds;
+        }
+
+        // Such as "F.A=0,F.B=1", or "without F.A,F.B".
+        private static string Described(SearchRound round)
+        {
+            string[] tests = round.Tests.OrderBy(test => test).ToArray();
+            return round.HasMutants ? string.Join(",", tests.Select(test => test + "=" + round.MutantOf(test))) : "without " + string.Join(",", tests);
+        }
+
+        // Every test of the round ends as resultOf says. Returns the results that count, such as "F.A 0 Killed".
+        private static IReadOnlyList<string> Record(UselessTestSearch search, SearchRound round, Func<string, int, MutantResultData> resultOf)
+        {
+            List<(string, MutantResultData)> results =
+                round.Tests.OrderBy(test => test).Select(test => (test, resultOf(test, round.MutantOf(test)))).ToList();
+            return search.Record(round, results, true).Select(settled => settled.Test + " " + settled.Result.id + " " + settled.Result.outcome).ToList();
+        }
+
+        private static MutantResultData Passed(int id)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.Survived, total = 1, passed = 1 };
+        }
+
+        private static MutantResultData Threw(int id, string test)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.Killed, failedTests = new[] { test }, total = 1, passed = 0 };
+        }
+
+        private static MutantResultData Hung(int id, string test)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.TimeoutGuard, failedTests = new[] { test }, total = 1, passed = 0 };
+        }
+
+        private static MutantResultData CheckFailed(int id, string test)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.Killed, failedTests = new[] { test }, failedByCheck = new[] { test }, total = 1, passed = 0 };
+        }
+
+        private sealed class TestSetup
+        {
+            public string Name { get; set; }
+
+            public string Fixture { get; set; }
+
+            public int[] Own { get; set; }
+
+            public int[] Around { get; set; } = Array.Empty<int>();
+
+            public double Seconds { get; set; } = 0.1;
         }
     }
 }

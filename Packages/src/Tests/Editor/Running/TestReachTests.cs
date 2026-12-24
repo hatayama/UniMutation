@@ -57,11 +57,11 @@ namespace UniMutation.Editor.Tests.Running
             recorder.TestStarted(Reached(0));
             recorder.TestFinished("A.First", Reached());
             Run(recorder, "A.Second", Reached());
-            recorder.SuiteFinished(new[] { "A.First", "A.Second" }, false, Reached(1));
+            recorder.SuiteFinished("Suite", new[] { "A.First", "A.Second" }, false, Reached(1));
             recorder.SuiteStarted(Reached());
             Run(recorder, "B.Only", Reached(2));
-            recorder.SuiteFinished(new[] { "B.Only" }, false, Reached());
-            recorder.SuiteFinished(new[] { "A.First", "A.Second", "B.Only" }, false, Reached());
+            recorder.SuiteFinished("Suite", new[] { "B.Only" }, false, Reached());
+            recorder.SuiteFinished("Suite", new[] { "A.First", "A.Second", "B.Only" }, false, Reached());
             TestReach reach = recorder.Finish(new[] { "A.First", "A.Second", "B.Only" }, NoFailures, true, Reached());
 
             Assert.That(reach.SelectFor(0).Names, Is.EqualTo(new[] { "A.First", "A.Second" }));
@@ -80,11 +80,11 @@ namespace UniMutation.Editor.Tests.Running
             recorder.SuiteStarted(Reached(0));
             recorder.SuiteStarted(Reached(1));
             Run(recorder, "A.Only", Reached());
-            recorder.SuiteFinished(new[] { "A.Only" }, false, Reached());
-            recorder.SuiteFinished(new[] { "A.Only" }, false, Reached());
+            recorder.SuiteFinished("Suite", new[] { "A.Only" }, false, Reached());
+            recorder.SuiteFinished("Suite", new[] { "A.Only" }, false, Reached());
             recorder.SuiteStarted(Reached());
             Run(recorder, "B.Only", Reached());
-            recorder.SuiteFinished(new[] { "B.Only" }, false, Reached());
+            recorder.SuiteFinished("Suite", new[] { "B.Only" }, false, Reached());
             TestReach reach = recorder.Finish(new[] { "A.Only", "B.Only" }, NoFailures, true, Reached(2));
 
             foreach (int everywhere in new[] { 0, 2 })
@@ -107,8 +107,8 @@ namespace UniMutation.Editor.Tests.Running
             recorder.SuiteStarted(Reached());
             recorder.SuiteStarted(Reached(0));
             Run(recorder, "A.Only", Reached());
-            recorder.SuiteFinished(new[] { "A.Only" }, false, Reached(1));
-            recorder.SuiteFinished(new[] { "A.Only" }, true, Reached(0));
+            recorder.SuiteFinished("Suite", new[] { "A.Only" }, false, Reached(1));
+            recorder.SuiteFinished("Suite", new[] { "A.Only" }, true, Reached(0));
             TestReach reach = recorder.Finish(new[] { "A.Only" }, NoFailures, true, Reached(2));
 
             Assert.That(new[] { 0, 1, 2 }.Select(id => reach.SelectFor(id).Count), Is.EqualTo(new[] { 0, 1, 0 }));
@@ -197,6 +197,49 @@ namespace UniMutation.Editor.Tests.Running
             TestReach reach = recorder.Finish(new[] { "T.A(1)", "T.A(1)", "T.B" }, new[] { "T.A(1)" }, true, Reached());
 
             Assert.That(reach.SelectFor(0).Count, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// A mutant that only the tests run can be switched on for one of them. One that the one-time setup of their fixture runs, also
+        /// when a test runs it too, has to be on for the whole fixture. What runs around several fixtures is left out.
+        /// </summary>
+        [Test]
+        public void MutantsAround_AreThoseOfTheSetupsOfTheFixture()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            recorder.SuiteStarted(Reached(2));
+            recorder.TestStarted(Reached(0));
+            recorder.TestFinished("F.A", Reached(0, 1));
+            Run(recorder, "F.B", Reached());
+            recorder.SuiteFinished("F", new[] { "F.A", "F.B" }, false, Reached());
+            recorder.SuiteFinished("Namespace", new[] { "F.A", "F.B" }, true, Reached(2));
+            TestReach reach = recorder.Finish(new[] { "F.A", "F.B" }, NoFailures, true, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(reach.MutantsAround("F.A"), Is.EqualTo(new[] { 0 }));
+            Assert.That(reach.MutantsOf("F.B"), Is.EqualTo(new[] { 0 }));
+            Assert.That(reach.MutantsAround("F.B"), Is.EqualTo(new[] { 0 }));
+        }
+
+        /// <summary>
+        /// The suite of a fixture is the outermost one that holds only its tests: a fixture with arguments has a suite around those
+        /// for each of them.
+        /// </summary>
+        [Test]
+        public void FixtureOf_IsTheOutermostSuiteOfTheFixture()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            recorder.SuiteStarted(Reached());
+            recorder.SuiteStarted(Reached());
+            Run(recorder, "F(1).A", Reached(0));
+            recorder.SuiteFinished("F(1)", new[] { "F(1).A" }, false, Reached());
+            recorder.SuiteFinished("F", new[] { "F(1).A" }, false, Reached());
+            recorder.SuiteFinished("Namespace", new[] { "F(1).A" }, true, Reached());
+            TestReach reach = recorder.Finish(new[] { "F(1).A" }, NoFailures, true, Reached());
+
+            Assert.That(reach.FixtureOf("F(1).A"), Is.EqualTo("F"));
         }
 
         private static void Run(ReachRecorder recorder, string name, bool[] inside)

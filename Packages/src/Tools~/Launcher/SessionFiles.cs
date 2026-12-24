@@ -31,11 +31,11 @@ namespace UniMutation.Launcher
         public string BackupDirectory => Path.Combine(SessionDirectory, "backup");
 
         /// <summary>
-        /// The position of the next mutant in the plan, or -1 when there is no readable state yet.
+        /// How many results the runner has recorded, or -1 when there is no readable state yet.
         /// </summary>
-        public int NextIndex()
+        public int Recorded()
         {
-            return FileRetry.Read(ReadNextIndex, -1);
+            return FileRetry.Read(ReadRecorded, -1);
         }
 
         /// <summary>
@@ -60,15 +60,15 @@ namespace UniMutation.Launcher
             return FileRetry.Read(ReadOutputDirectory, null);
         }
 
-        private int ReadNextIndex()
+        private int ReadRecorded()
         {
             using JsonDocument? state = ReadState();
-            if (state == null || !state.RootElement.TryGetProperty("nextIndex", out JsonElement value) || !value.TryGetInt32(out int index))
+            if (state == null || !state.RootElement.TryGetProperty("recorded", out JsonElement value) || !value.TryGetInt32(out int recorded))
             {
                 return -1;
             }
 
-            return index;
+            return recorded;
         }
 
         private string? ReadOutputDirectory()

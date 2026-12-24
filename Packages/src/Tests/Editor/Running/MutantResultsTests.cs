@@ -32,6 +32,8 @@ namespace UniMutation.Editor.Tests.Running
         [TestCase(RunnerOutcome.TimeoutGuard, "A", RunnerOutcome.Killed, "B", RunnerOutcome.TimeoutGuard, "A,B")]
         [TestCase(RunnerOutcome.Killed, "A", RunnerOutcome.Crash, "", RunnerOutcome.Killed, "A")]
         [TestCase(RunnerOutcome.Survived, "", RunnerOutcome.Crash, "", RunnerOutcome.Crash, "")]
+        [TestCase(RunnerOutcome.RuntimeError, "", RunnerOutcome.Survived, "", RunnerOutcome.RuntimeError, "")]
+        [TestCase(RunnerOutcome.RuntimeError, "", RunnerOutcome.Killed, "B", RunnerOutcome.Killed, "B")]
         public void Add_SameMutant_JoinsTheParts(string first, string firstFailed, string second, string secondFailed, string outcome, string failed)
         {
             List<MutantResultData> results = new List<MutantResultData> { Result(1, first, Split(firstFailed)) };
@@ -72,6 +74,21 @@ namespace UniMutation.Editor.Tests.Running
             timeout.lastStartedTest = "B";
 
             MutantResults.Add(results, timeout);
+
+            Assert.That(DetectingTests.Of(results[0]), Is.EqualTo(new[] { "A", "B" }));
+        }
+
+        /// <summary>
+        /// The other way round, a test that detected the mutant is credited although another part had been stopped before.
+        /// </summary>
+        [Test]
+        public void Add_KilledAfterTimeout_CreditsBothTests()
+        {
+            MutantResultData timeout = Result(1, RunnerOutcome.TimeoutWatchdog);
+            timeout.lastStartedTest = "A";
+            List<MutantResultData> results = new List<MutantResultData> { timeout };
+
+            MutantResults.Add(results, Result(1, RunnerOutcome.Killed, "B"));
 
             Assert.That(DetectingTests.Of(results[0]), Is.EqualTo(new[] { "A", "B" }));
         }
