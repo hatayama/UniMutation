@@ -19,7 +19,6 @@ namespace UniMutation.Editor.Running
             RequireNext(state, result.id);
             state.results.Add(result);
             state.nextIndex += 1;
-            state.recorded += 1;
         }
 
         /// <summary>

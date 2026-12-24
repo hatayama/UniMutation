@@ -36,6 +36,9 @@ namespace UniMutation.Editor.Session
 
         public string StatePath => InSession("state.json");
 
+        /// <summary>Holds one line per result, in the order they were recorded.</summary>
+        public string ResultsPath => InSession("results.jsonl");
+
         public string ManifestPath => InSession("manifest.json");
 
         public string BackupDirectory => InSession("backup");

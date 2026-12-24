@@ -31,15 +31,15 @@ namespace UniMutation.E2E.Tests
         // The outcomes alone would be the same if every mutant ran with all the tests.
         private static void CheckTestCounts(string output, List<string> failures)
         {
-            string path = Path.Combine(output, "session", "state.json");
+            string path = Path.Combine(output, "session", "report-input.json");
             if (!File.Exists(path))
             {
                 failures.Add(path + " was not written");
                 return;
             }
 
-            using JsonDocument state = JsonDocument.Parse(File.ReadAllText(path));
-            Dictionary<int, int> totals = state.RootElement.GetProperty("results").EnumerateArray()
+            using JsonDocument report = JsonDocument.Parse(File.ReadAllText(path));
+            Dictionary<int, int> totals = report.RootElement.GetProperty("results").EnumerateArray()
                 .ToDictionary(result => result.GetProperty("id").GetInt32(), result => result.GetProperty("total").GetInt32());
             Dictionary<string, int> expected = new Dictionary<string, int>
             {
@@ -50,7 +50,7 @@ namespace UniMutation.E2E.Tests
                 ["a / 4"] = 1,
                 ["a / 5"] = 0,
             };
-            foreach (JsonElement mutant in state.RootElement.GetProperty("catalog").EnumerateArray())
+            foreach (JsonElement mutant in report.RootElement.GetProperty("mutants").EnumerateArray())
             {
                 string replacement = mutant.GetProperty("replacement").GetString()!;
                 int id = mutant.GetProperty("id").GetInt32();

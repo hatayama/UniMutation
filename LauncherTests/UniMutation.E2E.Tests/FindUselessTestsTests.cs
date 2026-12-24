@@ -79,13 +79,14 @@ namespace UniMutation.E2E.Tests
                 string idle = string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code"));
                 StringAssert.Contains(idle, "ConstLimit_IsFifteen");
                 StringAssert.Contains(idle, "SharedSetup_ChecksNothing", "a setup that the fixtures of a namespace share counts for its tests");
-                using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
-                int ran = state.RootElement.GetProperty("results").GetArrayLength();
-                int planned = state.RootElement.GetProperty("plan").EnumerateArray().Select(id => id.GetInt32()).Distinct().Count();
+                using JsonDocument report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "report-input.json")));
+                int ran = report.RootElement.GetProperty("results").GetArrayLength();
+                int planned = report.RootElement.GetProperty("mutants").EnumerateArray()
+                    .Count(mutant => mutant.GetProperty("status").GetString() == "Pending");
                 // Not fewer, because the tests that check nothing meet all their mutants, and the order depends on how long tests take.
                 Assert.IsTrue(ran * 3 < planned * 2, ran + " of " + planned + " mutants ran");
                 // It runs for three updates, and the handler in each of them.
-                int reached = state.RootElement.GetProperty("tests").EnumerateArray()
+                int reached = report.RootElement.GetProperty("tests").EnumerateArray()
                     .Single(test => test.GetProperty("fullName").GetString()!.EndsWith(".FrameTarget_WaitsFrames", StringComparison.Ordinal))
                     .GetProperty("reached").GetInt32();
                 Assert.AreEqual(1, reached, "the mutants that a test of several updates reaches");

@@ -115,7 +115,6 @@ namespace UniMutation.Editor.Tests.Running
                 state.results.Select(result => (result.id, result.outcome, result.lastStartedTest)),
                 Is.EqualTo(new[] { (9, RunnerOutcome.TimeoutWatchdog, "T.B") }));
             Assert.That(state.stopped, Is.EqualTo(new[] { 9 }));
-            Assert.That(state.recorded, Is.EqualTo(1));
             Assert.That(state.currentId, Is.EqualTo(SessionState.NothingRunning));
             Assert.That(state.nextIndex, Is.EqualTo(0), "a search does not go through the plan");
         }

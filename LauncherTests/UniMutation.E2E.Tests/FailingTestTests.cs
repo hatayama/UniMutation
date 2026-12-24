@@ -49,8 +49,8 @@ namespace UniMutation.E2E.Tests
                     SummarySection.Read(Path.Combine(output, "summary.md"), "## Tests left out because they fail without mutants"));
                 CollectionAssert.AreEqual(
                     OutcomeRows.Expected(project, "expected-outcomes.tsv"), OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
-                using JsonDocument state = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "state.json")));
-                List<string> detectors = state.RootElement.GetProperty("results").EnumerateArray()
+                using JsonDocument report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "report-input.json")));
+                List<string> detectors = report.RootElement.GetProperty("results").EnumerateArray()
                     .SelectMany(mutant => mutant.GetProperty("failedTests").EnumerateArray())
                     .Select(test => test.GetString()!)
                     .ToList();

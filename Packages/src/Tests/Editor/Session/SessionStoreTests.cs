@@ -5,26 +5,27 @@ using System.Linq;
 using NUnit.Framework;
 using UniMutation.Editor.Protocol;
 using UniMutation.Editor.Session;
+using UnityEngine;
+using SessionState = UniMutation.Editor.Session.SessionState;
 
 namespace UniMutation.Editor.Tests.Session
 {
     public class SessionStoreTests
     {
-        private string directory = "";
-        private string path = "";
+        private SessionPaths paths;
 
         [SetUp]
         public void SetUp()
         {
-            directory = Path.Combine(Path.GetTempPath(), "unimutation-store-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
-            path = Path.Combine(directory, "state.json");
+            paths = new SessionPaths(Path.Combine(Path.GetTempPath(), "unimutation-store-" + Guid.NewGuid().ToString("N")));
+            Directory.CreateDirectory(paths.SessionDirectory);
+            WriteResponse();
         }
 
         [TearDown]
         public void TearDown()
         {
-            Directory.Delete(directory, true);
+            Directory.Delete(paths.ProjectRoot, true);
         }
 
         /// <summary>
@@ -34,12 +35,12 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void SaveThenLoad_RoundTripsEveryValue()
         {
-            SessionStore.Save(path, FullState());
+            SessionStore.Save(paths, FullState());
 
-            SessionState loaded = SessionStore.LoadOrNull(path);
+            SessionState loaded = SessionStore.LoadOrNull(paths);
 
             Assert.That(loaded, Is.Not.Null);
-            Assert.That(loaded.schemaVersion, Is.EqualTo(4));
+            Assert.That(loaded.schemaVersion, Is.EqualTo(5));
             Assert.That(loaded.phase, Is.EqualTo(SessionState.Running));
             Assert.That(loaded.targetAssemblies, Is.EqualTo(new[] { "Core", "Game" }));
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
@@ -67,12 +68,12 @@ namespace UniMutation.Editor.Tests.Session
                 new[] { mutant.id, mutant.startLine, mutant.startColumn, mutant.endLine, mutant.endColumn },
                 Is.EqualTo(new[] { 7, 3, 4, 5, 6 }));
             MutantResultData result = loaded.results[0];
-            Assert.That(new[] { result.outcome, result.lastStartedTest, result.guardKind, result.detail }, Is.EqualTo(new[] { "Killed", "T.A", "Loop", "d" }));
+            Assert.That(new[] { result.outcome, result.lastStartedTest, result.guardKind, result.detail }, Is.EqualTo(new[] { "Killed", "T.A", "Loop", "d\r\ne\n" }));
             Assert.That(result.failedTests, Is.EqualTo(new[] { "T.A" }));
             Assert.That(result.failedByCheck, Is.EqualTo(new[] { "T.A" }));
             Assert.That(new[] { result.id, result.total, result.passed, result.stoppedBySetUp }, Is.EqualTo(new[] { 7, 14, 13, 2 }));
             Assert.That(result.durationMs, Is.EqualTo(1234L));
-            Assert.That(loaded.recorded, Is.EqualTo(8));
+            Assert.That(loaded.recorded, Is.EqualTo(1));
             Assert.That(loaded.met[0].test, Is.EqualTo(0));
             Assert.That(loaded.met[0].mutants, Is.EqualTo(new[] { 2, 9 }));
             Assert.That(loaded.stopped, Is.EqualTo(new[] { 5 }));
@@ -85,7 +86,7 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void LoadOrNull_NoFile_IsNull()
         {
-            Assert.That(SessionStore.LoadOrNull(path), Is.Null);
+            Assert.That(SessionStore.LoadOrNull(paths), Is.Null);
         }
 
         /// <summary>
@@ -97,9 +98,9 @@ namespace UniMutation.Editor.Tests.Session
         {
             SessionState state = FullState();
             state.schemaVersion = 2;
-            SessionStore.Save(path, state);
+            SessionStore.Save(paths, state);
 
-            Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(path));
+            Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(paths));
         }
 
         /// <summary>
@@ -109,13 +110,14 @@ namespace UniMutation.Editor.Tests.Session
         public void Save_Twice_ReplacesTheState()
         {
             SessionState state = FullState();
-            SessionStore.Save(path, state);
+            SessionStore.Save(paths, state);
             state.nextIndex = 2;
 
-            SessionStore.Save(path, state);
+            SessionStore.Save(paths, state);
 
-            Assert.That(SessionStore.LoadOrNull(path).nextIndex, Is.EqualTo(2));
-            Assert.That(Directory.GetFiles(directory), Is.EqualTo(new[] { path }));
+            Assert.That(SessionStore.LoadOrNull(paths).nextIndex, Is.EqualTo(2));
+            Assert.That(
+                Directory.GetFiles(paths.SessionDirectory), Is.EquivalentTo(new[] { paths.StatePath, paths.ResultsPath, paths.PrepareResponsePath }));
         }
 
         /// <summary>
@@ -124,13 +126,113 @@ namespace UniMutation.Editor.Tests.Session
         [Test]
         public void Save_WritesTheFieldsThatTheLauncherReads()
         {
-            SessionStore.Save(path, FullState());
+            SessionStore.Save(paths, FullState());
 
-            string[] lines = File.ReadAllLines(path);
+            string[] lines = File.ReadAllLines(paths.StatePath);
 
             Assert.That(lines.Length, Is.EqualTo(1));
-            Assert.That(lines[0], Does.Contain("\"recorded\":8,"));
+            Assert.That(lines[0], Does.Contain("\"recorded\":1,"));
             Assert.That(lines[0], Does.Contain("\"outputDirectory\":\"/reports/run\""));
+        }
+
+        /// <summary>
+        /// The state is written before and after every mutant, so what is written then must not grow with the mutants and their results.
+        /// </summary>
+        [Test]
+        public void Save_WithManyMutantsAndResults_WritesASmallState()
+        {
+            SessionState state = FullState();
+            SessionStore.Save(paths, state);
+            long before = new FileInfo(paths.StatePath).Length;
+            state.catalog.AddRange(Enumerable.Range(100, 100).Select(id => new MutantRecordData { id = id }));
+            state.results.AddRange(Enumerable.Range(100, 100).Select(id => new MutantResultData { id = id }));
+
+            SessionStore.Save(paths, state);
+
+            Assert.That(new FileInfo(paths.StatePath).Length, Is.LessThan(before + 10));
+        }
+
+        /// <summary>
+        /// Each save adds the results since the last one behind the others, also in another Editor.
+        /// </summary>
+        [Test]
+        public void Save_NewResults_AreAddedToTheEarlierOnes()
+        {
+            SessionStore.Save(paths, StateWithResults(1, 2));
+
+            SessionState next = SessionStore.LoadOrNull(paths);
+            next.results.Add(new MutantResultData { id = 3 });
+            SessionStore.Save(paths, next);
+            next.results.Add(new MutantResultData { id = 2 });
+            SessionStore.Save(paths, next);
+
+            Assert.That(File.ReadAllLines(paths.ResultsPath).Length, Is.EqualTo(4));
+            Assert.That(SessionStore.LoadOrNull(paths).results.Select(result => result.id), Is.EqualTo(new[] { 1, 2, 3, 2 }));
+        }
+
+        /// <summary>
+        /// A save that fails at the results leaves the previous state, because a state that counts results which are not there cannot be
+        /// continued.
+        /// </summary>
+        [Test]
+        public void Save_ResultsCannotBeWritten_KeepsThePreviousState()
+        {
+            SessionState state = new SessionState { nextIndex = 1 };
+            SessionStore.Save(paths, state);
+            Directory.CreateDirectory(paths.ResultsPath);
+            state.nextIndex = 2;
+            state.results.Add(new MutantResultData { id = 1 });
+
+            Assert.Catch(() => SessionStore.Save(paths, state));
+
+            Assert.That(SessionStore.LoadOrNull(paths).nextIndex, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// An Editor that is killed between the two files of a save leaves results that its state does not know of, and the last one can be
+        /// cut off. Its mutant is recorded as the one that was running, so the results are dropped, or it would have two.
+        /// </summary>
+        [TestCase("{\"id\":3}\n")]
+        [TestCase("{\"id\":3}\n{\"id\":4,\"outc")]
+        [TestCase("{\"id\":3,\"outc")]
+        public void LoadOrNull_ResultsThatTheStateDoesNotCount_AreDropped(string rest)
+        {
+            SessionStore.Save(paths, StateWithResults(1, 2));
+            File.AppendAllText(paths.ResultsPath, rest);
+
+            SessionState next = SessionStore.LoadOrNull(paths);
+            int[] loaded = next.results.Select(result => result.id).ToArray();
+            next.results.Add(new MutantResultData { id = 5 });
+            SessionStore.Save(paths, next);
+
+            Assert.That(loaded, Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(SessionStore.LoadOrNull(paths).results.Select(result => result.id), Is.EqualTo(new[] { 1, 2, 5 }));
+        }
+
+        /// <summary>
+        /// A state that counts more results than there are was not written by a run, and going on would report mutants as not run.
+        /// </summary>
+        [Test]
+        public void LoadOrNull_FewerResultsThanTheStateCounts_Throws()
+        {
+            SessionStore.Save(paths, StateWithResults(1, 2));
+            File.WriteAllLines(paths.ResultsPath, File.ReadAllLines(paths.ResultsPath).Take(1));
+
+            InvalidDataException exception = Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(paths));
+
+            Assert.That(exception.Message, Does.Contain("1 of 2"));
+        }
+
+        private static SessionState StateWithResults(params int[] ids)
+        {
+            return new SessionState { results = ids.Select(id => new MutantResultData { id = id }).ToList() };
+        }
+
+        // The worker writes it before the first save, and the list of mutants is read from there.
+        private void WriteResponse()
+        {
+            PrepareResponseData response = new PrepareResponseData { mutants = FullState().catalog.ToArray() };
+            File.WriteAllText(paths.PrepareResponsePath, JsonUtility.ToJson(response));
         }
 
         private static SessionState FullState()
@@ -156,7 +258,6 @@ namespace UniMutation.Editor.Tests.Session
                 currentCancelReason = SessionState.CancelRunDeadline,
                 attempt = 4,
                 baselineTotal = 14,
-                recorded = 8,
                 met = { new MetMutantsData { test = 0, mutants = new[] { 2, 9 } } },
                 stopped = { 5 },
                 doubtful = { 0 },
@@ -176,7 +277,7 @@ namespace UniMutation.Editor.Tests.Session
                     {
                         id = 7, outcome = "Killed", failedTests = new[] { "T.A" }, failedByCheck = new[] { "T.A" }, lastStartedTest = "T.A", total = 14, passed = 13,
                         stoppedBySetUp = 2,
-                        durationMs = 1234, guardKind = "Loop", detail = "d",
+                        durationMs = 1234, guardKind = "Loop", detail = "d\r\ne\n",
                     },
                 },
                 failureReason = "reason",

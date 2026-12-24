@@ -83,7 +83,7 @@ namespace UniMutation.Editor
 
         private static void RunSession(CommandLineOptions options, SessionPaths paths)
         {
-            SessionState state = SessionStore.LoadOrNull(paths.StatePath);
+            SessionState state = SessionStore.LoadOrNull(paths);
             if (state == null)
             {
                 // The worker rewrites the sources before the state is saved, so an Editor that died in between leaves
