@@ -43,8 +43,13 @@ namespace UniMutation.E2E.Tests
                 Directory.Delete(output, true);
             }
 
-            // An earlier run's record would pass the check on its own.
-            File.Delete(LastRunPath(project));
+            // An earlier run's record would pass the check on its own. In a project that no run has touched its folder is missing too,
+            // and then deleting the file would throw.
+            if (File.Exists(LastRunPath(project)))
+            {
+                File.Delete(LastRunPath(project));
+            }
+
             SampleBackup backup = SampleBackup.Take(project, unity);
             WholeRun run = new WholeRun(project, output, new List<string>());
             try
