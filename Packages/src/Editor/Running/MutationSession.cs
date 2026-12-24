@@ -775,7 +775,7 @@ namespace UniMutation.Editor.Running
             HashSet<string> ran = new HashSet<string>(selection.Names.Except(failures.Stopped));
             foreach (TestRecordData test in state.tests.Where(test => ran.Contains(test.fullName)))
             {
-                test.tried += 1;
+                test.TakeTried();
             }
         }
 
@@ -804,7 +804,7 @@ namespace UniMutation.Editor.Running
             HashSet<string> ran = new HashSet<string>(baselineNames);
             foreach (TestRecordData test in state.tests.Where(test => ran.Count == 0 || ran.Contains(test.fullName)))
             {
-                test.reached = reach.MutantsOf(test.fullName).Count(planned.Contains);
+                test.TakeReached(reach.MutantsOf(test.fullName).Count(planned.Contains));
             }
         }
 

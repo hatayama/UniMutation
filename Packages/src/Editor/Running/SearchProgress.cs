@@ -39,7 +39,7 @@ namespace UniMutation.Editor.Running
                     // A test that a setup stopped would be stopped again, so it has met the mutant, but it has not been tried.
                     if (mutants.Add(result.id) && isComplete && result.stoppedBySetUp == 0)
                     {
-                        state.tests[position].tried += 1;
+                        state.tests[position].TakeTried();
                     }
                 }
             }

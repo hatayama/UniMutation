@@ -30,5 +30,24 @@ namespace UniMutation.Editor.Protocol
         /// with all of them.
         /// </summary>
         public int tried;
+
+        /// <summary>
+        /// Takes in how many mutants the test reaches in this launch of the Editor.
+        /// </summary>
+        public void TakeReached(int mutants)
+        {
+            // Fewer than the test has met when another test has been the first here to need code that runs only once.
+            reached = Math.Max(mutants, tried);
+        }
+
+        /// <summary>
+        /// Takes in that the test ran against one more mutant.
+        /// </summary>
+        public void TakeTried()
+        {
+            tried += 1;
+            // Those that it meets in two launches can be others, and together more than it reaches in either.
+            reached = Math.Max(reached, tried);
+        }
     }
 }

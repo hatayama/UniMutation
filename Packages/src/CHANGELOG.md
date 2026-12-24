@@ -39,6 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   crashes in a row.
 - When Unity crashes while the mutants are made, they are no longer written into the project after the run has ended. The worker
   that makes them outlives the Editor, and nothing put the files back.
+- `summary.md` no longer says that a test passed with more mutants than it reaches, such as "3 of the 2 mutants it reaches". That
+  happened when a run needed more than one Editor and the test reached fewer mutants in the last one. One that reached none there
+  was even listed under "Tests that run no mutated code".
 
 ## [0.6.0] - 2026-12-24
 
