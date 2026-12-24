@@ -149,6 +149,65 @@ namespace UniMutation.E2E.Tests
             }
         }
 
+        /// <summary>
+        /// When only the Editor dies before the run has started, as when Unity crashes, the run starts another one and goes on. It is
+        /// killed at its very start: one that is killed while it starts a process can leave a copy of itself that keeps the project locked.
+        /// </summary>
+        [TestMethod]
+        public void Run_EditorDiesAtItsStart_AnotherOneGoesOn()
+        {
+            string unity = E2EEnvironment.Unity();
+            string project = E2EEnvironment.Project();
+            string output = Path.Combine(project, "Library", "UniMutation", "dev", "e2e-kill-editor");
+            if (Directory.Exists(output))
+            {
+                Directory.Delete(output, true);
+            }
+
+            SampleBackup backup = SampleBackup.Take(project, unity);
+            try
+            {
+                List<string> args = new List<string>
+                {
+                    "run", "--unity", unity, "--project", project,
+                    "--target", "UniMutation.Sample.Target", "--tests", "UniMutation.Sample.Tests", "--output", output, "--prepare-only",
+                };
+                args.AddRange(E2EEnvironment.ExtraArguments());
+                using EntryProcess run = Entry.Start(args);
+                DateTime deadline = DateTime.UtcNow.AddSeconds(300);
+                while (EditorPids(output).Count == 0 && DateTime.UtcNow < deadline && !run.HasExited)
+                {
+                    Thread.Sleep(100);
+                }
+
+                if (EditorPids(output).Count == 0)
+                {
+                    run.Kill();
+                    Assert.Fail("the run did not launch an Editor:\n" + run.Output());
+                }
+
+                KillAlone(EditorPids(output)[0]);
+                if (!run.WaitForExit(TimeSpan.FromMinutes(10)))
+                {
+                    run.Kill();
+                    Assert.Fail("the run did not finish after its first Editor had died:\n" + run.Output());
+                }
+
+                Assert.AreEqual(0, run.ExitCode, "the run exited " + run.ExitCode + ":\n" + run.Output());
+                // It can be launched more than once more, because a killed Editor may take a moment to let go of the project.
+                Assert.AreNotEqual(1, EditorPids(output).Count, "no other Editor was launched");
+                Assert.IsTrue(SampleFiles.HasMutantSwitch(project), "the sample was not prepared");
+
+                EntryResult restore = Entry.Run(new[] { "restore", "--unity", unity, "--project", project }, TimeSpan.FromMinutes(5));
+                Assert.AreEqual(0, restore.Code, "restore exited " + restore.Code + ":\n" + restore.Output);
+                Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample's sources were not restored");
+            }
+            finally
+            {
+                backup.RestoreBackup();
+            }
+        }
+
         // -1 until the runner has written its state, which it rewrites after every mutant.
         private static int NextIndex(string project)
         {
@@ -186,17 +245,31 @@ namespace UniMutation.E2E.Tests
 
         private static int LastEditorPid(string output)
         {
+            List<int> editors = EditorPids(output);
+            Assert.AreNotEqual(0, editors.Count, "no Editor launch in the watchdog's log in " + output);
+            return editors[editors.Count - 1];
+        }
+
+        // The Editors that the watchdog has launched, in order.
+        private static List<int> EditorPids(string output)
+        {
             string log = Path.Combine(output, "watchdog.log");
+            if (!File.Exists(log))
+            {
+                return new List<int>();
+            }
+
             // The watchdog appends to its log while this reads it; on Windows a plain read would lock it out.
             using FileStream stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using StreamReader reader = new StreamReader(stream);
-            Match? last = reader.ReadToEnd().Split('\n').Select(line => AttemptLine.Match(line)).LastOrDefault(match => match.Success);
-            if (last == null)
-            {
-                Assert.Fail("no Editor launch in " + log);
-            }
+            return AttemptLine.Matches(reader.ReadToEnd()).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        }
 
-            return int.Parse(last!.Groups[1].Value, CultureInfo.InvariantCulture);
+        // Without the processes it started, as when it crashes.
+        private static void KillAlone(int processId)
+        {
+            using Process process = Process.GetProcessById(processId);
+            process.Kill();
         }
 
         private static bool IsRunning(int processId)
