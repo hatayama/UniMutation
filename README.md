@@ -286,9 +286,15 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   listed as a runtime error, and a new Editor goes on. A test that fails there too, before any mutant has run, cannot pass
   without the other tests and is left out.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
-  them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
-  mutants is not tried with more. The first 50 are those that its checks are most likely to notice, often in a setup that many
-  tests share, and the others are those that the fewest tests reach, which are more likely in the code that the test is about.
+  them before you remove them: a test can be right and still meet no mutant that matters to it, for example when the code that
+  it is about is in an assembly that is not a target. A test that passed with 100 mutants is not tried with more. The first 50
+  are those that its checks are most likely to notice, often in a setup that many tests share, and the others are those that the
+  fewest tests reach, which are more likely in the code that the test is about.
+- Where a line of that list says that other cases of the test detected mutants, only that case may be one too many. The case
+  `(0, 0, 0)` of a test of an addition, for example, passes with a subtraction too.
+- The tests that load an asset, such as a prefab or a scene, come last in that list, with a note. Many of them check the asset,
+  which no mutant changes, and are right as they are. The note is about what the code of the test and its setups calls, so a
+  test that loads an asset and has no useful check gets it too.
 - A test that hangs does not get to its checks. So a mutant that has hung most of the tests that met it is only tried with
   tests that have met fewer than 10 others, and a test can be listed without having met it.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
@@ -383,7 +389,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first), the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant (those that load an asset last, with a note), the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first), the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

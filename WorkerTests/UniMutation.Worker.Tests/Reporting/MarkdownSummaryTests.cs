@@ -399,6 +399,60 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A test that loads an asset may check that and not the code, so it comes after the others that detected no mutant and says so.
+        /// The list of the tests that run no mutated code stays as it is.
+        /// </summary>
+        [TestMethod]
+        public void Build_TestThatLoadsAnAsset_ComesLastWithANote()
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 3, LoadsAsset = true },
+                new TestRecord { FullName = "T.B", Fixture = "T", Reached = 3, Tried = 3 },
+                new TestRecord { FullName = "T.C", Fixture = "T", LoadsAsset = true },
+                new TestRecord { FullName = "T.D", Fixture = "T" },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Survived") });
+
+            Section(summary, "## Tests that detected no mutant").ShouldBe(
+                "- `T.B`: passed with 3 of the 3 mutants it reaches\n" +
+                "- `T.A`: passed with 3 of the 3 mutants it reaches; it loads an asset, which may be what it checks");
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.C`\n- `T.D`");
+        }
+
+        /// <summary>
+        /// When a check of another case of the same test failed with a mutant, only the case that detected none may be one too many, and the
+        /// test does not only check an asset. A case that failed only because the code threw says nothing about the others.
+        /// </summary>
+        [TestMethod]
+        public void Build_CaseOfATestWithOtherCasesThatDetect_SaysSo()
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A(0)", Fixture = "T", Method = "A", Reached = 1, Tried = 1, LoadsAsset = true },
+                new TestRecord { FullName = "T.A(1)", Fixture = "T", Method = "A", Reached = 1, Tried = 1, LoadsAsset = true },
+                new TestRecord { FullName = "U.A(0)", Fixture = "U", Method = "A", Reached = 1, Tried = 1, LoadsAsset = true },
+                new TestRecord { FullName = "T.B(0)", Fixture = "T", Method = "B", Reached = 1, Tried = 1 },
+                new TestRecord { FullName = "T.B(1)", Fixture = "T", Method = "B", Reached = 1, Tried = 1 },
+            };
+            ReportedMutant[] mutants =
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A(1)"),
+                ReportFixtures.RanWithChecks(1, "Killed", new[] { "T.B(1)" }, new string[0]),
+            };
+
+            string summary = MarkdownSummary.Build(input, mutants);
+
+            Section(summary, "## Tests that detected no mutant").ShouldBe(
+                "- `T.A(0)`: passed with 1 of the 1 mutants it reaches; other cases of the test detected mutants\n" +
+                "- `T.B(0)`: passed with 1 of the 1 mutants it reaches\n" +
+                "- `U.A(0)`: passed with 1 of the 1 mutants it reaches; it loads an asset, which may be what it checks");
+        }
+
+        /// <summary>
         /// The summary of a run on the whole target does not mention changed files.
         /// </summary>
         [TestMethod]

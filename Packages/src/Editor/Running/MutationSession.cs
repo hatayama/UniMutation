@@ -492,9 +492,9 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
-            CollectTests(result, tests);
-            recorder.SuiteFinished(result.FullName, tests.Select(test => test.FullName), IsAboveFixtures(result.Test, tests), TakeReached());
+            List<ITestResultAdaptor> tests = ResultTree.TestsOf(result);
+            recorder.SuiteFinished(
+                result.FullName, tests.Select(test => test.FullName), ResultTree.IsAboveFixtures(result.Test, tests), TakeReached());
         }
 
         private void FinishInRound(ITestResultAdaptor result)
@@ -544,8 +544,7 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
-            CollectTests(result, tests);
+            List<ITestResultAdaptor> tests = ResultTree.TestsOf(result);
             List<ITestResultAdaptor> failed = tests.Where(test => test.TestStatus == TestStatus.Failed).ToList();
             if (state.currentId == SessionState.Baseline)
             {
@@ -604,13 +603,6 @@ namespace UniMutation.Editor.Running
             running = false;
         }
 
-        // The suite of a fixture has the type of its tests, and the one of a test method with several cases has the method. A
-        // [SetUpFixture] has another type, and a namespace or an assembly has none.
-        private static bool IsAboveFixtures(ITestAdaptor suite, List<ITestResultAdaptor> tests)
-        {
-            return suite.Method == null && tests.All(test => test.Test.TypeInfo?.FullName != suite.TypeInfo?.FullName);
-        }
-
         private void FinishBaseline(List<ITestResultAdaptor> tests, string[] failed)
         {
             // A search that goes on has shown that the project can be tested, and runs only the tests that are left.
@@ -639,11 +631,7 @@ namespace UniMutation.Editor.Running
             if (state.baselineTotal < 0)
             {
                 state.baselineTotal = tests.Count;
-                state.tests = tests.Select(test => new TestRecordData
-                {
-                    fullName = test.FullName,
-                    fixture = test.Test.TypeInfo?.FullName ?? "(unknown)",
-                }).ToList();
+                state.tests = ResultTree.RecordsOf(tests);
             }
 
             HashSet<string> failedNames = new HashSet<string>(failed);
@@ -866,20 +854,6 @@ namespace UniMutation.Editor.Running
         private string LogFloodDetail()
         {
             return "more than " + state.logLimit + " log messages in one test";
-        }
-
-        private static void CollectTests(ITestResultAdaptor result, List<ITestResultAdaptor> tests)
-        {
-            if (!result.Test.IsSuite)
-            {
-                tests.Add(result);
-                return;
-            }
-
-            foreach (ITestResultAdaptor child in result.Children)
-            {
-                CollectTests(child, tests);
-            }
         }
 
         private static string ReadOrEmpty(string path)

@@ -10,6 +10,9 @@ namespace UniMutation.Worker.Protocol
         /// <summary>Full name of the test class.</summary>
         public string Fixture { get; set; } = "";
 
+        /// <summary>Name of the test method, which its cases share, or "" when it is not known.</summary>
+        public string Method { get; set; } = "";
+
         /// <summary>
         /// Whether the test failed without mutants, in any launch of the Editor. It did not run against the mutants of that
         /// launch.
@@ -24,5 +27,10 @@ namespace UniMutation.Worker.Protocol
         /// with all of them.
         /// </summary>
         public int Tried { get; set; }
+
+        /// <summary>
+        /// Whether the code of the test or of a setup loads an asset. The test may check that, and no mutant changes an asset.
+        /// </summary>
+        public bool LoadsAsset { get; set; }
     }
 }

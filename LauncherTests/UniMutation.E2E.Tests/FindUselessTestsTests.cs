@@ -14,7 +14,8 @@ namespace UniMutation.E2E.Tests
 
         /// <summary>
         /// A run with --find-useless-tests names the sample's useless tests and no other, with fewer mutants than a whole
-        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. The tests that
+        /// run. One of them is stopped by its setup with every mutant it reaches, which does not make it useful. The summary tells
+        /// when only one case of a test is useless and when a test may check an asset. The tests that
         /// fail only because the code throws, logs an error or hangs are in a list of their own. Code that a handler of the
         /// Editor's update or tick runs all the time counts for no test, also after the handler was added again during the tests.
         /// A mutant that breaks the Editor for the tests after it proves nothing, and the search goes on in a new Editor, so its
@@ -53,8 +54,10 @@ namespace UniMutation.E2E.Tests
                     new List<string>
                     {
                         "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleMathTests.Add_ReturnsSumOf(0,0,0)`: passed with 1 of the 1 mutants it reaches; other cases of the test detected mutants",
                         "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleStateTests.Close_IsClosed`: passed with 0 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksAnAsset`: passed with 1 of the 1 mutants it reaches; it loads an asset, which may be what it checks",
                     },
                     SummarySection.Read(summary, "## Tests that detected no mutant"));
                 CollectionAssert.AreEqual(

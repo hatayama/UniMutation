@@ -13,6 +13,9 @@ namespace UniMutation.Editor.Protocol
         /// <summary>Full name of the class that holds the test, or "(unknown)".</summary>
         public string fixture = "";
 
+        /// <summary>Name of the test method, which its cases share, or "" when it is not known.</summary>
+        public string method = "";
+
         /// <summary>
         /// Whether the test failed without mutants, in any launch of the Editor. It did not run against the mutants of that
         /// launch.
@@ -30,6 +33,11 @@ namespace UniMutation.Editor.Protocol
         /// with all of them.
         /// </summary>
         public int tried;
+
+        /// <summary>
+        /// Whether the code of the test or of a setup loads an asset. The test may check that, and no mutant changes an asset.
+        /// </summary>
+        public bool loadsAsset;
 
         /// <summary>
         /// Takes in how many mutants the test reaches in this launch of the Editor.
