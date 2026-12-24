@@ -6,9 +6,9 @@ using UniMutation.Editor.Protocol;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Chooses what to run next when a run only looks for useless tests. A test whose own check has failed once is not useless
-    /// and is not run again, so each step takes the mutant that is likely to clear the most tests for the time it takes. A
-    /// test is only left at the end when its checks have passed with every mutant it reaches, or with enough of them.
+    /// Chooses what to run next when a run only looks for useless tests. In each round every test that is left runs with a mutant
+    /// of its own. A test whose own check has failed is not useless and does not run again, so a test is only left at the end
+    /// when its checks have passed with every mutant it reaches, or with enough of them.
     /// </summary>
     internal sealed class UselessTestSearch
     {
@@ -18,68 +18,52 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public const int EnoughMutants = 100;
 
-        /// <summary>
-        /// Number of mutants after which a test goes on with those that the fewest tests reach. The mutants that many tests reach
-        /// come first, because one of them can clear many tests at once. They are often in a common setup, though, and a test
-        /// that met only those would look useless without ever meeting a mutant in the code that it is about.
-        /// </summary>
-        public const int SharedMutants = 50;
+        // What a round finds out is lost when a mutant freezes the Editor in it, while each round costs the start of the test framework.
+        private const double RoundSeconds = 60;
 
-        // A mutant in code that every test passes, such as a common setup, may fail none of them. With slow tests that would
-        // cost as much as running them all, so a step takes only as many as fit in a small part of that time, and the others
-        // wait for a later one. The fixed part is for fast tests, where starting a run costs more than the tests in it.
-        private const double StepPart = 0.02;
-        private const double ShortestStepSeconds = 10;
-        private const double StartSeconds = 1;
-
-        // A hanging mutant takes as long as many tests, so it weighs as much as that many tests that passed.
-        private const int StoppedWeight = 100;
-
-        private readonly TestReach reach;
-        private readonly IReadOnlyDictionary<int, MutantRecordData> mutants;
-        private readonly FailureRates rates = new FailureRates();
-        private readonly double stepSeconds;
-
-        // The tests from the fastest to the slowest, and their positions there.
-        private readonly string[] names;
-        private readonly double[] seconds;
-        private readonly Dictionary<string, int> positions;
-        private readonly bool[] cleared;
-
-        // By mutant id, the positions in ascending order of the tests that reach it and have not met it.
-        private readonly List<int>[] waiting;
-
-        // By mutant id, how many tests reach it.
-        private readonly int[] reachingTests;
-
-        // By position of a test that shared mutants have not cleared, the mutants that it goes on with; null for the others.
-        private readonly HashSet<int>[] picked;
+        private readonly Dictionary<string, SearchedTest> tests;
+        private readonly MutantChoice choice;
+        private readonly List<string> runAloneFirst = new List<string>();
+        private int rounds;
+        private int recorded;
 
         /// <param name="reach">Which tests reach each mutant.</param>
         /// <param name="secondsByName">By full name of every test, how long it takes without mutants.</param>
         /// <param name="mutants">The mutants of the run.</param>
+        /// <param name="runnable">The ids of those that can run.</param>
+        /// <param name="guardSeconds">How long a test takes with a mutant that hangs.</param>
         public UselessTestSearch(
-            TestReach reach, IReadOnlyDictionary<string, double> secondsByName, IEnumerable<MutantRecordData> mutants)
+            TestReach reach,
+            IReadOnlyDictionary<string, double> secondsByName,
+            IReadOnlyCollection<MutantRecordData> mutants,
+            IReadOnlyCollection<int> runnable,
+            double guardSeconds)
         {
-            this.reach = reach;
-            this.mutants = mutants.ToDictionary(mutant => mutant.id);
-            names = reach.Names.OrderBy(name => secondsByName[name]).ThenBy(name => name, StringComparer.Ordinal).ToArray();
-            seconds = names.Select(name => secondsByName[name]).ToArray();
-            positions = names.Select((name, position) => (name, position)).ToDictionary(pair => pair.name, pair => pair.position);
-            cleared = new bool[names.Length];
-            stepSeconds = Math.Max(ShortestStepSeconds, seconds.Sum() * StepPart);
-            waiting = Enumerable.Range(0, reach.MutantCount).Select(id => new List<int>()).ToArray();
-            for (int position = 0; position < names.Length; position++)
+            HashSet<int> canRun = new HashSet<int>(runnable);
+            int[] reachingTests = new int[reach.MutantCount];
+            tests = new Dictionary<string, SearchedTest>();
+            foreach (string name in reach.Names.OrderBy(name => name, StringComparer.Ordinal))
             {
-                foreach (int id in reach.MutantsOf(names[position]))
+                int[] around = reach.MutantsAround(name).Where(canRun.Contains).ToArray();
+                int[] own = reach.MutantsOf(name).Where(canRun.Contains).Except(around).ToArray();
+                tests.Add(name, new SearchedTest(name, reach.FixtureOf(name), secondsByName[name], own, around));
+                foreach (int id in own.Concat(around))
                 {
-                    waiting[id].Add(position);
+                    reachingTests[id] += 1;
                 }
             }
 
-            reachingTests = waiting.Select(tests => tests.Count).ToArray();
-            picked = new HashSet<int>[names.Length];
+            choice = new MutantChoice(mutants, runnable, reachingTests, guardSeconds);
         }
+
+        /// <summary>
+        /// Whether tests failed without a mutant after others had run, although they passed before the first one. Nothing that this
+        /// Editor runs from now on counts, so the search has to go on in a new one.
+        /// </summary>
+        public bool IsEditorBroken { get; private set; }
+
+        /// <summary>Full names of the tests that failed in the last round, when it was one without mutants.</summary>
+        public IReadOnlyList<string> FailedWithoutMutants { get; private set; } = Array.Empty<string>();
 
         /// <summary>
         /// The full names of the <paramref name="tests"/> that a search with these <paramref name="results"/> still has to run,
@@ -96,160 +80,229 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
-        /// The mutant of <paramref name="plan"/>, from <paramref name="start"/> on, to run next and the tests to run against
-        /// it, or null when the tests that are left have met all of them.
+        /// Takes in what earlier launches of the Editor found out about the test named <paramref name="name"/>: how many mutants it was
+        /// tried with, and which it does not have to meet again.
         /// </summary>
-        public SearchStep NextOrNull(IReadOnlyList<int> plan, int start)
+        public void Continue(string name, int tried, IEnumerable<int> met)
         {
-            // Some of the picked mutants may not be in the plan any more, because they were stopped. A test that has met the
-            // others would then end before it was tried with enough, so it goes on with those that were not picked.
-            return BestOrNull(plan, start, IsPicked) ?? BestOrNull(plan, start, (test, id) => true);
-        }
-
-        /// <summary>
-        /// Takes in a step in which every test got a result: the tests named <paramref name="ran"/> have met
-        /// <paramref name="mutantId"/>, and a check of those named <paramref name="detecting"/> failed.
-        /// </summary>
-        public void Record(int mutantId, IReadOnlyCollection<string> ran, IReadOnlyCollection<string> detecting)
-        {
-            Learn(mutantId, ran.Count, detecting.Count);
-            SkipMet(mutantId, ran);
-            Clear(detecting);
-        }
-
-        /// <summary>
-        /// Learns from <paramref name="failed"/> of <paramref name="ran"/> tests failing with <paramref name="mutantId"/> how
-        /// likely similar mutants are to fail a test.
-        /// </summary>
-        public void Learn(int mutantId, int ran, int failed)
-        {
-            rates.Add(mutants[mutantId], ran, failed);
-        }
-
-        /// <summary>
-        /// Learns that <paramref name="mutantId"/> had to be stopped before every test got a result. It took long and cleared next
-        /// to nothing, so similar mutants are put off.
-        /// </summary>
-        public void LearnStopped(int mutantId)
-        {
-            rates.Add(mutants[mutantId], StoppedWeight, 0);
-        }
-
-        /// <summary>
-        /// Keeps the tests named <paramref name="met"/> from running against <paramref name="mutantId"/> again.
-        /// </summary>
-        public void SkipMet(int mutantId, IEnumerable<string> met)
-        {
-            HashSet<int> done = new HashSet<int>(met.Where(positions.ContainsKey).Select(name => positions[name]));
-            waiting[mutantId].RemoveAll(done.Contains);
-        }
-
-        /// <summary>
-        /// Takes in how many mutants each of the <paramref name="tests"/> has been tried with so far.
-        /// </summary>
-        public void Limit(IEnumerable<TestRecordData> tests)
-        {
-            foreach (TestRecordData test in tests.Where(test => test.tried >= SharedMutants && positions.ContainsKey(test.fullName)))
+            if (tests.TryGetValue(name, out SearchedTest test))
             {
-                int position = positions[test.fullName];
-                if (test.tried >= EnoughMutants)
-                {
-                    cleared[position] = true;
-                }
-                else if (!cleared[position] && picked[position] == null)
-                {
-                    picked[position] = MutantsOfTheFewestTests(position, EnoughMutants - test.tried);
-                }
+                test.Continue(tried, met);
             }
         }
 
         /// <summary>
-        /// Stops using the tests named <paramref name="done"/>.
+        /// Has the tests with these names run without mutants before anything else, because they failed so at the end of the last Editor.
+        /// One that fails here too, where no mutant can have left anything behind, needs other tests to run before it. It is left out,
+        /// or the search would go on in one new Editor after another.
         /// </summary>
-        public void Clear(IEnumerable<string> done)
+        public void RunAloneFirst(IEnumerable<string> names)
         {
-            foreach (string name in done.Where(positions.ContainsKey))
+            runAloneFirst.AddRange(names.Where(tests.ContainsKey).Distinct());
+        }
+
+        /// <summary>
+        /// Takes in how a mutant ended with some tests, to choose better among the others. One that had to be stopped does not run again.
+        /// </summary>
+        public void Learn(MutantResultData result)
+        {
+            choice.Learn(result);
+            if (RunnerOutcome.IsComplete(result.outcome))
             {
-                cleared[positions[name]] = true;
+                return;
+            }
+
+            foreach (SearchedTest test in tests.Values)
+            {
+                test.Forget(result.id);
             }
         }
 
         /// <summary>
-        /// The name that takes the least time of <paramref name="candidates"/>, or none when there are none.
+        /// The next round, or null when no test is left to run.
         /// </summary>
-        public IEnumerable<string> FastestOf(IEnumerable<string> candidates)
+        public SearchRound NextOrNull()
         {
-            return candidates.Where(positions.ContainsKey).OrderBy(name => positions[name]).Take(1);
+            rounds += 1;
+            if (runAloneFirst.Count > 0)
+            {
+                return SearchRound.WithoutMutants(runAloneFirst.ToDictionary(name => name, _ => SearchRound.NoMutant));
+            }
+
+            // The tests that found no room in the last rounds come first.
+            List<SearchedTest> open = tests.Values.Where(test => !test.IsDone).OrderBy(test => test.LastRound).ToList();
+            // Right after the round with the failures, so that a mutant that left something behind spoils no other round. Those that
+            // could still wait join in, because the time goes to the start of the framework and not to them.
+            SearchRound withMutants = open.Any(test => test.HasToPass) ? null : WithMutantsOrNull(open);
+            if (withMutants != null)
+            {
+                return withMutants;
+            }
+
+            Dictionary<string, int> failed = open.Where(test => test.HasFailures).ToDictionary(test => test.Name, test => test.FirstToFail);
+            return failed.Count == 0 ? null : SearchRound.WithoutMutants(failed);
         }
 
         /// <summary>
-        /// Whether a test is left that reaches <paramref name="mutantId"/> and has not met it.
+        /// Takes in how the tests of a round ended.
         /// </summary>
-        public bool HasWaiting(int mutantId)
+        /// <param name="round">The round that ran.</param>
+        /// <param name="results">The results of its tests in the order they ran, by the full name of the test. Each is the result of that
+        /// test alone, and <see cref="RunnerOutcome.Survived"/> when it passed, also in a round without mutants.</param>
+        /// <param name="isComplete">Whether the round ran to its end, so that a test without a result cannot run by its name.</param>
+        /// <returns>The results that count from now on, by the full name of the test.</returns>
+        public IReadOnlyList<(string Test, MutantResultData Result)> Record(
+            SearchRound round, IReadOnlyList<(string Test, MutantResultData Result)> results, bool isComplete)
         {
-            return waiting[mutantId].Any(test => !cleared[test]);
-        }
-
-        private bool IsPicked(int test, int id)
-        {
-            return picked[test] == null || picked[test].Contains(id);
-        }
-
-        private SearchStep BestOrNull(IReadOnlyList<int> plan, int start, Func<int, int, bool> isOffered)
-        {
-            int best = -1;
-            List<int> bestTests = null;
-            int bestCount = 0;
-            double bestScore = 0;
-            for (int position = start; position < plan.Count; position++)
+            if (isComplete)
             {
-                int id = plan[position];
-                waiting[id].RemoveAll(test => cleared[test]);
-                List<int> tests = waiting[id].Where(test => isOffered(test, id)).ToList();
-                if (tests.Count == 0)
+                foreach (string name in round.Tests.Except(results.Select(result => result.Test)))
                 {
-                    continue;
-                }
-
-                int count = CountThatFit(tests, out double duration);
-                double score = rates.Estimate(mutants[id]) * count / (duration + StartSeconds);
-                // The lower id only makes the order the same every time.
-                if (best < 0 || score > bestScore || (score == bestScore && id < plan[best]))
-                {
-                    best = position;
-                    bestTests = tests;
-                    bestCount = count;
-                    bestScore = score;
+                    tests[name].Finish();
                 }
             }
 
-            if (best < 0)
-            {
-                return null;
-            }
-
-            IEnumerable<string> chosen = bestTests.Take(bestCount).Select(test => names[test]);
-            return new SearchStep(best, reach.SelectAmong(chosen, plan[best]));
+            return round.HasMutants ? RecordWithMutants(results) : RecordWithoutMutants(results);
         }
 
-        private HashSet<int> MutantsOfTheFewestTests(int position, int count)
+        private List<(string Test, MutantResultData Result)> RecordWithMutants(IEnumerable<(string Test, MutantResultData Result)> results)
         {
-            IEnumerable<int> notMet = Enumerable.Range(0, waiting.Length).Where(id => waiting[id].BinarySearch(position) >= 0);
-            return new HashSet<int>(notMet.OrderBy(id => reachingTests[id]).ThenBy(id => id).Take(count));
-        }
-
-        // The fastest first, since each of them counts as much as a slow one. At least one, however long it takes.
-        private int CountThatFit(List<int> tests, out double duration)
-        {
-            duration = seconds[tests[0]];
-            int count = 1;
-            while (count < tests.Count && duration + seconds[tests[count]] <= stepSeconds)
+            FailedWithoutMutants = Array.Empty<string>();
+            List<(string Test, MutantResultData Result)> settled = new List<(string Test, MutantResultData Result)>();
+            foreach ((string name, MutantResultData result) in results)
             {
-                duration += seconds[tests[count]];
-                count++;
+                recorded += 1;
+                settled.AddRange(tests[name].TakeIn(result, recorded).Select(counted => (name, counted)));
+                Learn(result);
             }
 
-            return count;
+            return settled;
+        }
+
+        private List<(string Test, MutantResultData Result)> RecordWithoutMutants(
+            IReadOnlyList<(string Test, MutantResultData Result)> results)
+        {
+            FailedWithoutMutants = results.Where(result => result.Result.outcome != RunnerOutcome.Survived).Select(result => result.Test).ToList();
+            List<(string Test, MutantResultData Result)> settled = results
+                .Where(result => result.Result.outcome == RunnerOutcome.Survived)
+                .SelectMany(result => tests[result.Test].TakeInPass().Select(counted => (result.Test, counted)))
+                .ToList();
+            if (runAloneFirst.Count > 0)
+            {
+                runAloneFirst.Clear();
+                FailedWithoutMutants.ToList().ForEach(name => tests[name].Finish());
+                return settled;
+            }
+
+            if (FailedWithoutMutants.Count == 0)
+            {
+                return settled;
+            }
+
+            // Nothing tells for sure which mutant left the bad state behind, but the first failure that it can have caused is the closest
+            // to it. The mutant of that failure does not run again, so the search gets further even when it was another one.
+            IsEditorBroken = true;
+            SearchedTest first = FailedWithoutMutants.Select(name => tests[name]).OrderBy(test => test.FailingSince).First();
+            settled.Add((first.Name, new MutantResultData
+            {
+                id = first.FirstToFail,
+                outcome = RunnerOutcome.RuntimeError,
+                detail = "tests that failed with it also fail without it afterwards",
+            }));
+            return settled;
+        }
+
+        private SearchRound WithMutantsOrNull(IEnumerable<SearchedTest> open)
+        {
+            choice.StartRound();
+            Dictionary<string, int> chosen = new Dictionary<string, int>();
+            Dictionary<string, int> mutantOfFixture = new Dictionary<string, int>();
+            double seconds = 0;
+            foreach (IGrouping<string, SearchedTest> fixture in open.GroupBy(test => test.Fixture))
+            {
+                foreach ((SearchedTest test, int id) in ChooseFor(fixture, out int mutantAround))
+                {
+                    if (seconds >= RoundSeconds)
+                    {
+                        return SearchRound.WithMutants(chosen, mutantOfFixture);
+                    }
+
+                    test.LastRound = rounds;
+                    seconds += choice.SecondsOf(test, id);
+                    chosen.Add(test.Name, id);
+                    mutantOfFixture[fixture.Key] = mutantAround;
+                }
+            }
+
+            return chosen.Count == 0 ? null : SearchRound.WithMutants(chosen, mutantOfFixture);
+        }
+
+        // The tests of a fixture that run in this round and their mutants. The one-time setup of the fixture runs once for all of them,
+        // so the tests that meet a mutant of the setup and those that meet one of their own take turns.
+        private IReadOnlyList<(SearchedTest Test, int Id)> ChooseFor(IEnumerable<SearchedTest> members, out int mutantAround)
+        {
+            List<(SearchedTest Test, int Id)> alone = new List<(SearchedTest Test, int Id)>();
+            List<SearchedTest> together = new List<SearchedTest>();
+            // Those with the fewest mutants choose first, because the others are more likely to find another one.
+            foreach (SearchedTest test in members.OrderBy(test => test.LastRound).ThenBy(test => test.Own.Length))
+            {
+                int id = NextOwnOrNone(test, out bool waitsForOwn);
+                if (id != SearchRound.NoMutant)
+                {
+                    choice.Take(id);
+                    alone.Add((test, id));
+                }
+                else if (!waitsForOwn && WaitsForFixture(test))
+                {
+                    together.Add(test);
+                }
+                else if (!waitsForOwn && !test.HasFailures)
+                {
+                    test.Finish();
+                }
+            }
+
+            IReadOnlyList<(SearchedTest Test, int Id)> withFixture =
+                together.Count > alone.Count ? ChooseTogether(together) : Array.Empty<(SearchedTest Test, int Id)>();
+            mutantAround = withFixture.Count > 0 ? withFixture[0].Id : SearchRound.NoMutant;
+            return withFixture.Count > 0 ? withFixture : alone;
+        }
+
+        // The mutant that only the test itself reaches and that it meets now.
+        private int NextOwnOrNone(SearchedTest test, out bool waitsForOwn)
+        {
+            waitsForOwn = false;
+            if (test.Doubted != SearchRound.NoMutant)
+            {
+                return test.Around.Contains(test.Doubted) ? SearchRound.NoMutant : test.Doubted;
+            }
+
+            return test.HasTriedEnough ? SearchRound.NoMutant : choice.BestOrNone(test, test.Own, out waitsForOwn);
+        }
+
+        private bool WaitsForFixture(SearchedTest test)
+        {
+            return test.Doubted != SearchRound.NoMutant || (!test.HasTriedEnough && test.Around.Any(id => choice.IsOffered(test, id)));
+        }
+
+        // The tests of a fixture that meet the same mutant of its one-time setup, the one that the first of them has to meet.
+        private IReadOnlyList<(SearchedTest Test, int Id)> ChooseTogether(IReadOnlyList<SearchedTest> waiting)
+        {
+            SearchedTest first = waiting[0];
+            int id = first.Doubted != SearchRound.NoMutant ? first.Doubted : choice.BestOrNone(first, first.Around, out bool _);
+            if (id == SearchRound.NoMutant)
+            {
+                return Array.Empty<(SearchedTest Test, int Id)>();
+            }
+
+            bool isRisky = choice.IsRisky(id);
+            choice.Take(id);
+            return waiting.Where(test => test == first || (!isRisky && MeetsTogether(test, id))).Select(test => (test, id)).ToList();
+        }
+
+        private bool MeetsTogether(SearchedTest test, int id)
+        {
+            return test.Doubted == SearchRound.NoMutant ? test.Around.Contains(id) && choice.IsOffered(test, id) : test.Doubted == id;
         }
     }
 }

@@ -147,7 +147,7 @@ of each status.
 |---|---|---|
 | `--output <DIR>` | see above | Where the reports go. |
 | `--guard-seconds N` | 2 | Each test of a mutant may take this much longer than without mutants before the guards in the mutated code stop it. |
-| `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. The run without mutants has no such limit. |
+| `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. With `--find-useless-tests` this holds for each test. The run without mutants has no such limit. |
 | `--log-limit N` | 10000 | Each test of a mutant may write this many log messages before the run is stopped. |
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. When that happens in the run without mutants, the message names the test that had started last. |
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. |
@@ -156,7 +156,7 @@ of each status.
 | `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |
 | `--exclude <REGEX>` | none | Do not mutate the files of the target whose paths match; see [Leave files out](#leave-files-out). Also for `dry-run`. |
 | `--test-filter <REGEX>` | all the tests | Run only the tests whose names match; see [Run only some of the tests](#run-only-some-of-the-tests). |
-| `--find-useless-tests` | off | Only look for tests that never fail, which takes far fewer mutants; see [Find useless tests](#find-useless-tests). |
+| `--find-useless-tests` | off | Only look for tests that never fail, which takes far less time than a whole run; see [Find useless tests](#find-useless-tests). |
 | `--prepare-only` | off | Stop after mutating the target. |
 | `--nographics` | off | Launch Unity with `-nographics`, for Linux machines without a display. |
 
@@ -269,18 +269,25 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
 ```
 
-- A test whose own check has failed with one mutant is not useless and does not run again. Each step takes the mutant that
-  is likely to clear the most of the tests that are left for the time it takes, so a few dozen mutants can be enough where a
-  whole run takes thousands. With slow tests, a step runs only some of them, and the mutant comes back for the others.
+- The search goes in rounds. In each round every test that is left runs with a mutant of its own: the one that a check of the
+  test is most likely to notice for the time it takes, as far as the results so far tell. So one start of the test framework
+  tries as many mutants as there are tests left, and a few dozen rounds can be enough where a whole run starts it for each of
+  thousands of mutants. With slow tests, a round runs only some of them, and the others come first in the next one.
+- A test whose own check fails runs again without the mutant, and then with it once more. If the check fails again, the test
+  is not useless and is done. A test that fails now and then does not pass for a useful one that way.
 - A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
   had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
   counts as Killed.
-- After a mutant that fails tests, one of them runs again without it. If it still fails, a mutant has left the Editor in a bad
-  state, such as a wrong value in a static field. The mutant is then listed as a runtime error, and a new Editor goes on.
+- If a test still fails without its mutant, a mutant has left the Editor in a bad state, such as a wrong value in a static
+  field. Several have run by then, and nothing tells for sure which one it was. The mutant of the test that failed first is
+  listed as a runtime error, and a new Editor goes on. A test that fails there too, before any mutant has run, cannot pass
+  without the other tests and is left out.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it. A test that passed with 100
-  mutants is not tried with more. The first 50 are those that clear the most tests, often in a setup that many tests
-  share, and the others are those that the fewest tests reach, which are more likely in the code that the test is about.
+  mutants is not tried with more. The first 50 are those that its checks are most likely to notice, often in a setup that many
+  tests share, and the others are those that the fewest tests reach, which are more likely in the code that the test is about.
+- A test that hangs does not get to its checks. So a mutant that has hung most of the tests that met it is only tried with
+  tests that have met fewer than 10 others, and a test can be listed without having met it.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
   does not end the search for that test. If none of its own checks ever fails, the test is listed in one of two lists, with
   how many of the mutants it failed with were of each kind:
@@ -464,7 +471,7 @@ Each mutant ends with one of these statuses. The score is
 - A test whose name is another one after each launch of the Editor, for example with the time in the name of a test case,
   counts as another test after each launch, and can be listed as one that detected nothing.
 - A test has to pass without the others. One that only passes after another test has run can fail because that test was
-  left out, and the mutant then counts as Killed.
+  left out, and the mutant then counts as Killed. With `--find-useless-tests` such a test is left out.
 
 ## Development
 

@@ -209,7 +209,7 @@ namespace FakeUnity
                         return FinishDone(session);
                     }
 
-                    WriteNextIndex(session, count);
+                    WriteRecorded(session, count);
                     Heartbeat(session);
                     return 139;
                 default:
@@ -261,17 +261,17 @@ namespace FakeUnity
         // The runner asks for a new Editor after some mutants, as it does when a mutant leaves the Editor in a bad state.
         private static int EndWithResults(string session)
         {
-            WriteNextIndex(session, 5);
+            WriteRecorded(session, 5);
             Heartbeat(session);
             return 8;
         }
 
         // The same shape SessionStore writes: one line, no space after the colons.
-        private static void WriteNextIndex(string session, int nextIndex)
+        private static void WriteRecorded(string session, int recorded)
         {
             File.WriteAllText(
                 Path.Combine(session, "state.json"),
-                "{\"schemaVersion\":1,\"phase\":\"Running\",\"nextIndex\":" + nextIndex + ",\"currentId\":-2}");
+                "{\"schemaVersion\":1,\"phase\":\"Running\",\"recorded\":" + recorded + ",\"currentId\":-2}");
         }
 
         private static int FinishDone(string session)

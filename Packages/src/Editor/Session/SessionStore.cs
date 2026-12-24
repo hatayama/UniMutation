@@ -15,8 +15,7 @@ namespace UniMutation.Editor.Session
         public static void Save(string path, SessionState state)
         {
             string temporaryPath = path + ".tmp";
-            // Not pretty printed: the shell entry point and the watchdog read "nextIndex":N and "outputDirectory":"..."
-            // with sed, which expects no space after the colon.
+            // Not pretty printed, because the state is saved after every step and can have many thousands of mutants.
             File.WriteAllText(temporaryPath, JsonUtility.ToJson(state));
             if (!File.Exists(path))
             {

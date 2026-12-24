@@ -6,8 +6,7 @@ using UniMutation.Editor.Protocol;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Keeps one result per mutant, also for a mutant that a search for useless tests runs in several parts, each with other
-    /// tests.
+    /// Keeps one result per mutant, also for one that a search for useless tests runs in several parts, each with another test.
     /// </summary>
     internal static class MutantResults
     {
@@ -25,8 +24,10 @@ namespace UniMutation.Editor.Running
 
             string[] detecting = DetectingTests.Of(earlier).Union(DetectingTests.Of(result)).ToArray();
             string[] byCheck = DetectingTests.ByCheck(earlier).Union(DetectingTests.ByCheck(result)).ToArray();
-            // A mutant that one part detected is detected, whatever happens to the others.
-            if (earlier.outcome == RunnerOutcome.Survived)
+            // A mutant that one part detected is detected, whatever happens to the others. Only an outcome of a finished run credits all
+            // the tests that failed, so it also comes before one of a part that had to be stopped.
+            bool isDetectedLater = RunnerOutcome.IsComplete(result.outcome) && result.outcome != RunnerOutcome.Survived;
+            if (earlier.outcome == RunnerOutcome.Survived || (isDetectedLater && !RunnerOutcome.IsComplete(earlier.outcome)))
             {
                 earlier.outcome = result.outcome;
                 earlier.lastStartedTest = result.lastStartedTest;

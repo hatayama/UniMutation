@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UniMutation.Editor.Protocol;
+using UniMutation.Editor.Session;
+
+namespace UniMutation.Editor.Running
+{
+    /// <summary>
+    /// A search for useless tests as the session sees it: which tests to run next, which mutant has to be on while they run, and
+    /// what to make of how they end. The session runs the test framework, passes on what it reports, and saves the state.
+    /// </summary>
+    internal sealed class SearchRun
+    {
+        private readonly SessionState state;
+        private readonly UselessTestSearch search;
+        private readonly FailureSource source;
+        private SearchRound round;
+        private RoundRun run;
+        private RoundResults results;
+
+        /// <param name="state">The saved state. The search goes on from it and keeps in it what it finds out.</param>
+        /// <param name="reach">Which tests reach each mutant.</param>
+        /// <param name="secondsByName">By full name of every test, how long it takes without mutants.</param>
+        /// <param name="source">Tells the failed checks of the tests from other failures.</param>
+        public SearchRun(SessionState state, TestReach reach, IReadOnlyDictionary<string, double> secondsByName, FailureSource source)
+        {
+            this.state = state;
+            this.source = source;
+            search = new UselessTestSearch(reach, secondsByName, state.catalog, state.plan.Except(state.stopped).ToArray(), state.guardSeconds);
+            SearchProgress.Continue(search, state);
+        }
+
+        /// <summary>The mutant that has to be on now, or <see cref="SearchRound.NoMutant"/>.</summary>
+        public int ActiveId => run?.ActiveId ?? SearchRound.NoMutant;
+
+        /// <summary>What to blame when the Editor stops answering now, or null for nothing.</summary>
+        public RunningMutant Running => run?.Running;
+
+        /// <summary>Whether the search has to go on in a new Editor, because nothing that this one runs would count.</summary>
+        public bool NeedsNewEditor { get; private set; }
+
+        /// <summary>
+        /// Starts the next round.
+        /// </summary>
+        /// <returns>The full names of the tests to run, or null when the search is over.</returns>
+        public string[] StartRoundOrNull()
+        {
+            round = search.NextOrNull();
+            if (round == null)
+            {
+                return null;
+            }
+
+            run = new RoundRun(round);
+            results = new RoundResults(round, source);
+            return round.Tests.ToArray();
+        }
+
+        public void SuiteStarted(string name)
+        {
+            run.SuiteStarted(name);
+        }
+
+        public void SuiteFinished(string name)
+        {
+            run.SuiteFinished(name);
+        }
+
+        public void TestStarted(string name)
+        {
+            run.TestStarted(name);
+        }
+
+        /// <param name="report">How the test ended.</param>
+        /// <param name="guardKind">The kind of the guard that stopped it, or null when none did.</param>
+        /// <param name="floodDetail">Tells that it wrote more log messages than the limit, or null when it did not.</param>
+        public void TestFinished(TestReport report, string guardKind, string floodDetail)
+        {
+            run.TestFinished();
+            results.Take(report);
+            if (guardKind != null)
+            {
+                results.TakeGuard(report.FullName, guardKind);
+            }
+
+            if (floodDetail != null)
+            {
+                results.TakeLogFlood(report.FullName, floodDetail);
+            }
+        }
+
+        /// <summary>
+        /// Ends a round that ran to its end.
+        /// </summary>
+        /// <param name="reports">How the tests ended, as the framework tells it at the end. For a test that it repeats, that can differ from
+        /// what it told while the test ran.</param>
+        public void Complete(IEnumerable<TestReport> reports)
+        {
+            foreach (TestReport report in reports)
+            {
+                results.Take(report);
+            }
+
+            Record(results.ToList(), true);
+        }
+
+        /// <summary>
+        /// Ends a round that had to be stopped. The mutant that is on is recorded with <paramref name="outcome"/>, the tests that have ended keep
+        /// their results, and those that were still to come run in a later round.
+        /// </summary>
+        public void Stop(string outcome, string detail)
+        {
+            RunningMutant running = run.Running;
+            string test = run.CurrentTest;
+            // When no mutant of the round has caused it, the next round would be stopped too.
+            bool isEditorBroken = running == null || !round.HasMutants;
+            List<(string Test, MutantResultData Result)> ended = results.ToList().ToList();
+            MutantResultData stopped = new MutantResultData
+            {
+                id = running?.MutantId ?? SearchRound.NoMutant, outcome = outcome, lastStartedTest = running?.TestName ?? "", detail = detail,
+            };
+            if (test != "")
+            {
+                ended.Add((test, stopped));
+            }
+
+            Record(ended, false);
+            if (test == "" && running != null)
+            {
+                search.Learn(stopped);
+                SearchProgress.Add(state, new[] { ("", stopped) });
+            }
+
+            NeedsNewEditor |= isEditorBroken;
+        }
+
+        private void Record(IReadOnlyList<(string Test, MutantResultData Result)> ended, bool isComplete)
+        {
+            SearchProgress.Add(state, search.Record(round, ended, isComplete));
+            SearchProgress.AddFailedWithoutMutants(state, search.FailedWithoutMutants, search.IsEditorBroken);
+            NeedsNewEditor = search.IsEditorBroken;
+            round = null;
+            run = null;
+            results = null;
+        }
+    }
+}

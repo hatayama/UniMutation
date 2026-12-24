@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UniMutation.Editor.Protocol;
+using UniMutation.Editor.Running;
+using UniMutation.Editor.Session;
+
+namespace UniMutation.Editor.Tests.Running
+{
+    /// <summary>
+    /// Runs a search over three tests of a fixture F, each of which reaches two mutants of its own: F.A 0 and 1, F.B 2 and 3, F.C 4 and 5.
+    /// </summary>
+    public class SearchRunTests
+    {
+        private static readonly string[] Names = { "F.A", "F.B", "F.C" };
+        private static readonly FailureSource Source = new FailureSource(Array.Empty<string>(), Array.Empty<string>());
+
+        /// <summary>
+        /// Each test has its mutant on while it runs, and what the framework says at the end counts.
+        /// </summary>
+        [Test]
+        public void Complete_KeepsTheResultOfEachTest()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+
+            string[] names = run.StartRoundOrNull();
+            List<int> active = names.Select(name => Pass(run, name)).ToList();
+            run.Complete(names.Select(Passed));
+
+            Assert.That(names, Is.EquivalentTo(Names));
+            Assert.That(active, Is.EquivalentTo(new[] { 0, 2, 4 }));
+            Assert.That(run.ActiveId, Is.EqualTo(SearchRound.NoMutant));
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EquivalentTo(new[]
+            {
+                (0, RunnerOutcome.Survived), (2, RunnerOutcome.Survived), (4, RunnerOutcome.Survived),
+            }));
+            Assert.That(state.tests.Select(test => test.tried), Is.EqualTo(new[] { 1, 1, 1 }));
+        }
+
+        /// <summary>
+        /// The framework reports a test that it repeats each time, and only its result at the end counts.
+        /// </summary>
+        [Test]
+        public void Complete_TestThatPassedAtTheEnd_Survived()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            run.TestStarted("F.A");
+            run.TestFinished(Failed("F.A"), null, null);
+            run.Complete(new[] { Passed("F.A") });
+
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EqualTo(new[] { (0, RunnerOutcome.Survived) }));
+        }
+
+        /// <summary>
+        /// What earlier Editors found out decides about the first round: the mutant that the checks of other tests noticed comes first, and
+        /// one that had to be stopped does not come back, also when its result is that a test detected it before.
+        /// </summary>
+        [TestCase(false, 1)]
+        [TestCase(true, 0)]
+        public void StartRound_GoesOnFromTheEarlierResults(bool wasStopped, int expected)
+        {
+            SessionState state = State();
+            state.results.Add(new MutantResultData
+            {
+                id = 1, outcome = RunnerOutcome.Killed, total = 1, failedTests = new[] { "F.Other" }, failedByCheck = new[] { "F.Other" },
+            });
+            state.stopped.AddRange(wasStopped ? new[] { 1 } : Array.Empty<int>());
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            run.TestStarted("F.A");
+
+            Assert.That(run.ActiveId, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// When a round is stopped in a test, its mutant is recorded and does not come back. The test before keeps its result, and the one
+        /// after runs again with the same mutant.
+        /// </summary>
+        [Test]
+        public void Stop_InATest_KeepsTheOthers()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            Pass(run, "F.A");
+            run.TestStarted("F.B");
+            run.Stop(RunnerOutcome.TimeoutRunDeadline, "too long");
+            string[] next = run.StartRoundOrNull();
+            run.TestStarted("F.C");
+
+            Assert.That(state.results.Select(result => (result.id, result.outcome, result.lastStartedTest)), Is.EqualTo(new[]
+            {
+                (0, RunnerOutcome.Survived, "F.A"), (2, RunnerOutcome.TimeoutRunDeadline, "F.B"),
+            }));
+            Assert.That(state.stopped, Is.EqualTo(new[] { 2 }));
+            Assert.That(run.NeedsNewEditor, Is.False);
+            Assert.That(next, Is.EquivalentTo(Names));
+            Assert.That(run.ActiveId, Is.EqualTo(4));
+        }
+
+        /// <summary>
+        /// When a round is stopped between two tests, the mutant of the test before is to blame, but the test keeps its own result.
+        /// </summary>
+        [Test]
+        public void Stop_BetweenTests_BlamesTheMutantBefore()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            Pass(run, "F.A");
+            run.Stop(RunnerOutcome.LogFlood, "too many");
+
+            Assert.That(state.results.Single().outcome, Is.EqualTo(RunnerOutcome.LogFlood));
+            Assert.That(state.stopped, Is.EqualTo(new[] { 0 }));
+            Assert.That(state.tests[0].tried, Is.EqualTo(1));
+            Assert.That(run.NeedsNewEditor, Is.False);
+        }
+
+        /// <summary>
+        /// A mutant that did something wrong between two tests does not run with the other tests that reach it.
+        /// </summary>
+        [Test]
+        public void Stop_BetweenTests_LeavesTheMutantOut()
+        {
+            SearchRun run = RunWith(State(), new[] { 0 }, new[] { 0 }, new int[0]);
+
+            string[] names = run.StartRoundOrNull();
+            Pass(run, "F.A");
+            run.Stop(RunnerOutcome.LogFlood, "too many");
+
+            Assert.That(names, Is.EqualTo(new[] { "F.A" }));
+            Assert.That(run.StartRoundOrNull(), Is.Null);
+        }
+
+        /// <summary>
+        /// When no mutant has been on yet, none is to blame. The same would happen to the next round, so another Editor has to go on.
+        /// </summary>
+        [Test]
+        public void Stop_BeforeTheFirstTest_AsksForANewEditor()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+
+            run.StartRoundOrNull();
+            run.Stop(RunnerOutcome.RuntimeError, "no");
+
+            Assert.That(state.results, Is.Empty);
+            Assert.That(state.stopped, Is.Empty);
+            Assert.That(run.NeedsNewEditor, Is.True);
+        }
+
+        /// <summary>
+        /// Without mutants nothing should stop a round. When something does, an earlier mutant has left it behind, so the search does not go
+        /// on in this Editor.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Stop_InARoundWithoutMutants_AsksForANewEditor(bool isInATest)
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+            Fail(run, run.StartRoundOrNull());
+
+            run.StartRoundOrNull();
+            run.TestStarted("F.A");
+            if (!isInATest)
+            {
+                run.TestFinished(Passed("F.A"), null, null);
+            }
+
+            run.Stop(RunnerOutcome.TimeoutRunDeadline, "too long");
+
+            Assert.That(run.NeedsNewEditor, Is.True);
+            Assert.That(state.stopped, Is.EqualTo(new[] { 0 }));
+        }
+
+        /// <summary>
+        /// A test that does not end even when it runs first in a new Editor is left out, or every Editor would get stuck in it.
+        /// </summary>
+        [Test]
+        public void Stop_AloneInANewEditor_LeavesTheTestOut()
+        {
+            SessionState state = State();
+            state.doubtful.Add(1);
+            SearchRun run = Run(state);
+
+            string[] names = run.StartRoundOrNull();
+            run.TestStarted("F.B");
+            run.Stop(RunnerOutcome.TimeoutRunDeadline, "too long");
+
+            Assert.That(names, Is.EqualTo(new[] { "F.B" }));
+            Assert.That(state.tests.Select(test => test.failedWithoutMutants), Is.EqualTo(new[] { false, true, false }));
+            Assert.That(state.doubtful, Is.Empty);
+            Assert.That(state.results, Is.Empty);
+        }
+
+        /// <summary>
+        /// A test that fails without its mutant shows that the Editor is in a bad state. The next Editor first finds out whether the test
+        /// can run without the others, and leaves it out when it cannot.
+        /// </summary>
+        [Test]
+        public void Complete_FailsWithoutAMutant_GoesOnInANewEditor()
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+            Fail(run, run.StartRoundOrNull());
+            Fail(run, run.StartRoundOrNull());
+            bool isBroken = run.NeedsNewEditor;
+            int[] doubtful = state.doubtful.ToArray();
+
+            SearchRun next = Run(state);
+            string[] first = next.StartRoundOrNull();
+            Fail(next, first);
+
+            Assert.That(isBroken, Is.True);
+            Assert.That(doubtful, Is.EquivalentTo(new[] { 0, 1, 2 }));
+            Assert.That(first, Is.EquivalentTo(Names));
+            Assert.That(next.Running, Is.Null);
+            Assert.That(next.NeedsNewEditor, Is.False);
+            Assert.That(state.tests.All(test => test.failedWithoutMutants), Is.True);
+            Assert.That(next.StartRoundOrNull(), Is.Null);
+        }
+
+        // Runs the test, and returns the mutant that is on during it.
+        private static int Pass(SearchRun run, string name)
+        {
+            run.TestStarted(name);
+            int active = run.ActiveId;
+            run.TestFinished(Passed(name), null, null);
+            return active;
+        }
+
+        private static void Fail(SearchRun run, string[] names)
+        {
+            TestReport[] reports = names.Select(Failed).ToArray();
+            foreach (TestReport report in reports)
+            {
+                run.TestStarted(report.FullName);
+                run.TestFinished(report, null, null);
+            }
+
+            run.Complete(reports);
+        }
+
+        private static TestReport Passed(string name)
+        {
+            return new TestReport { Id = name, FullName = name, HasPassed = true, ResultState = "Passed" };
+        }
+
+        private static TestReport Failed(string name)
+        {
+            return new TestReport { Id = name, FullName = name, HasFailed = true, ResultState = "Failed", Message = "Expected: 1" };
+        }
+
+        private static SearchRun Run(SessionState state)
+        {
+            return RunWith(state, new[] { 0, 1 }, new[] { 2, 3 }, new[] { 4, 5 });
+        }
+
+        // The mutants that each of the tests reaches, in the order of the tests.
+        private static SearchRun RunWith(SessionState state, params int[][] reached)
+        {
+            ReachRecorder recorder = new ReachRecorder(6, false);
+            recorder.SuiteStarted(new bool[6]);
+            for (int test = 0; test < Names.Length; test++)
+            {
+                recorder.TestStarted(new bool[6]);
+                recorder.TestFinished(Names[test], Enumerable.Range(0, 6).Select(reached[test].Contains).ToArray());
+            }
+
+            recorder.SuiteFinished("F", Names, false, new bool[6]);
+            TestReach reach = recorder.Finish(Names, Array.Empty<string>(), true, new bool[6]);
+            return new SearchRun(state, reach, Names.ToDictionary(name => name, _ => 0.1), Source);
+        }
+
+        private static SessionState State()
+        {
+            return new SessionState
+            {
+                guardSeconds = 2,
+                plan = Enumerable.Range(0, 6).ToList(),
+                catalog = Enumerable.Range(0, 6).Select(id => new MutantRecordData { id = id, kind = "Other", mutatorName = "Any", relativePath = "A.cs" }).ToList(),
+                tests = Names.Select(name => new TestRecordData { fullName = name, reached = 2 }).ToList(),
+            };
+        }
+    }
+}

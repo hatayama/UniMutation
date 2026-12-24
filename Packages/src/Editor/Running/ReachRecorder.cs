@@ -14,6 +14,8 @@ namespace UniMutation.Editor.Running
         private readonly BitArray outsideSuites;
         private readonly Stack<BitArray> openSuites = new Stack<BitArray>();
         private readonly Dictionary<string, BitArray> reachedByName = new Dictionary<string, BitArray>();
+        private readonly Dictionary<string, BitArray> aroundByName = new Dictionary<string, BitArray>();
+        private readonly Dictionary<string, string> fixtureByName = new Dictionary<string, string>();
 
         /// <param name="mutantCount">One more than the highest mutant id.</param>
         /// <param name="countsSharedSuites">Whether the tests reach what runs around several fixtures, such as a
@@ -31,10 +33,11 @@ namespace UniMutation.Editor.Running
             openSuites.Push(new BitArray(mutantCount));
         }
 
+        /// <param name="suiteName">Full name of the suite.</param>
         /// <param name="testNames">Full names of all the tests in the suite.</param>
         /// <param name="isShared">Whether the suite stands above the fixtures, so that its code runs around all of them.</param>
         /// <param name="reached">The mutants reached since the last call.</param>
-        public void SuiteFinished(IEnumerable<string> testNames, bool isShared, bool[] reached)
+        public void SuiteFinished(string suiteName, IEnumerable<string> testNames, bool isShared, bool[] reached)
         {
             AddBetweenTests(reached);
             BitArray mutants = openSuites.Pop();
@@ -45,7 +48,13 @@ namespace UniMutation.Editor.Running
 
             foreach (string name in testNames)
             {
-                Add(name, mutants);
+                Add(reachedByName, name, mutants);
+                Add(aroundByName, name, mutants);
+                if (!isShared)
+                {
+                    // The outermost suite finishes last, so it is the one that stays.
+                    fixtureByName[name] = suiteName;
+                }
             }
         }
 
@@ -56,7 +65,7 @@ namespace UniMutation.Editor.Running
 
         public void TestFinished(string fullName, bool[] reached)
         {
-            Add(fullName, new BitArray(reached));
+            Add(reachedByName, fullName, new BitArray(reached));
         }
 
         /// <summary>
@@ -83,10 +92,10 @@ namespace UniMutation.Editor.Running
 
             foreach (string name in countByName.Keys)
             {
-                Add(name, countsSharedSuites ? outsideSuites : new BitArray(mutantCount));
+                Add(reachedByName, name, countsSharedSuites ? outsideSuites : new BitArray(mutantCount));
             }
 
-            return new TestReach(mutantCount, reachedByName, countByName, ranAll && failedNames.Count == 0);
+            return new TestReach(mutantCount, reachedByName, aroundByName, fixtureByName, countByName, ranAll && failedNames.Count == 0);
         }
 
         // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test
@@ -98,12 +107,12 @@ namespace UniMutation.Editor.Running
         }
 
         // Tests can share a name, and the framework runs tests by name, so they are kept as one.
-        private void Add(string fullName, BitArray mutants)
+        private void Add(Dictionary<string, BitArray> mutantsByName, string fullName, BitArray mutants)
         {
-            if (!reachedByName.TryGetValue(fullName, out BitArray all))
+            if (!mutantsByName.TryGetValue(fullName, out BitArray all))
             {
                 all = new BitArray(mutantCount);
-                reachedByName.Add(fullName, all);
+                mutantsByName.Add(fullName, all);
             }
 
             all.Or(mutants);

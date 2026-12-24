@@ -7,11 +7,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `--find-useless-tests` takes a fraction of the time. Each test that is left now has a mutant of its own in every run of the
+  test framework, where one mutant after another used to run with all of them, so most of the time went to starting the
+  framework. A mutant is on while its test runs, or for the whole fixture when the one-time setup of the fixture runs it.
+- `--find-useless-tests` takes a test for a useful one only after its check has failed with the same mutant twice and the test
+  has passed without the mutant in between. Until now this was tried for only one of the tests that failed, so another one
+  that fails now and then could pass for a useful one.
+- With `--find-useless-tests`, `--run-seconds` holds for each test and no longer for all the tests of a mutant together.
+- When a mutant leaves the Editor in a bad state, a search for useless tests can no longer tell for sure which one it was. It
+  lists the mutant of the test that failed first.
+
 ### Fixed
 
 - When the Editor stops answering or crashes while the tests run without mutants, the message names the test that had started
   last. The run cannot go on without that test's result, and until now nothing told which test to make faster or to leave out
   with `--test-filter`.
+- A test that only passes after another test no longer makes a search for useless tests start one Editor after another. One that
+  fails in a new Editor before any mutant has run is left out.
 
 ## [0.6.0] - 2026-12-24
 

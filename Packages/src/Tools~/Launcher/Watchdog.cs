@@ -75,7 +75,7 @@ namespace UniMutation.Launcher
             {
                 attempt++;
                 string attemptLog = AttemptLogPath(attempt);
-                int before = session.NextIndex();
+                int before = session.Recorded();
                 // A heartbeat left by the previous Editor could be newer than this launch by the second and pass for this one's.
                 if (File.Exists(session.HeartbeatPath))
                 {
@@ -98,7 +98,7 @@ namespace UniMutation.Launcher
                 bool seenHeartbeat;
                 using (editor)
                 {
-                    log.Line("attempt " + attempt + ": pid " + editor.Id + ", next mutant at " + before);
+                    log.Line("attempt " + attempt + ": pid " + editor.Id + ", results " + before);
                     reason = Watch(editor, startedAt, out seenHeartbeat);
                     editor.WaitForExit();
                     code = editor.ExitCode;
@@ -110,9 +110,9 @@ namespace UniMutation.Launcher
                     seenHeartbeat = true;
                 }
 
-                int after = session.NextIndex();
+                int after = session.Recorded();
                 log.Line("attempt " + attempt + " ended: code " + code + ", reason " + reason + ", heartbeat "
-                    + (seenHeartbeat ? "true" : "false") + ", next mutant at " + after);
+                    + (seenHeartbeat ? "true" : "false") + ", results " + after);
 
                 if (File.Exists(session.DonePath))
                 {
