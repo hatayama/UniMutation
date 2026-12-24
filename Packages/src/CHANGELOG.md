@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
 ### Added
 
 - A target whose code uses source generators can be mutated. The worker runs the generators that Unity hands to the
@@ -32,8 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A run no longer ends with "CancelTestRun kept returning false" when something that a mutant left behind, such as a task
   that throws later, stops the test framework before the tests of the next mutant. That mutant runs again in a new
   Editor. One that stops the framework on its own is recorded as `RuntimeError`.
-- In a large project without a search index yet, the Editor's import workers no longer push a run over the memory limit
-  before its first mutant: a run keeps their number as low as Unity allows.
+- The Editor's import workers, which build its search index, no longer push a run over the memory limit before its first
+  mutant: a run keeps their number as low as Unity allows.
 - A property written as an expression that assigns, such as `Items => items ??= Load()`, no longer stops the run with
   "does not read back as the mutated code".
 
@@ -174,6 +176,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `resume` to continue a run that stopped, and `restore` to put back the files of a run that could not.
 - Support for Unity 2022.3 and later, with the Test Framework package 1.4.6 or later.
 
+[0.6.0]: https://github.com/hatayama/UniMutation/releases/tag/v0.6.0
 [0.5.4]: https://github.com/hatayama/UniMutation/releases/tag/v0.5.4
 [0.5.3]: https://github.com/hatayama/UniMutation/releases/tag/v0.5.3
 [0.5.2]: https://github.com/hatayama/UniMutation/releases/tag/v0.5.2
