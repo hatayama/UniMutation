@@ -116,7 +116,8 @@ namespace UniMutation.Editor.Running
                 state.currentId, state.currentCancelReason, lastExitText, state.currentFollowsMutant);
             if (decision.Kind == PreviousExitKind.Fatal)
             {
-                throw new FatalSessionException(decision.Detail);
+                throw new FatalSessionException(
+                    decision.Detail + (lastStartedTest == "" ? "" : "; the last test that started: " + lastStartedTest));
             }
 
             if (decision.Kind == PreviousExitKind.RunAgain)
@@ -519,7 +520,7 @@ namespace UniMutation.Editor.Running
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too.
             SetGuardDeadline(guardDeadline.TestStarted(test.FullName, Stopwatch.GetTimestamp()));
             // An Editor that freezes while it confirms leaves no name, because that test did not run against the mutant.
-            if (state.currentId >= 0 && !isConfirming)
+            if (!isConfirming)
             {
                 File.WriteAllText(paths.CurrentTestPath, test.FullName);
             }
