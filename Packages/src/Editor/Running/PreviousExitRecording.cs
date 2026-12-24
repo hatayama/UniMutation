@@ -8,11 +8,14 @@ namespace UniMutation.Editor.Running
     /// </summary>
     internal static class PreviousExitRecording
     {
-        /// <param name="state">The saved state.</param>
+        private const int FirstEditor = 1;
+
+        /// <param name="state">The saved state, in which <see cref="SessionState.attempt"/> is already the number of this Editor.</param>
         /// <param name="lastExitText">The watchdog's exit record, or "" when there is none.</param>
         /// <param name="currentText">The test that had started last, or "". In a round of a search, a <see cref="RunningMutant"/>.</param>
         /// <returns>A line for the log that tells what became of the mutant or the test that was running, or "" when none was.</returns>
-        /// <exception cref="FatalSessionException">The previous Editor froze, crashed or ran out of memory while the original code was tested.</exception>
+        /// <exception cref="FatalSessionException">The previous Editor froze or crashed while the original code was tested, or used too much
+        /// memory for it alone.</exception>
         public static string Record(SessionState state, string lastExitText, string currentText)
         {
             string line = state.currentId == SessionState.Round
@@ -27,13 +30,15 @@ namespace UniMutation.Editor.Running
         private static string RecordMutant(SessionState state, string lastExitText, string lastStartedTest)
         {
             int id = state.currentId;
-            PreviousExitDecision decision = PreviousExitRecorder.Decide(
-                id, state.currentCancelReason, lastExitText, state.currentFollowsMutant);
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(id, state.currentCancelReason, lastExitText, HasEarlierMemory(state));
             switch (decision.Kind)
             {
                 case PreviousExitKind.Fatal:
                     throw new FatalSessionException(
                         decision.Detail + (lastStartedTest == "" ? "" : "; the last test that started: " + lastStartedTest));
+                case PreviousExitKind.RunAgain when id == SessionState.Baseline:
+                    return "the tests ran out of memory without mutants in the Editor that compiled the mutated code; running them again ("
+                        + decision.Detail + ")";
                 case PreviousExitKind.RunAgain:
                     // The mutant stays at nextIndex, so it is the next one this Editor starts.
                     PlanProgress.RequireNext(state, id);
@@ -61,7 +66,7 @@ namespace UniMutation.Editor.Running
             }
 
             PreviousExitDecision decision = PreviousExitRecorder.Decide(
-                running.MutantId, state.currentCancelReason, lastExitText, state.currentFollowsMutant);
+                running.MutantId, state.currentCancelReason, lastExitText, HasEarlierMemory(state));
             if (decision.Kind == PreviousExitKind.RunAgain)
             {
                 return RunAgainLine(running.MutantId, decision);
@@ -71,6 +76,13 @@ namespace UniMutation.Editor.Running
             return RecordedLine(running.MutantId, decision);
         }
 
+        // The first Editor of a run has imported and compiled the mutated code before it runs the tests, and the memory of that stays in
+        // it. The next ones find the code compiled.
+        private static bool HasEarlierMemory(SessionState state)
+        {
+            return state.currentFollowsMutant || state.attempt == FirstEditor + 1;
+        }
+
         private static MutantResultData ResultOf(int id, PreviousExitDecision decision, string lastStartedTest)
         {
             return new MutantResultData { id = id, outcome = decision.Outcome, lastStartedTest = lastStartedTest, detail = decision.Detail };
@@ -78,7 +90,7 @@ namespace UniMutation.Editor.Running
 
         private static string RunAgainLine(int id, PreviousExitDecision decision)
         {
-            return "mutant " + id + " ran out of memory after other mutants; running it again (" + decision.Detail + ")";
+            return "mutant " + id + " ran out of memory after others or after the compilation; running it again (" + decision.Detail + ")";
         }
 
         private static string RecordedLine(int id, PreviousExitDecision decision)

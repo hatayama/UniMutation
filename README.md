@@ -150,7 +150,7 @@ of each status.
 | `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. With `--find-useless-tests` this holds for each test. The run without mutants has no such limit. |
 | `--log-limit N` | 10000 | Each test of a mutant may write this many log messages before the run is stopped. |
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. When that happens in the run without mutants, the message names the test that had started last. |
-| `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. |
+| `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. When that happens in the first Editor, which has also compiled the mutated code, the same tests run again in a new one. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
 | `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |

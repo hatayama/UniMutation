@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - When the Editor stops answering or crashes while the tests run without mutants, the message names the test that had started
   last. The run cannot go on without that test's result, and until now nothing told which test to make faster or to leave out
   with `--test-filter`.
+- A run no longer stops when the tests run out of memory without mutants in its first Editor. That Editor has also imported and
+  compiled the mutated code, and the memory of that stays in it, so the tests run again in a new one. Only when that one runs
+  out of memory too do the tests need a higher `--memory-limit-mb`. A mutant that runs out of memory in the first Editor also
+  runs again before it is recorded as `MemoryLimit`.
 - A test that only passes after another test no longer makes a search for useless tests start one Editor after another. One that
   fails in a new Editor before any mutant has run is left out.
 

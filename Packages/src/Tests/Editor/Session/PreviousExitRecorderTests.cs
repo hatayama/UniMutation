@@ -46,6 +46,29 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
+        /// The Editor that compiled the mutated code still has the memory of that when it runs the tests, so they are not known to use too
+        /// much until another Editor runs out of memory on them too.
+        /// </summary>
+        [Test]
+        public void Decide_BaselineMemoryAfterSomethingElse_RunsAgain()
+        {
+            PreviousExitDecision decision = PreviousExitRecorder.Decide(-1, "", "code=137 reason=memory", true);
+
+            Assert.That(decision.Kind, Is.EqualTo(PreviousExitKind.RunAgain));
+            Assert.That(decision.Detail, Is.EqualTo("code=137 reason=memory"));
+        }
+
+        /// <summary>
+        /// Only the memory of an Editor comes from what it did before. One that froze or crashed without mutants does so again.
+        /// </summary>
+        [TestCase("code=137 reason=stale")]
+        [TestCase("code=139 reason=exited")]
+        public void Decide_BaselineEndedOtherwiseAfterSomethingElse_Fatal(string lastExitText)
+        {
+            Assert.That(PreviousExitRecorder.Decide(-1, "", lastExitText, true).Kind, Is.EqualTo(PreviousExitKind.Fatal));
+        }
+
+        /// <summary>
         /// A baseline that the watchdog stopped for its memory use may fit under a higher limit, so the reason names that option.
         /// </summary>
         [Test]
