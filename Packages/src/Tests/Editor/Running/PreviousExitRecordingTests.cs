@@ -80,6 +80,26 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The first Editor of a run has compiled the mutated code before it runs the tests, and the memory of that stays in it. So when it
+        /// runs out of memory without mutants, the next one runs the tests again. When that happens to a later one too, the tests alone
+        /// need more than the limit.
+        /// </summary>
+        [Test]
+        public void Record_MemoryWithoutMutants_EndsTheRunOnlyInALaterEditor()
+        {
+            SessionState state = new SessionState { currentId = SessionState.Baseline, attempt = 2 };
+
+            string line = PreviousExitRecording.Record(state, MemoryExit, "T.A");
+            int current = state.currentId;
+            state.currentId = SessionState.Baseline;
+            state.attempt = 3;
+
+            Assert.That(line, Does.Contain("running them again"));
+            Assert.That(current, Is.EqualTo(SessionState.NothingRunning));
+            Assert.Throws<FatalSessionException>(() => PreviousExitRecording.Record(state, MemoryExit, "T.A"));
+        }
+
+        /// <summary>
         /// When the Editor froze in a round of a search, only the mutant that was on is to blame. It is recorded with its test and does not
         /// run again.
         /// </summary>
