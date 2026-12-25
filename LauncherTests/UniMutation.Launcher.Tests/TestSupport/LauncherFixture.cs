@@ -43,6 +43,9 @@ namespace UniMutation.Launcher.Tests.TestSupport
         /// <summary>"yes" or "no": whether the record-last-run case saw the previous run's record while it ran.</summary>
         public string FakeLastRunSeen => Path.Combine(Project, "Library", "UniMutation", "fake-last-run-seen");
 
+        /// <summary>How often the fake Unity was launched as the Editor.</summary>
+        public int FakeLaunches => int.Parse(File.ReadAllText(Path.Combine(Session, "fake-count")));
+
         /// <summary>The stop request of every launcher this fixture runs.</summary>
         public StopRequest Stop { get; } = new StopRequest();
 

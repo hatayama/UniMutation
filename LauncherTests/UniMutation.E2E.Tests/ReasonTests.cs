@@ -27,7 +27,8 @@ namespace UniMutation.E2E.Tests
         {
             string unity = E2EEnvironment.Unity();
             string project = E2EEnvironment.Project();
-            string output = CleanOutput(project, "e2e-reason");
+            // The dry run has a folder of its own, so that its log is still there when it fails and the next case has run.
+            string output = CleanOutput(project, "e2e-reason-" + command);
             string before = SampleFiles.Checksums(project);
             Dictionary<string, string> options = new Dictionary<string, string> { ["--tests"] = Tests, [option] = value };
             List<string> args = new List<string> { command, "--unity", unity, "--project", project, "--target", Target, "--output", output };

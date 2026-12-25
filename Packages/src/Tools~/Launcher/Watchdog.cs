@@ -31,10 +31,6 @@ namespace UniMutation.Launcher
         private const int PollMilliseconds = 2000;
         private const int StopPollMilliseconds = 100;
         private const int DoneExitSeconds = 60;
-        private const int LockRetryMilliseconds = 5000;
-
-        // Ctrl+C in a terminal reaches the Editor too, and its end can be seen before the stop is requested here.
-        private const int StopMilliseconds = 1000;
 
         // The Editor exits with these before the runner starts mutants (see RunnerExitCodes in the Editor).
         private const int PreparedExitCode = 5;
@@ -127,7 +123,7 @@ namespace UniMutation.Launcher
                 }
 
                 // An Editor that ended because of the stop says nothing about what was running in it.
-                if (stop.WaitFor(StopMilliseconds))
+                if (stop.HasEndedEditor())
                 {
                     break;
                 }
@@ -177,7 +173,7 @@ namespace UniMutation.Launcher
                 {
                     lockRetried = true;
                     log.Line("the project is still open in another Editor -> wait 5s and launch again");
-                    stop.WaitFor(LockRetryMilliseconds);
+                    stop.WaitFor(ProjectLock.ReleaseMilliseconds);
                     attempt--;
                     continue;
                 }
@@ -187,7 +183,7 @@ namespace UniMutation.Launcher
                 noProgress++;
                 // Unity aborts, which looks like a crash, when the project is open in another Editor. That one stays open however often
                 // this one is launched.
-                bool crashed = reason == "exited" && IsCrash(code) && !locked;
+                bool crashed = reason == "exited" && EditorExit.IsCrash(code) && !locked;
                 if (noProgress >= NoProgressLimit || !MayStartNextTime(after, crashed))
                 {
                     return Finish(NotStarted);
@@ -218,13 +214,6 @@ namespace UniMutation.Launcher
             // the next launch, but one in the middle of the preparation leaves files half changed, which the next Editor refuses.
             bool halfPrepared = recorded < 0 && File.Exists(session.ManifestPath);
             return crashed && !halfPrepared;
-        }
-
-        // A process that a signal ended has 128 plus the signal's number as its code, and one that an exception ended on Windows a
-        // negative one. The codes above are Unity's own, such as 198 for a missing license.
-        private static bool IsCrash(int code)
-        {
-            return code < 0 || (code > 128 && code < 160);
         }
 
         private string AttemptLogPath(int attempt)
