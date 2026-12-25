@@ -453,6 +453,65 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A test that checks an asset can also run code that throws. In the lists of the tests that failed only for that, it gets the same
+        /// note and comes last too.
+        /// </summary>
+        [TestMethod]
+        public void Build_TestThatLoadsAnAssetAndOnlyThrew_ComesLastWithANote()
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 3, LoadsAsset = true },
+                new TestRecord { FullName = "T.B", Fixture = "T", Reached = 3, Tried = 3 },
+                new TestRecord { FullName = "T.C", Fixture = "T", Reached = 3, Tried = 3, LoadsAsset = true },
+                new TestRecord { FullName = "T.D", Fixture = "T", Reached = 3, Tried = 3 },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.RanIn(MutantKind.WholeBody, 0, "Killed", new[] { "T.A", "T.B" }, new string[0]),
+                ReportFixtures.RanWithChecks(1, "Killed", new[] { "T.C", "T.D" }, new string[0]),
+            });
+
+            Section(summary, "## Tests that failed only when a precondition or a whole method was broken").ShouldBe(
+                "- `T.B`: failed with 1 of the 3 mutants it reaches (emptied methods: 1)\n" +
+                "- `T.A`: failed with 1 of the 3 mutants it reaches (emptied methods: 1); it loads an asset, which may be what it checks");
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung").ShouldBe(
+                "- `T.D`: failed with 1 of the 3 mutants it reaches\n" +
+                "- `T.C`: failed with 1 of the 3 mutants it reaches; it loads an asset, which may be what it checks");
+        }
+
+        /// <summary>
+        /// When a check of another case of the same test failed with a mutant, a case that failed only because the code threw says so. It
+        /// stays in its place, and the note comes after the one about the search that stopped trying it.
+        /// </summary>
+        [TestMethod]
+        public void Build_CaseThatOnlyThrewOfATestWithOtherCasesThatDetect_SaysSo()
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = true;
+            input.TriedLimit = 2;
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A(0)", Fixture = "T", Method = "A", Reached = 3, Tried = 2, LoadsAsset = true },
+                new TestRecord { FullName = "T.A(1)", Fixture = "T", Method = "A", Reached = 3, Tried = 1, LoadsAsset = true },
+                new TestRecord { FullName = "T.B", Fixture = "T", Method = "B", Reached = 3, Tried = 1 },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.RanWithChecks(0, "Killed", new[] { "T.A(0)", "T.B" }, new string[0]),
+                ReportFixtures.Ran(1, "Killed", "T.A(1)"),
+            });
+
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung").ShouldBe(
+                "- `T.A(0)`: failed with 1 of the 3 mutants it reaches; the search stopped trying it after 2; other cases of the test " +
+                "detected mutants\n" +
+                "- `T.B`: failed with 1 of the 3 mutants it reaches");
+        }
+
+        /// <summary>
         /// The summary of a run on the whole target does not mention changed files.
         /// </summary>
         [TestMethod]

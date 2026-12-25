@@ -23,9 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   all the mutants and all the results so far. Now it saves how far the run is and the new result.
 - When a mutant leaves the Editor in a bad state, a search for useless tests can no longer tell for sure which one it was. It
   lists the mutant of the test that failed first.
-- In the list "Tests that detected no mutant" of `summary.md`, the tests that load an asset, such as a prefab or a scene, come
-  last and say so. They may check the asset, which no mutant changes. When other cases of the same test detected mutants, the
-  line says so, because then only that case may be one too many.
+- In the lists of `summary.md` with the tests that detected no mutant or failed only when the code threw, those that load an
+  asset, such as a prefab or a scene, come last and say so. They may check the asset, which no mutant changes. When other cases
+  of the same test detected mutants, the line says so, because then only that case may be one too many.
 
 ### Fixed
 
