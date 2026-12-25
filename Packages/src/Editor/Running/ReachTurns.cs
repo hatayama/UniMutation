@@ -3,8 +3,9 @@ using System;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Tells what the tests reach from what else runs in the Editor. In each frame the test framework takes a step, the handlers of the
-    /// project have their turn, and then comes everything else, such as the objects in the scene. This is told whose turn it is.
+    /// Tells apart by whom the mutants were reached. In each frame the test framework takes a step, the handlers of the project have their
+    /// turn, and then comes everything else, such as the objects in the scene. This is told whose turn it is, and tells the recorder what
+    /// was reached in each.
     /// </summary>
     internal sealed class ReachTurns
     {
@@ -33,18 +34,18 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public void HandlersStart()
         {
+            TickEnds();
             lastStep = Take();
         }
 
         /// <summary>
-        /// The handlers are over. What they reached belongs to no test: a mutant there fails whatever test is running at that moment,
-        /// and a search would take that test for a useful one.
+        /// The handlers are over.
         /// </summary>
         public void HandlersEnd()
         {
             if (lastStep != null)
             {
-                Take();
+                recorder.HandlersRan(Take());
                 handlersAreOver = true;
             }
         }
@@ -54,17 +55,19 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public void TickStarts()
         {
+            TickEnds();
             beforeTick = Take();
         }
 
         /// <summary>
-        /// The handlers of the tick are over. What they reached belongs to no test either.
+        /// The handlers of the tick are over. Unity skips the ones behind one that throws, so this can be missing, and what comes next makes
+        /// up for it.
         /// </summary>
         public void TickEnds()
         {
             if (beforeTick != null)
             {
-                exchange(beforeTick);
+                recorder.HandlersRan(exchange(beforeTick));
                 beforeTick = null;
             }
         }
@@ -74,15 +77,19 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public void StepStarts()
         {
-            // Unity skips the handlers behind one that throws, so the end of the tick or of the handlers can be missing.
             TickEnds();
             if (lastStep == null)
             {
                 return;
             }
 
-            bool[] sinceThen = Take();
-            exchange(recorder.StepStarted(lastStep, handlersAreOver ? sinceThen : new bool[size]));
+            // The end of the handlers can be missing for the same reason as that of the tick.
+            if (!handlersAreOver)
+            {
+                HandlersEnd();
+            }
+
+            GoOnWith(recorder.StepStarted(lastStep, Take()));
             lastStep = null;
             handlersAreOver = false;
         }
@@ -90,6 +97,19 @@ namespace UniMutation.Editor.Running
         private bool[] Take()
         {
             return exchange(new bool[size]);
+        }
+
+        private void GoOnWith(bool[] marks)
+        {
+            // Another thread can have reached something since the marks were taken.
+            bool[] late = exchange(marks);
+            for (int id = 0; id < size; id++)
+            {
+                if (late[id])
+                {
+                    marks[id] = true;
+                }
+            }
         }
     }
 }

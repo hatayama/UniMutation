@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using NUnit.Framework;
+using UnityEngine.TestTools;
 
 namespace UniMutationSample.Tests
 {
@@ -22,6 +24,20 @@ namespace UniMutationSample.Tests
         public void Twice_DoublesItsArgument()
         {
             Assert.That(SampleWaits.Twice(3), Is.EqualTo(6));
+        }
+
+        /// <summary>
+        /// Twice doubles its argument. The test does not call it itself but waits until a handler of the Editor's update has.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Twice_CalledByAHandler_DoublesItsArgument()
+        {
+            int result = 0;
+            SampleQueue.Enqueue(() => result = SampleWaits.Twice(4));
+
+            yield return null;
+
+            Assert.That(result, Is.EqualTo(8));
         }
     }
 }

@@ -347,6 +347,83 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(reach.MutantsAround("F.A"), Is.EqualTo(new[] { 0 }));
         }
 
+        /// <summary>
+        /// Many libraries go on with an async method in a handler of the Editor's update, so what the handlers run while a test waits can be
+        /// the code that it waits for.
+        /// </summary>
+        [Test]
+        public void HandlersRan_DuringATest_CountsForTheTest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.TestStarted(Reached());
+            recorder.HandlersRan(Reached(1));
+            recorder.TestFinished("F.A", Reached(0));
+            Run(recorder, "F.B", Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A", "F.B" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(reach.MutantsOf("F.B"), Is.Empty);
+        }
+
+        /// <summary>
+        /// The handlers have their turn between two tests too, where no test waits for them.
+        /// </summary>
+        [Test]
+        public void HandlersRan_BetweenTests_CountsForNoTest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            Run(recorder, "F.A", Reached());
+            recorder.HandlersRan(Reached(0));
+            Run(recorder, "F.B", Reached());
+            recorder.HandlersRan(Reached(1));
+            recorder.SuiteFinished("F", new[] { "F.A", "F.B" }, false, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A", "F.B" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.Empty);
+            Assert.That(reach.MutantsOf("F.B"), Is.Empty);
+        }
+
+        /// <summary>
+        /// What a handler runs after the start of a suite too, when no test can have asked for it, comes from none of the tests that wait
+        /// for frames.
+        /// </summary>
+        [Test]
+        public void HandlersRan_WhatRunsWithoutATestToo_CountsForNoTest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            recorder.HandlersRan(Reached(0));
+            recorder.TestStarted(recorder.StepStarted(Reached(), Reached()));
+            recorder.HandlersRan(Reached(0, 1));
+            recorder.TestFinished("F.A", Reached());
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 1 }));
+        }
+
+        /// <summary>
+        /// What is known to run without any test counts for none that waits for frames, in the handlers or elsewhere. A test that calls the
+        /// code itself still reaches it.
+        /// </summary>
+        [Test]
+        public void RanWithoutTests_CountsOnlyForATestThatCallsIt()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.RanWithoutTests(Reached(0, 1));
+            recorder.TestStarted(Reached());
+            recorder.HandlersRan(Reached(0, 2));
+            recorder.TestFinished("F.Waits", recorder.StepStarted(Reached(), Reached(1)));
+            recorder.TestStarted(Reached());
+            recorder.HandlersRan(Reached(0));
+            recorder.TestFinished("F.Calls", Reached(0));
+            TestReach reach = recorder.Finish(new[] { "F.Waits", "F.Calls" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.Waits"), Is.EqualTo(new[] { 2 }));
+            Assert.That(reach.MutantsOf("F.Calls"), Is.EqualTo(new[] { 0 }));
+        }
+
         private static void Run(ReachRecorder recorder, string name, bool[] inside)
         {
             recorder.TestStarted(Reached());

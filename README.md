@@ -334,8 +334,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - The tests that run no code with a mutant in it are listed apart, and a fixture with nothing but such tests has one line.
   They may test another assembly, which you can add to `--target`, or code that has no mutants, such as a constant. The
   code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count here, because every test would
-  run it. Neither does what runs without any test, such as a handler of `EditorApplication.update` or an object that an
-  earlier test has left in the scene, because a mutant there fails whatever test is running at that moment.
+  run it. Neither does what the Editor runs again and again without any test, such as a handler of `EditorApplication.update`
+  or an object that an earlier test has left in the scene, because a mutant there fails whatever test is running at that
+  moment. What such a handler runs only while a test waits counts for that test: some libraries go on with an `async` method
+  there. A search looks for two seconds at what the Editor does without a test, each time it has started one.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 

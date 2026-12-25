@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine.TestTools;
 
 namespace UniMutationSample.Tests
@@ -79,6 +80,20 @@ namespace UniMutationSample.Tests
             }
 
             Assert.That(frames, Is.EqualTo(3));
+        }
+
+        /// <summary>
+        /// Runs no code of the sample. It waits for so long that everything has had its turn that the Editor runs by itself in the E2E test
+        /// that asks for it.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Wait_ChecksNothing()
+        {
+            double end = EditorApplication.timeSinceStartup + 1;
+            while (EditorApplication.timeSinceStartup < end)
+            {
+                yield return null;
+            }
         }
 
         /// <summary>

@@ -20,6 +20,10 @@ namespace UniMutation.Editor.Running
         // What was reached while neither a test nor a setup ran.
         private readonly BitArray withoutTests;
 
+        // What the handlers of the project have reached since the running test started.
+        private readonly BitArray inHandlers;
+        private bool testIsRunning;
+
         // The framework lets a frame pass after the start of a suite, before it runs the setup.
         private bool onlySuiteStarted;
 
@@ -32,6 +36,16 @@ namespace UniMutation.Editor.Running
             this.countsSharedSuites = countsSharedSuites;
             outsideSuites = new BitArray(mutantCount);
             withoutTests = new BitArray(mutantCount);
+            inHandlers = new BitArray(mutantCount);
+        }
+
+        /// <summary>
+        /// Tells what the Editor runs again and again without any test. A test reaches it only when it calls the code itself, and not by
+        /// waiting while it runs.
+        /// </summary>
+        public void RanWithoutTests(bool[] reached)
+        {
+            withoutTests.Or(new BitArray(reached));
         }
 
         public void SuiteStarted(bool[] reached)
@@ -71,11 +85,33 @@ namespace UniMutation.Editor.Running
         {
             AddBetweenTests(reached);
             onlySuiteStarted = false;
+            testIsRunning = true;
+            inHandlers.SetAll(false);
         }
 
         public void TestFinished(string fullName, bool[] reached)
         {
-            Add(reachedByName, fullName, new BitArray(reached));
+            testIsRunning = false;
+            Add(reachedByName, fullName, new BitArray(reached).Or(WithoutWhatRunsAnyway(inHandlers)));
+        }
+
+        /// <summary>
+        /// Tells that the handlers of the project had their turn. Many libraries go on there with an async method that waits, so a test can
+        /// have caused what they ran. They also have their turn while no test does.
+        /// </summary>
+        /// <param name="reached">The mutants that they reached. No other call tells them.</param>
+        public void HandlersRan(bool[] reached)
+        {
+            if (onlySuiteStarted)
+            {
+                RanWithoutTests(reached);
+            }
+
+            // What runs now and then would otherwise count for all the tests of a fixture as soon as it runs between two of them.
+            if (testIsRunning)
+            {
+                inHandlers.Or(new BitArray(reached));
+            }
         }
 
         /// <summary>
@@ -87,16 +123,14 @@ namespace UniMutation.Editor.Running
         /// <returns>The mutants that count as reached since the last call.</returns>
         public bool[] StepStarted(bool[] lastStep, bool[] sinceThen)
         {
-            BitArray counted = new BitArray(sinceThen);
             if (onlySuiteStarted)
             {
-                withoutTests.Or(counted);
+                RanWithoutTests(sinceThen);
                 onlySuiteStarted = false;
             }
 
-            counted.And(new BitArray(withoutTests).Not()).Or(new BitArray(lastStep));
             bool[] marks = new bool[mutantCount];
-            counted.CopyTo(marks, 0);
+            WithoutWhatRunsAnyway(new BitArray(sinceThen)).Or(new BitArray(lastStep)).CopyTo(marks, 0);
             return marks;
         }
 
@@ -127,6 +161,11 @@ namespace UniMutation.Editor.Running
             }
 
             return new TestReach(mutantCount, reachedByName, aroundByName, fixtureByName, countByName);
+        }
+
+        private BitArray WithoutWhatRunsAnyway(BitArray reached)
+        {
+            return new BitArray(withoutTests).Not().And(reached);
         }
 
         // What runs between the tests of a suite, such as the one-time setup of a fixture, can decide the result of any test

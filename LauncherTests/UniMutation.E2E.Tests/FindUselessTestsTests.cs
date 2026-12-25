@@ -16,9 +16,9 @@ namespace UniMutation.E2E.Tests
         /// A run with --find-useless-tests names the sample's useless tests and no other, with fewer mutants than a whole
         /// run. One is stopped by its setup with every mutant it reaches, so nothing is known about it. The summary tells
         /// when only one case of a test is useless, and when a test may check an asset or another assembly that uses the target. The tests
-        /// that fail only because the code throws, logs an error or hangs are in a list of their own. Code that the Editor runs in every
-        /// frame, from a handler of its update or tick or from elsewhere, counts for no test, also after the handler was added again
-        /// during the tests.
+        /// that fail only because the code throws, logs an error or hangs are in a list of their own. Code that the Editor runs again and
+        /// again, from a handler of its update or tick or from elsewhere, counts for no test that waits meanwhile, also after the handler
+        /// was added again during the tests. Code that a handler runs for a test counts for that test.
         /// A mutant that breaks the Editor for the tests after it proves nothing, and the search goes on in a new Editor, so its
         /// test is listed as one that ran with none. One of the sample's mutants freezes the Editor, so the search also goes on
         /// across launches. A test that a mutant leaves waiting on the main thread freezes nothing, and is useful when its check fails
@@ -91,6 +91,11 @@ namespace UniMutation.E2E.Tests
                 string idle = string.Join("\n", SummarySection.Read(summary, "## Tests that run no mutated code"));
                 StringAssert.Contains(idle, "ConstLimit_IsFifteen");
                 StringAssert.Contains(idle, "SharedSetup_ChecksNothing", "a setup that the fixtures of a namespace share counts for its tests");
+                StringAssert.Contains(idle, "Wait_ChecksNothing", "what the Editor runs by itself counts for a test that waits");
+                Assert.IsFalse(idle.Contains("Twice_CalledByAHandler"), "what a handler runs for a test does not count for it:\n" + idle);
+                // The first launch only prepares the project.
+                StringAssert.Contains(
+                    File.ReadAllText(Path.Combine(output, "unity-attempt2.log")), "the Editor reaches 4 mutants without any test");
                 using JsonDocument report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "report-input.json")));
                 CollectionAssert.AreEqual(
                     new[] { "UniMutationSample.Tests.SampleLoopsTests.Limit_LoopReachesLimit" },

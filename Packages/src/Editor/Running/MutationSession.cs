@@ -41,10 +41,13 @@ namespace UniMutation.Editor.Running
         private readonly Heartbeat heartbeat;
         private readonly TestRunnerApi api;
         private readonly int reachSize;
+        private readonly IdleWatch idleWatch;
         private readonly FailureSource failureSource;
         private readonly RunFailures failures;
         // By the id of each test, its name in the results. When a test starts, the framework numbers the ones that share a name.
         private readonly Dictionary<string, string> nameById = new Dictionary<string, string>();
+        // What the Editor reaches again and again without any test. Null until a search has watched it.
+        private bool[] reachedIdle;
         private ReachRecorder recorder;
         private string[] baselineNames = Array.Empty<string>();
         // Null until the framework has listed the tests, which it does in the first run of each launch.
@@ -81,6 +84,8 @@ namespace UniMutation.Editor.Running
             failureSource = FailureSource.FromLoaded(state.targetAssemblies, state.testAssemblies);
             failures = new RunFailures(failureSource);
             reachSize = state.catalog.Select(mutant => mutant.id).DefaultIfEmpty(-1).Max() + 1;
+            Stopwatch clock = Stopwatch.StartNew();
+            idleWatch = new IdleWatch(switchAccess.ExchangeReached, reachSize, () => clock.Elapsed.TotalSeconds);
         }
 
         /// <summary>
@@ -155,6 +160,19 @@ namespace UniMutation.Editor.Running
             // Every launch records again which tests reach a mutant instead of saving it, as each one runs the baseline anyway.
             if (reach == null)
             {
+                // A test that waits for frames seems to run what the Editor runs again and again without any test, so a search has to
+                // know that before.
+                if (state.findUselessTests && reachedIdle == null)
+                {
+                    reachedIdle = idleWatch.ReachedOrNull();
+                    if (reachedIdle != null)
+                    {
+                        Debug.Log(LogPrefix + "the Editor reaches " + reachedIdle.Count(isReached => isReached) + " mutants without any test");
+                    }
+
+                    return;
+                }
+
                 StartBaseline();
                 return;
             }
@@ -418,7 +436,12 @@ namespace UniMutation.Editor.Running
                 // In a search, a setup that every test shares would make each of them meet its mutants, which takes as long as all
                 // the tests every time and tells nothing about a single one.
                 recorder = new ReachRecorder(reachSize, !state.findUselessTests);
-                turns = state.findUselessTests ? new ReachTurns(recorder, switchAccess.ExchangeReached, reachSize) : null;
+                if (state.findUselessTests)
+                {
+                    recorder.RanWithoutTests(reachedIdle);
+                    turns = new ReachTurns(recorder, switchAccess.ExchangeReached, reachSize);
+                }
+
                 TakeReached();
             }
         }
