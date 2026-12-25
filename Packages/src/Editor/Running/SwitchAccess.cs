@@ -72,6 +72,19 @@ namespace UniMutation.Editor.Running
             SetAll(deadlineTimestamp, timestamp);
         }
 
+        /// <summary>
+        /// Records that a guard outside the mutated code fired. The kind of a guard that fired before stays. Any thread can call it.
+        /// </summary>
+        public void RecordGuard(string kind)
+        {
+            if (GuardFiredKind == null)
+            {
+                guardFiredKind[0].SetValue(null, kind);
+            }
+
+            guardFired[0].SetValue(null, true);
+        }
+
         /// <summary>Clears the record of a fired guard. The guards never clear it themselves.</summary>
         public void ResetGuard()
         {

@@ -11,7 +11,7 @@ namespace UniMutation.Editor.Running
         /// <summary>The mutant was not run, because no test runs its code.</summary>
         public const string NoCoverage = "NoCoverage";
 
-        /// <summary>A guard in the mutated code stopped a loop, recursion or call past its deadline.</summary>
+        /// <summary>A guard stopped a loop, recursion or call in the mutated code past its deadline, or a wait on the main thread.</summary>
         public const string TimeoutGuard = "TimeoutGuard";
 
         /// <summary>The runner cancelled the tests because they ran past the run deadline.</summary>

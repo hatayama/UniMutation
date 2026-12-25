@@ -67,6 +67,20 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The exception that ended an endless wait is not a check, although it often comes out of the test itself. When the test compares
+        /// it with the exception that it expects, that is one.
+        /// </summary>
+        [TestCase("Failed:Error", "System.Threading.ThreadInterruptedException : Thread was interrupted from a waiting state.", false)]
+        [TestCase("Failed:Error", "TearDown : System.Threading.ThreadInterruptedException : Thread was interrupted from a waiting state.", false)]
+        [TestCase("Failed", "  Expected: <System.InvalidOperationException>\n  But was:  <System.Threading.ThreadInterruptedException: no", true)]
+        public void IsCheck_EndedWait(string resultState, string message, bool expected)
+        {
+            string stackTrace = "  at System.Threading.Tasks.Task.Wait () [0x00000] in <0>:0 \n  at Game.Tests.ShopTests.Buy () [0x00000] in A.cs:1 ";
+
+            Assert.That(Source.IsCheck(resultState, message, stackTrace), Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// The stack trace of a real exception is understood, with the types that the loaded assemblies have.
         /// </summary>
         [Test]
