@@ -142,17 +142,13 @@ namespace UniMutation.Worker.Reporting
                 .OrderBy(test => test.FullName, StringComparer.Ordinal)
                 .ToList();
             HashSet<string> checking = Checking(mutants);
-            HashSet<(string, string)> checkingMethods = input.Tests
-                .Where(test => test.Method.Length > 0 && checking.Contains(test.FullName))
-                .Select(test => (test.Fixture, test.Method))
-                .ToHashSet();
-            // Those that may check an asset come last, because they are the most likely to be right.
+            TestNotes notes = new TestNotes(input.Tests, checking);
             AppendSection(builder, "## Tests that detected no mutant", undetecting
                 .Where(test => test.Reached > 0)
-                .Select(test => new UndetectingTest(test, checkingMethods.Contains((test.Fixture, test.Method))))
-                .OrderBy(test => test.MayCheckAsset)
-                .Select(test => test.Line));
-            List<UncheckingTest> unchecking = UncheckingTests(input, mutants, checking);
+                .OrderBy(notes.MayCheckAsset)
+                .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached +
+                    " mutants it reaches" + notes.For(test)));
+            List<UncheckingTest> unchecking = UncheckingTests(input, mutants, checking, notes);
             AppendSection(builder, "## Tests that failed only when a precondition or a whole method was broken", unchecking
                 .Where(test => test.OtherCode == 0)
                 .Select(test => test.Line));
@@ -165,19 +161,18 @@ namespace UniMutation.Worker.Reporting
         }
 
         // They may check nothing, because any test that runs the code fails when it throws.
-        private static List<UncheckingTest> UncheckingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants, IReadOnlySet<string> checking)
+        private static List<UncheckingTest> UncheckingTests(
+            ReportInput input, IReadOnlyList<ReportedMutant> mutants, IReadOnlySet<string> checking, TestNotes notes)
         {
             ILookup<string, TestRecord> tests = input.Tests.Where(test => !test.FailedWithoutMutants).ToLookup(test => test.FullName, StringComparer.Ordinal);
             return Detected(mutants)
                 .SelectMany(mutant => mutant.Reported.KilledBy.Distinct().Select(name => (Name: name, mutant.Mutant.Kind)))
                 .Where(failure => !checking.Contains(failure.Name) && tests.Contains(failure.Name))
-                .GroupBy(failure => failure.Name, StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => new UncheckingTest(
-                    group.Key, tests[group.Key].First().Reached, StoppedAfter(input, tests[group.Key].First()),
-                    group.Count(failure => failure.Kind == MutantKind.Precondition),
-                    group.Count(failure => failure.Kind == MutantKind.WholeBody),
-                    group.Count(failure => failure.Kind != MutantKind.Precondition && failure.Kind != MutantKind.WholeBody)))
+                .GroupBy(failure => failure.Name, failure => failure.Kind, StringComparer.Ordinal)
+                .Select(kinds => (Test: tests[kinds.Key].First(), Kinds: kinds.ToList()))
+                .OrderBy(failed => notes.MayCheckAsset(failed.Test))
+                .ThenBy(failed => failed.Test.FullName, StringComparer.Ordinal)
+                .Select(failed => new UncheckingTest(failed.Test, failed.Kinds, StoppedAfter(input, failed.Test), notes.For(failed.Test)))
                 .ToList();
         }
 
@@ -188,53 +183,60 @@ namespace UniMutation.Worker.Reporting
             return input.TriedLimit > 0 && test.Tried >= input.TriedLimit && test.Reached > test.Tried ? test.Tried : 0;
         }
 
-        // A test that passed with all the mutants it met, and what can speak for it.
-        private sealed class UndetectingTest
+        // What can speak for a test although none of its checks noticed a mutant.
+        private sealed class TestNotes
         {
-            private readonly TestRecord test;
-            private readonly bool hasCheckingCases;
+            private readonly HashSet<(string, string)> checkingMethods;
 
-            public UndetectingTest(TestRecord test, bool hasCheckingCases)
+            public TestNotes(IEnumerable<TestRecord> tests, IReadOnlySet<string> checking)
             {
-                this.test = test;
-                this.hasCheckingCases = hasCheckingCases;
+                checkingMethods = tests
+                    .Where(test => test.Method.Length > 0 && checking.Contains(test.FullName))
+                    .Select(test => (test.Fixture, test.Method))
+                    .ToHashSet();
             }
 
-            // A test whose other cases notice mutants checks the code, whatever it loads.
-            public bool MayCheckAsset => test.LoadsAsset && !hasCheckingCases;
-
-            public string Line
+            // Such a test comes last in its list, because it is the most likely to be right. One whose other cases notice mutants
+            // checks the code, whatever it loads.
+            public bool MayCheckAsset(TestRecord test)
             {
-                get
-                {
-                    string line = "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached + " mutants it reaches";
-                    if (hasCheckingCases)
-                    {
-                        return line + "; other cases of the test detected mutants";
-                    }
+                return test.LoadsAsset && !HasCheckingCases(test);
+            }
 
-                    return MayCheckAsset ? line + "; it loads an asset, which may be what it checks" : line;
+            // The end of the line about the test, or "" when nothing speaks for it.
+            public string For(TestRecord test)
+            {
+                if (HasCheckingCases(test))
+                {
+                    return "; other cases of the test detected mutants";
                 }
+
+                return test.LoadsAsset ? "; it loads an asset, which may be what it checks" : "";
+            }
+
+            private bool HasCheckingCases(TestRecord test)
+            {
+                return checkingMethods.Contains((test.Fixture, test.Method));
             }
         }
 
         // A test that failed only because the code threw, and the kinds of the mutants it failed with.
         private sealed class UncheckingTest
         {
-            private readonly string name;
-            private readonly int reached;
-            private readonly int stoppedAfter;
+            private readonly TestRecord test;
             private readonly int preconditions;
             private readonly int wholeBodies;
+            private readonly int stoppedAfter;
+            private readonly string note;
 
-            public UncheckingTest(string name, int reached, int stoppedAfter, int preconditions, int wholeBodies, int otherCode)
+            public UncheckingTest(TestRecord test, IReadOnlyCollection<string> kinds, int stoppedAfter, string note)
             {
-                this.name = name;
-                this.reached = reached;
+                this.test = test;
                 this.stoppedAfter = stoppedAfter;
-                this.preconditions = preconditions;
-                this.wholeBodies = wholeBodies;
-                OtherCode = otherCode;
+                this.note = note;
+                preconditions = kinds.Count(kind => kind == MutantKind.Precondition);
+                wholeBodies = kinds.Count(kind => kind == MutantKind.WholeBody);
+                OtherCode = kinds.Count - preconditions - wholeBodies;
             }
 
             public int OtherCode { get; }
@@ -244,7 +246,8 @@ namespace UniMutation.Worker.Reporting
             {
                 get
                 {
-                    string line = "- " + InlineCode(name) + ": failed with " + (preconditions + wholeBodies + OtherCode) + " of the " + reached + " mutants it reaches";
+                    string line = "- " + InlineCode(test.FullName) + ": failed with " + (preconditions + wholeBodies + OtherCode) + " of the " +
+                        test.Reached + " mutants it reaches";
                     if (preconditions + wholeBodies > 0)
                     {
                         List<string> kinds = new List<string>();
@@ -254,7 +257,7 @@ namespace UniMutation.Worker.Reporting
                         line += " (" + string.Join(", ", kinds) + ")";
                     }
 
-                    return stoppedAfter > 0 ? line + "; the search stopped trying it after " + stoppedAfter : line;
+                    return line + (stoppedAfter > 0 ? "; the search stopped trying it after " + stoppedAfter : "") + note;
                 }
             }
 
