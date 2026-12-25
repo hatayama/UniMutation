@@ -25,6 +25,7 @@ namespace UniMutation.Editor.Running
     {
         private const string LogPrefix = "[UniMutation] ";
         private const string TestRunnerAssembly = "UnityEditor.TestRunner";
+        private const string TooLongDetail = "a test ran too long";
         private const int FailedTestsInMessage = 10;
         // The kind of guard that the reports show for a test that had to be woken from a wait.
         private const string WaitKind = "Wait";
@@ -249,7 +250,7 @@ namespace UniMutation.Editor.Running
 
             if (overLog)
             {
-                Cancel(SessionState.CancelLogFlood);
+                Cancel(HasFloodedLog ? SessionState.CancelLogFlood : SessionState.CancelRunDeadline);
                 return;
             }
 
@@ -555,7 +556,7 @@ namespace UniMutation.Editor.Running
                 search.TestFinished(
                     ReportOf(result),
                     switchAccess.GuardFired ? switchAccess.GuardFiredKind ?? "" : null,
-                    logGuard.Tripped ? LogFloodDetail() : null);
+                    HasFloodedLog ? LogFloodDetail() : null);
                 // The framework also takes time between two tests.
                 runLimitSeconds = runClock.Elapsed.TotalSeconds + runDeadline.SecondsFor(Array.Empty<string>());
             }
@@ -622,7 +623,7 @@ namespace UniMutation.Editor.Running
             failed.ForEach(test => failures.Add(test.FullName, test.ResultState, test.Message, test.StackTrace));
             int passed = tests.Count(test => test.TestStatus == TestStatus.Passed);
             OutcomeClassification classification = OutcomeClassifier.Classify(
-                logGuard.Tripped, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count);
+                HasFloodedLog, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count);
             string detail = classification.Outcome == RunnerOutcome.LogFlood ? LogFloodDetail() : classification.Detail;
             RecordAndAdvance(EndMutant(classification.Outcome, tests.Count, passed, classification.GuardKind, detail));
         }
@@ -751,13 +752,13 @@ namespace UniMutation.Editor.Running
                 string outcome = flood ? RunnerOutcome.LogFlood : RunnerOutcome.TimeoutRunDeadline;
                 if (state.currentId == SessionState.Round)
                 {
-                    search.Stop(outcome, flood ? LogFloodDetail() : "a test ran too long");
+                    search.Stop(outcome, flood ? LogFloodDetail() : TooLongDetail);
                     FinishRound();
                     return;
                 }
 
                 RecordAndAdvance(EndMutant(
-                    outcome, -1, -1, "", flood ? LogFloodDetail() : "tests ran longer than " + Math.Ceiling(runLimitSeconds) + " s"));
+                    outcome, -1, -1, "", flood ? LogFloodDetail() : TooLongDetail));
                 return;
             }
 
@@ -877,6 +878,9 @@ namespace UniMutation.Editor.Running
         }
 
         private bool MeasuresTimes => state.currentId == SessionState.Baseline;
+
+        // Not when the test had run for too long before, because that is the cause then.
+        private bool HasFloodedLog => logGuard.Tripped && !logGuard.FollowsTimeout;
 
         private void RestartGuardDeadline()
         {

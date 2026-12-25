@@ -14,7 +14,10 @@ namespace UniMutation.Editor.Running
         /// <summary>A guard stopped a loop, recursion or call in the mutated code past its deadline, or a wait on the main thread.</summary>
         public const string TimeoutGuard = "TimeoutGuard";
 
-        /// <summary>The runner cancelled the tests because they ran past the run deadline.</summary>
+        /// <summary>
+        /// The runner cancelled the tests because they ran past the run deadline, or because one that had run past the deadline of a guard
+        /// filled the log.
+        /// </summary>
         public const string TimeoutRunDeadline = "TimeoutRunDeadline";
 
         /// <summary>The watchdog killed an Editor that stopped writing its heartbeat.</summary>

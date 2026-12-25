@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine.TestTools;
 
 namespace UniMutationSample.Tests
@@ -38,6 +40,35 @@ namespace UniMutationSample.Tests
             yield return null;
 
             Assert.That(result, Is.EqualTo(8));
+        }
+
+        /// <summary>
+        /// A handler of the Editor's update counts to 3 while the test waits. With the mutant it never gets there. The guard then throws in
+        /// every call of the handler, so the log fills up although neither the test nor the code logs anything. It has to be an async test,
+        /// because the test framework ends the others at the first exception in the log.
+        /// </summary>
+        [Test]
+        public async Task After_CalledByAHandlerInEveryUpdate_CountsUp()
+        {
+            int number = 0;
+            void Count() => number = SampleWaits.After(number);
+
+            // A test that UniMutation has stopped goes on by itself. It must not do so for good.
+            double end = EditorApplication.timeSinceStartup + 30;
+            EditorApplication.update += Count;
+            try
+            {
+                while (number < 3 && EditorApplication.timeSinceStartup < end)
+                {
+                    await Task.Yield();
+                }
+            }
+            finally
+            {
+                EditorApplication.update -= Count;
+            }
+
+            Assert.That(number, Is.GreaterThanOrEqualTo(3));
         }
     }
 }

@@ -20,6 +20,7 @@ namespace UniMutation.Editor.Running
         private readonly StackTraceLogType[] originalStackTraces;
         private int count;
         private int inConsole;
+        private volatile bool followsTimeout;
         private volatile bool tripped;
         private bool installed;
 
@@ -33,6 +34,12 @@ namespace UniMutation.Editor.Running
 
         /// <summary>Whether a test of the current run wrote more log messages than the limit.</summary>
         public bool Tripped => tripped;
+
+        /// <summary>
+        /// Whether a guard in the mutated code had fired before that, so the test did not end in time. What still runs around it, such as a
+        /// handler of the update, then throws the guard's exception each time, and those messages alone go over the limit.
+        /// </summary>
+        public bool FollowsTimeout => followsTimeout;
 
         /// <summary>
         /// Starts counting log messages and turns off their stack traces.
@@ -80,6 +87,7 @@ namespace UniMutation.Editor.Running
         {
             Interlocked.Exchange(ref count, 0);
             tripped = false;
+            followsTimeout = false;
             ClearConsole();
         }
 
@@ -122,21 +130,24 @@ namespace UniMutation.Editor.Running
         // would send a message back into this handler.
         private void OnLog(string condition, string stackTrace, LogType type)
         {
-            if (Interlocked.Increment(ref count) <= limit || tripped)
+            // Of the threads that log at the same moment, only one gets past this.
+            if (Interlocked.Increment(ref count) != limit + 1 || tripped)
             {
                 return;
             }
 
-            tripped = true;
             try
             {
+                followsTimeout = switchAccess.GuardFired;
+                tripped = true;
                 // A test flooding the log synchronously keeps the Editor's update from running, so the runner cannot
                 // cancel it from outside. A past deadline makes the next guard in the mutated code stop it instead.
                 switchAccess.SetDeadline(0);
             }
             catch (Exception)
             {
-                // Tripped is already set; the runner records the flood from it when the run ends or is cancelled.
+                // The runner records the flood when the run ends or is cancelled.
+                tripped = true;
             }
         }
     }

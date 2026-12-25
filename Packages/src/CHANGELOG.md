@@ -68,6 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   exception does not come and the task needs the main thread to go on. The watchdog had to stop the Editor and start a new one
   for each of these mutants. Now the test is woken when it has waited for longer than `--run-seconds` allows, and the run goes
   on.
+- A mutant that leaves an async test waiting for good counts as a timeout, and so as detected, also when a handler of the Editor's
+  update runs mutated code. The guard throws there in every update once the test has run for too long, and Unity logs each
+  exception. The run took that for a test that floods the log, which is a `RuntimeError` and does not count as detected.
 
 ## [0.6.0] - 2026-12-24
 
