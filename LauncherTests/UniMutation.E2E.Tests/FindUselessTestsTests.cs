@@ -20,8 +20,9 @@ namespace UniMutation.E2E.Tests
         /// frame, from a handler of its update or tick or from elsewhere, counts for no test, also after the handler was added again
         /// during the tests.
         /// A mutant that breaks the Editor for the tests after it proves nothing, and the search goes on in a new Editor, so its
-        /// test is listed as one that met no mutant. Some of the sample's mutants freeze the Editor, so the search also goes on
-        /// across launches.
+        /// test is listed as one that met no mutant. One of the sample's mutants freezes the Editor, so the search also goes on
+        /// across launches. A test that a mutant leaves waiting on the main thread freezes nothing, and is useful when its check fails
+        /// for that.
         /// </summary>
         [TestMethod]
         public void Run_NamesOnlyTheUselessTests()
@@ -86,6 +87,13 @@ namespace UniMutation.E2E.Tests
                 StringAssert.Contains(idle, "ConstLimit_IsFifteen");
                 StringAssert.Contains(idle, "SharedSetup_ChecksNothing", "a setup that the fixtures of a namespace share counts for its tests");
                 using JsonDocument report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "session", "report-input.json")));
+                CollectionAssert.AreEqual(
+                    new[] { "UniMutationSample.Tests.SampleLoopsTests.Limit_LoopReachesLimit" },
+                    report.RootElement.GetProperty("results").EnumerateArray()
+                        .Where(ended => ended.GetProperty("outcome").GetString() == "TimeoutWatchdog")
+                        .Select(ended => ended.GetProperty("lastStartedTest").GetString())
+                        .ToArray(),
+                    "the tests that froze the Editor");
                 int ran = report.RootElement.GetProperty("results").GetArrayLength();
                 int planned = report.RootElement.GetProperty("mutants").EnumerateArray()
                     .Count(mutant => mutant.GetProperty("status").GetString() == "Pending");

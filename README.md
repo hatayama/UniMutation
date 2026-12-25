@@ -147,7 +147,7 @@ of each status.
 |---|---|---|
 | `--output <DIR>` | see above | Where the reports go. |
 | `--guard-seconds N` | 2 | Each test of a mutant may take this much longer than without mutants before the guards in the mutated code stop it. |
-| `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. With `--find-useless-tests` this holds for each test. The run without mutants has no such limit. |
+| `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. With `--find-useless-tests` this holds for each test. A test may not leave the main thread waiting for longer than its own share either. The run without mutants has no such limit. |
 | `--log-limit N` | 10000 | Each test of a mutant may write this many log messages before the run is stopped. |
 | `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. When that happens in the run without mutants, the message names the test that had started last. |
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. When that happens in the first Editor, which has also compiled the mutated code, the same tests run again in a new one. |
@@ -163,6 +163,12 @@ of each status.
 A watchdog launches the Editor and relaunches it when a mutant freezes it, crashes it or uses too
 much memory. The run continues where it stopped, and the mutant that brought the Editor down is
 recorded with the reason.
+
+A mutant can also leave a test waiting on the main thread for something that only the main thread can do. `Assert.ThrowsAsync`,
+for example, waits for the task there, and without the exception the task goes on until its first `await` and needs the main
+thread for the rest. The Editor would freeze for good. So a test that waits for longer than `--run-seconds` allows is woken with
+a `ThreadInterruptedException`, and the run goes on in the same Editor. This only works when `--run-seconds` is below
+`--stale-seconds`, and not while the test waits for a `lock` or in native code. The watchdog stops the Editor then.
 
 Ctrl+C, or `kill` on the launcher, stops a run together with its Editor. Once the target is mutated, the run can go on
 later: `resume` keeps what has been found so far, and until then the files stay mutated. `restore` puts them back
@@ -458,7 +464,7 @@ Each mutant ends with one of these statuses. The score is
 | Killed | Killed | `<N> test(s) failed` |
 | Survived | Survived | |
 | NoCoverage | NoCoverage | `no test runs this code` |
-| TimeoutGuard | Timeout | `guard: <Loop, Entry or Stack>` |
+| TimeoutGuard | Timeout | `guard: <Loop, Entry, Stack or Wait>` |
 | TimeoutRunDeadline | Timeout | `run deadline` |
 | TimeoutWatchdog | Timeout | `watchdog: <how the Editor ended>` |
 | LogFlood | RuntimeError | `log flood: <detail>` |

@@ -63,7 +63,7 @@ namespace UniMutation.Generated
         public static long DeadlineTimestamp = long.MaxValue;
         // Sticky: a catch in the code under test may swallow the guard exception, so only the runner resets this.
         public static bool GuardFired;
-        // ""Loop"", ""Entry"" or ""Stack""; the first one wins.
+        // ""Loop"", ""Entry"" or ""Stack"", or what the runner calls a guard of its own; the first one wins.
         public static string GuardFiredKind;
         // While not null, marks by id every mutant the code passes, so the runner can tell which tests reach it.
         public static bool[] Reached;

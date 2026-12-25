@@ -38,7 +38,7 @@ namespace UniMutation.Worker.Protocol
 
         public long DurationMs { get; set; }
 
-        /// <summary>"Loop", "Entry", "Stack", or empty when no guard fired.</summary>
+        /// <summary>"Loop", "Entry", "Stack", "Wait", or empty when no guard fired.</summary>
         public string GuardKind { get; set; } = "";
 
         public string Detail { get; set; } = "";

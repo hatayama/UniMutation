@@ -26,6 +26,8 @@ namespace UniMutation.Editor.Running
         private const string LogPrefix = "[UniMutation] ";
         private const string TestRunnerAssembly = "UnityEditor.TestRunner";
         private const int FailedTestsInMessage = 10;
+        // The kind of guard that the reports show for a test that had to be woken from a wait.
+        private const string WaitKind = "Wait";
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -34,6 +36,7 @@ namespace UniMutation.Editor.Running
         private readonly FinishedTestRuns finishedRuns = FinishedTestRuns.ResolveOrNull();
         private readonly TickHandlers tickHandlers = TickHandlers.ResolveOrNull();
         private readonly LogGuard logGuard;
+        private readonly WaitGuard waitGuard;
         private readonly GuardDeadline guardDeadline;
         private readonly Heartbeat heartbeat;
         private readonly TestRunnerApi api;
@@ -63,13 +66,15 @@ namespace UniMutation.Editor.Running
         private int started;
 
         private MutationSession(
-            SessionState state, SessionPaths paths, SwitchAccess switchAccess, TestJobs testJobs, LogGuard logGuard, TestRunnerApi api)
+            SessionState state, SessionPaths paths, SwitchAccess switchAccess, TestJobs testJobs, LogGuard logGuard, WaitGuard waitGuard,
+            TestRunnerApi api)
         {
             this.state = state;
             this.paths = paths;
             this.switchAccess = switchAccess;
             this.testJobs = testJobs;
             this.logGuard = logGuard;
+            this.waitGuard = waitGuard;
             this.api = api;
             guardDeadline = new GuardDeadline(state.guardSeconds * Stopwatch.Frequency);
             heartbeat = new Heartbeat(paths.HeartbeatPath);
@@ -102,10 +107,11 @@ namespace UniMutation.Editor.Running
             SwitchAccess switchAccess = SwitchAccess.Resolve(state.switches);
             TestJobs testJobs = TestJobs.Resolve();
             LogGuard logGuard = LogGuard.Install(state.logLimit, switchAccess);
+            WaitGuard waitGuard = WaitGuard.Install(WaitGuard.IsWaiting, () => switchAccess.RecordGuard(WaitKind));
             TestRunnerApi api = ScriptableObject.CreateInstance<TestRunnerApi>();
             // Nothing else references the object, and Unity unloads unreferenced objects when assets are unloaded.
             api.hideFlags = HideFlags.HideAndDontSave;
-            MutationSession session = new MutationSession(state, paths, switchAccess, testJobs, logGuard, api);
+            MutationSession session = new MutationSession(state, paths, switchAccess, testJobs, logGuard, waitGuard, api);
             api.RegisterCallbacks(new Callbacks(session));
             EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, session.Tick, TestRunnerAssembly, null, null);
         }
@@ -267,6 +273,7 @@ namespace UniMutation.Editor.Running
             // Without mutants there is nothing to compare with yet. A test that never ends there is stopped by the framework's
             // own timeout, and a frozen Editor by the watchdog.
             runLimitSeconds = MeasuresTimes ? double.PositiveInfinity : runDeadline.SecondsFor(testNames);
+            LimitWaits(testNames);
             runClock = Stopwatch.StartNew();
             runGuid = Execute(testNames);
             // The framework has just added its handler behind those of the project.
@@ -446,6 +453,7 @@ namespace UniMutation.Editor.Running
                     SwitchToRunning();
                 }
 
+                LimitWaits(Array.Empty<string>());
                 return;
             }
 
@@ -457,6 +465,7 @@ namespace UniMutation.Editor.Running
             if (state.currentId != SessionState.Round)
             {
                 File.WriteAllText(paths.CurrentTestPath, name);
+                LimitWaits(new[] { name });
                 return;
             }
 
@@ -465,6 +474,7 @@ namespace UniMutation.Editor.Running
             switchAccess.ResetGuard();
             search.TestStarted(name);
             SwitchToRunning();
+            LimitWaits(new[] { name });
         }
 
         // Switches to the mutant that the round has on now. An Editor that freezes from here on leaves it on disk.
@@ -480,6 +490,7 @@ namespace UniMutation.Editor.Running
             {
                 long now = Stopwatch.GetTimestamp();
                 SetGuardDeadline(result.Test.IsSuite ? guardDeadline.SuiteChanged(now) : guardDeadline.TestFinished(now));
+                LimitWaits(Array.Empty<string>());
             }
 
             if (running && state.currentId == SessionState.Round)
@@ -527,6 +538,7 @@ namespace UniMutation.Editor.Running
             }
 
             switchAccess.SetActiveId(search.ActiveId);
+            LimitWaits(Array.Empty<string>());
             if (logGuard.Tripped)
             {
                 // The flood counts for the test that has just ended, and the round goes on.
@@ -605,6 +617,7 @@ namespace UniMutation.Editor.Running
         private void SaveRound()
         {
             switchAccess.SetActiveId(SearchRound.NoMutant);
+            waitGuard.Off();
             Debug.Log(LogPrefix + "round " + started + " ended after " + runClock.Elapsed.TotalSeconds.ToString("F1") + " s; "
                 + ProgressOf(state) + ", " + UselessTestSearch.TestsLeft(state.tests, state.results).Length + " tests left");
             // The state is already that of the next round, which saves writing it again. With an empty file nothing is to blame when
@@ -736,6 +749,7 @@ namespace UniMutation.Editor.Running
         private MutantResultData EndMutant(string outcome, int total, int passed, string guardKind, string detail)
         {
             switchAccess.SetActiveId(SessionState.Baseline);
+            waitGuard.Off();
             return new MutantResultData
             {
                 id = state.currentId,
@@ -836,6 +850,7 @@ namespace UniMutation.Editor.Running
             exiting = true;
             EditorApplication.update -= Tick;
             logGuard.Uninstall();
+            waitGuard.Uninstall();
         }
 
         private bool MeasuresTimes => state.currentId == SessionState.Baseline;
@@ -849,6 +864,21 @@ namespace UniMutation.Editor.Running
         private void SetGuardDeadline(long deadline)
         {
             switchAccess.SetDeadline(logGuard.Tripped ? 0 : deadline);
+        }
+
+        // Lets the tests with these names, or without names what runs between two tests, wait on the main thread for as long as they may
+        // run. That is the limit of the run too, but nothing checks it while the main thread waits. Without a mutant there is no
+        // limit: a test that waits forever there is a problem of the project, and the watchdog reports it.
+        private void LimitWaits(string[] names)
+        {
+            bool isMutantOn = state.currentId == SessionState.Round ? search.ActiveId != SearchRound.NoMutant : state.currentId >= 0;
+            if (isMutantOn)
+            {
+                waitGuard.Allow(runDeadline.SecondsFor(names));
+                return;
+            }
+
+            waitGuard.Off();
         }
 
         private string NameOf(int id, int testCount)

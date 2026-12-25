@@ -36,7 +36,7 @@ namespace UniMutation.Editor.Protocol
 
         public long durationMs;
 
-        /// <summary>"Loop", "Entry" or "Stack" when a guard stopped the mutant, otherwise "".</summary>
+        /// <summary>"Loop", "Entry", "Stack" or "Wait" when a guard stopped the mutant, otherwise "".</summary>
         public string guardKind = "";
 
         public string detail = "";

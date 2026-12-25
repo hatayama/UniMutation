@@ -57,6 +57,27 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A guard of the runner is seen like one in the mutated code. The kind of the one that came first stays.
+        /// </summary>
+        [Test]
+        public void RecordGuard_KeepsTheFirstKind()
+        {
+            SwitchAccess access = Resolve(typeof(FirstSwitch), typeof(SecondSwitch));
+            access.RecordGuard("Wait");
+            bool fired = access.GuardFired;
+            string kind = access.GuardFiredKind;
+            access.ResetGuard();
+            SecondSwitch.GuardFired = true;
+            SecondSwitch.GuardFiredKind = "Loop";
+
+            access.RecordGuard("Wait");
+
+            Assert.That(fired, Is.True);
+            Assert.That(kind, Is.EqualTo("Wait"));
+            Assert.That(access.GuardFiredKind, Is.EqualTo("Loop"));
+        }
+
+        /// <summary>
         /// The marks of all the targets are in one array, since no two of them have a mutant with the same id.
         /// </summary>
         [Test]

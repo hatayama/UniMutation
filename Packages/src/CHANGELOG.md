@@ -56,6 +56,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   limits its memory and notices when it is stuck. After `kill` and after Ctrl+C, the launcher now prints the commands to go on
   with the run or to put the files back, and it ends with 130.
 - `resume` runs the mutant again that was running when the run was stopped, and no longer records it as a crash.
+- A mutant that leaves a test waiting on the main thread no longer freezes the Editor. `Assert.ThrowsAsync` does that when the
+  exception does not come and the task needs the main thread to go on. The watchdog had to stop the Editor and start a new one
+  for each of these mutants. Now the test is woken when it has waited for longer than `--run-seconds` allows, and the run goes
+  on.
 
 ## [0.6.0] - 2026-12-24
 

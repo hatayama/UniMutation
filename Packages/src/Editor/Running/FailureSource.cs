@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 
 namespace UniMutation.Editor.Running
 {
@@ -14,6 +15,7 @@ namespace UniMutation.Editor.Running
         private const string UncaughtException = "Failed:Error";
         private const string UnexpectedLog = "Unhandled log message:";
         private const string TearDown = "TearDown : ";
+        private static readonly string EndedWait = typeof(ThreadInterruptedException).FullName;
 
         // What can stand behind the name of a type in a stack trace: a member, a nested type or type arguments.
         private static readonly char[] TypeNameEnds = { '.', '+', '[' };
@@ -48,7 +50,7 @@ namespace UniMutation.Editor.Running
         public bool IsCheck(string resultState, string message, string stackTrace)
         {
             // The log guard turns the stack traces of logs off, so nothing tells who logged. Tests hardly ever log errors to check.
-            if (IsUnexpectedLog(message ?? ""))
+            if (StartsWith(message ?? "", UnexpectedLog))
             {
                 return false;
             }
@@ -56,6 +58,12 @@ namespace UniMutation.Editor.Running
             if (!resultState.StartsWith(UncaughtException, StringComparison.Ordinal))
             {
                 return true;
+            }
+
+            // The guard of endless waits throws it into whatever waits, which is often the test itself.
+            if (StartsWith(message ?? "", EndedWait))
+            {
+                return false;
             }
 
             // The first line that belongs to either side is the closest to the cause. The lines above it are of libraries, which
@@ -77,10 +85,11 @@ namespace UniMutation.Editor.Running
             return true;
         }
 
-        private static bool IsUnexpectedLog(string message)
+        // Also when the message comes from a teardown, which the test framework puts in front.
+        private static bool StartsWith(string message, string text)
         {
             int start = message.StartsWith(TearDown, StringComparison.Ordinal) ? TearDown.Length : 0;
-            return string.CompareOrdinal(message, start, UnexpectedLog, 0, UnexpectedLog.Length) == 0;
+            return string.CompareOrdinal(message, start, text, 0, text.Length) == 0;
         }
 
         // "  at A.B.Method (System.Int32 x) [0x00000] in A.cs:1" gives "A.B.Method".
