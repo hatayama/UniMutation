@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Changed
 
 - `--find-useless-tests` takes a fraction of the time. Each test that is left now has a mutant of its own in every run of the
@@ -267,6 +269,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `resume` to continue a run that stopped, and `restore` to put back the files of a run that could not.
 - Support for Unity 2022.3 and later, with the Test Framework package 1.4.6 or later.
 
+[0.7.0]: https://github.com/hatayama/UniMutation/releases/tag/v0.7.0
 [0.6.0]: https://github.com/hatayama/UniMutation/releases/tag/v0.6.0
 [0.5.4]: https://github.com/hatayama/UniMutation/releases/tag/v0.5.4
 [0.5.3]: https://github.com/hatayama/UniMutation/releases/tag/v0.5.3
