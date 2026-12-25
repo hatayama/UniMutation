@@ -285,6 +285,7 @@ namespace UniMutation.Editor.Tests.Running
             Fail(run, run.StartRoundOrNull());
             Fail(run, run.StartRoundOrNull());
             (bool, int, int) once = (run.NeedsNewEditor, state.doubtful.Count, state.tests.Count(test => test.failedWithoutMutants));
+            bool runsAgain = run.RunsFailedAgain;
             Fail(run, run.StartRoundOrNull());
             bool isBroken = run.NeedsNewEditor;
             int[] doubtful = state.doubtful.ToArray();
@@ -294,6 +295,7 @@ namespace UniMutation.Editor.Tests.Running
             Fail(next, first);
 
             Assert.That(once, Is.EqualTo((false, 0, 0)));
+            Assert.That((runsAgain, run.RunsFailedAgain), Is.EqualTo((true, false)));
             Assert.That(isBroken, Is.True);
             Assert.That(doubtful, Is.EquivalentTo(new[] { 0, 1, 2 }));
             Assert.That(first, Is.EquivalentTo(Names));

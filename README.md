@@ -290,8 +290,9 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - A test whose own check fails runs again without the mutant, and then with it once more. If the check fails again, the test
   is not useless and is done. A test that fails now and then does not pass for a useful one that way.
 - What another mutant left behind can fail a test before it gets to its checks, such as an error that a background task logs
-  only after its own test has ended. So a test that has met all its mutants meets those once more with which it failed without a
-  check of its own. It is only listed when none of its checks fails then either.
+  only after its own test has ended. The search has most of these errors come between two rounds, where they do no harm. A test
+  that has met all its mutants also meets those once more with which it failed without a check of its own. It is only listed
+  when none of its checks fails then either.
 - A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
   had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
   counts as Killed. In a search the test meets the mutant once more, because another one can have made the setup fail.

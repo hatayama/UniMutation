@@ -39,6 +39,11 @@ namespace UniMutation.Editor.Running
         /// <summary>What to blame when the Editor stops answering now, or null for nothing.</summary>
         public RunningMutant Running => run?.Running;
 
+        /// <summary>
+        /// Whether the next round only has the tests again that have just failed without a mutant. What failed them has to be over by then.
+        /// </summary>
+        public bool RunsFailedAgain => search.RunsFailedAgain;
+
         /// <summary>Whether the search has to go on in a new Editor, because nothing that this one runs would count.</summary>
         public bool NeedsNewEditor { get; private set; }
 

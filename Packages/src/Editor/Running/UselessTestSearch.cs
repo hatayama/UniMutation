@@ -66,6 +66,11 @@ namespace UniMutation.Editor.Running
         public bool IsEditorBroken { get; private set; }
 
         /// <summary>
+        /// Whether the next round only has the tests again that have just failed without a mutant.
+        /// </summary>
+        public bool RunsFailedAgain => failedOnce.Count > 0;
+
+        /// <summary>
         /// Full names of the tests that, as the last round showed, keep failing without a mutant, or fail so when they run first.
         /// </summary>
         public IReadOnlyList<string> FailedWithoutMutants { get; private set; } = Array.Empty<string>();
