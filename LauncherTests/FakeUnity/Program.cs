@@ -53,6 +53,12 @@ namespace FakeUnity
             }
 
             string manifest = args[2];
+            if (Environment.GetEnvironmentVariable("FAKE_WORKER_RESULT") == "slow")
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(manifest)!, "fake-restoring"), "");
+                Thread.Sleep(2000);
+            }
+
             File.AppendAllText(Path.Combine(Path.GetDirectoryName(manifest)!, "fake-restored"), "restored\n");
             File.Delete(manifest);
             return 0;
@@ -82,6 +88,7 @@ namespace FakeUnity
             string countFile = Path.Combine(session, "fake-count");
             int count = (File.Exists(countFile) ? int.Parse(File.ReadAllText(countFile).Trim()) : 0) + 1;
             File.WriteAllText(countFile, count + "\n");
+            File.WriteAllText(Path.Combine(session, "editor-pid"), Environment.ProcessId + "\n");
 
             string? fakeCase = Environment.GetEnvironmentVariable("FAKE_UNITY_CASE");
             switch (fakeCase)
@@ -156,6 +163,16 @@ namespace FakeUnity
                 case "locked-twice":
                     LockMessage(logFile);
                     return Crashed;
+                case "stuck-after-done":
+                    FinishDone(session);
+                    StartChild(session, "sleep");
+                    Thread.Sleep(Hang);
+                    return 0;
+                case "interrupted":
+                    // Ctrl+C reaches the Editor as well, which then ends by itself.
+                    Heartbeat(session);
+                    File.WriteAllText(Path.Combine(session, "fake-ended"), "");
+                    return 130;
                 case "no-heartbeat":
                     return 1;
                 case "no-license":

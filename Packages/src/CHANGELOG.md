@@ -48,6 +48,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `summary.md` no longer says that a test passed with more mutants than it reaches, such as "3 of the 2 mutants it reaches". That
   happened when a run needed more than one Editor and the test reached fewer mutants in the last one. One that reached none there
   was even listed under "Tests that run no mutated code".
+- `kill` on the launcher stops the Editor of the run or the dry run too. The Editor used to go on without the watchdog that
+  limits its memory and notices when it is stuck. After `kill` and after Ctrl+C, the launcher now prints the commands to go on
+  with the run or to put the files back, and it ends with 130.
+- `resume` runs the mutant again that was running when the run was stopped, and no longer records it as a crash.
 
 ## [0.6.0] - 2026-12-24
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace UniMutation.E2E.Tests
@@ -10,7 +9,6 @@ namespace UniMutation.E2E.Tests
     public sealed class SlowTestTests
     {
         private const string SlowVariable = "UNIMUTATION_SAMPLE_SLOW";
-        private const string TestedFile = "Assets/UniMutationSample/Target/SampleMath.cs";
 
         /// <summary>
         /// A test that takes longer than --guard-seconds without mutants does not make the mutants it passes time out: they end
@@ -59,9 +57,9 @@ namespace UniMutation.E2E.Tests
                 EntryResult result = Entry.Run(args, TimeSpan.FromMinutes(15));
 
                 Assert.AreEqual(0, result.Code, "the run exited " + result.Code + ":\n" + result.Output);
-                List<string> expected = OfIsAdult(OutcomeRows.Expected(project, "expected-outcomes.tsv"));
+                List<string> expected = OutcomeRows.OfIsAdult(OutcomeRows.Expected(project, "expected-outcomes.tsv"));
                 Assert.AreEqual(2, expected.Count, "the mutants of IsAdult moved");
-                CollectionAssert.AreEqual(expected, OfIsAdult(OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv"))));
+                CollectionAssert.AreEqual(expected, OutcomeRows.OfIsAdult(OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv"))));
                 Assert.AreEqual(backup.Before, SampleFiles.Checksums(project), "the sample changed");
             }
             finally
@@ -69,13 +67,6 @@ namespace UniMutation.E2E.Tests
                 Environment.SetEnvironmentVariable(SlowVariable, null);
                 backup.RestoreBackup();
             }
-        }
-
-        private static List<string> OfIsAdult(IEnumerable<string> rows)
-        {
-            return rows
-                .Where(row => row.StartsWith(TestedFile + "\t", StringComparison.Ordinal) && row.Contains("\tage ", StringComparison.Ordinal))
-                .ToList();
         }
     }
 }

@@ -26,6 +26,15 @@ namespace UniMutation.Launcher.Commands
                 return code;
             }
 
+            if (code == ExitCodes.Stopped && File.Exists(context.Session.ManifestPath))
+            {
+                // There is no result to record yet, as after --prepare-only.
+                context.Errors.WriteLine("uni-mutation: stopped; the project's files are still mutated");
+                context.Errors.WriteLine("uni-mutation: go on with: " + context.EntryCommand("resume"));
+                context.Errors.WriteLine("uni-mutation: or put the files back with: " + context.EntryCommand("restore"));
+                return code;
+            }
+
             if (IsRestored(code) && Directory.Exists(context.Session.SessionDirectory))
             {
                 // The watchdog returns these only once the project's files are back, so the session is history now.
@@ -57,6 +66,12 @@ namespace UniMutation.Launcher.Commands
         // the files ends with 7 instead, and still has the same reason.
         private static string Explain(CommandContext context, int code, string log)
         {
+            if (code == ExitCodes.Stopped)
+            {
+                context.Errors.WriteLine("uni-mutation: stopped; the project's files are as they were");
+                return "";
+            }
+
             if (code == ExitCodes.Fatal || code == ExitCodes.NotRestored)
             {
                 string reason = EditorLog.FatalReason(log);
@@ -96,16 +111,17 @@ namespace UniMutation.Launcher.Commands
 
         private static bool IsRestored(int code)
         {
-            return code == ExitCodes.Done || code == ExitCodes.NoProgress || code == ExitCodes.Fatal || code == ExitCodes.NotStarted;
+            return code == ExitCodes.Done || code == ExitCodes.NoProgress || code == ExitCodes.Fatal || code == ExitCodes.NotStarted
+                || code == ExitCodes.Stopped;
         }
 
         /// <summary>
         /// Opens the project in the Editor window again, which then shows the last run. It is not waited for: the Editor
-        /// stays open after the launcher exits.
+        /// stays open after the launcher exits. After a stop it does not open, because the computer may be shutting down.
         /// </summary>
         private static void ReopenEditorIfAsked(CommandContext context)
         {
-            if (!context.Options.ReopenEditor)
+            if (!context.Options.ReopenEditor || context.Stop.IsRequested)
             {
                 return;
             }

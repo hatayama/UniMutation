@@ -9,8 +9,6 @@ namespace UniMutation.Editor.Session
     /// </summary>
     internal static class PreviousExitRecorder
     {
-        private const string MissingExitRecord = "missing exit record";
-
         /// <param name="currentId">The saved <see cref="SessionState.currentId"/>.</param>
         /// <param name="cancelReason">The saved <see cref="SessionState.currentCancelReason"/>.</param>
         /// <param name="lastExitText">The watchdog's exit record, such as "code=137 reason=stale", or "" when there is none.</param>
@@ -38,9 +36,8 @@ namespace UniMutation.Editor.Session
 
             if (currentId == SessionState.Baseline)
             {
-                // Without a record, the watchdog was stopped with the Editor, as by Ctrl+C, and the tests did nothing wrong.
-                // The next launch runs them again anyway. With one, they froze, crashed or used too much memory by themselves.
-                if (exitText == "")
+                // The next launch runs the tests again anyway.
+                if (WasStopped(exitText))
                 {
                     return PreviousExitDecision.None;
                 }
@@ -61,9 +58,9 @@ namespace UniMutation.Editor.Session
                 return PreviousExitDecision.Record(RunnerOutcome.LogFlood, exitText);
             }
 
-            if (exitText == "")
+            if (WasStopped(exitText))
             {
-                return PreviousExitDecision.Record(RunnerOutcome.Crash, MissingExitRecord);
+                return PreviousExitDecision.None;
             }
 
             if (reason == "stale")
@@ -82,6 +79,16 @@ namespace UniMutation.Editor.Session
 
             // "exited" with a code such as 139, "startup-timeout", or a record without a reason.
             return PreviousExitDecision.Record(RunnerOutcome.Crash, exitText);
+        }
+
+        /// <summary>
+        /// Whether the whole run was stopped from outside, as by Ctrl+C or a power cut, instead of the Editor ending by itself. The watchdog
+        /// leaves a record whenever an Editor froze, crashed or used too much memory. So when there is none, the watchdog was stopped too,
+        /// and nothing that ran at that moment is to blame.
+        /// </summary>
+        public static bool WasStopped(string lastExitText)
+        {
+            return lastExitText.Trim() == "";
         }
 
         private static string ValueOf(string exitText, string key)

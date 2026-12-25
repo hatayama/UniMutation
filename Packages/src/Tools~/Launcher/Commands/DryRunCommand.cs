@@ -12,6 +12,7 @@ namespace UniMutation.Launcher.Commands
     internal static class DryRunCommand
     {
         private const string LogFileName = "unity-dry-run.log";
+        private const int PollMilliseconds = 100;
 
         public static int Execute(CommandContext context)
         {
@@ -58,7 +59,16 @@ namespace UniMutation.Launcher.Commands
             try
             {
                 using Process editor = Process.Start(startInfo)!;
-                editor.WaitForExit();
+                while (!editor.WaitForExit(PollMilliseconds))
+                {
+                    if (context.Stop.IsRequested)
+                    {
+                        ProcessTree.Kill(editor);
+                        context.Errors.WriteLine("uni-mutation: the dry run was stopped");
+                        return ExitCodes.Stopped;
+                    }
+                }
+
                 code = editor.ExitCode;
             }
             catch (Win32Exception exception)

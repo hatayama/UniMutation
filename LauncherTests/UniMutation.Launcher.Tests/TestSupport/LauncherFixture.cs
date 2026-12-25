@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Threading;
 using UniMutation.Launcher.Commands;
 
 namespace UniMutation.Launcher.Tests.TestSupport
@@ -40,6 +42,9 @@ namespace UniMutation.Launcher.Tests.TestSupport
 
         /// <summary>"yes" or "no": whether the record-last-run case saw the previous run's record while it ran.</summary>
         public string FakeLastRunSeen => Path.Combine(Project, "Library", "UniMutation", "fake-last-run-seen");
+
+        /// <summary>The stop request of every launcher this fixture runs.</summary>
+        public StopRequest Stop { get; } = new StopRequest();
 
         /// <summary>
         /// A copy of the fake Unity of this fixture's own, for a case that renames its executable.
@@ -87,13 +92,33 @@ namespace UniMutation.Launcher.Tests.TestSupport
         }
 
         /// <summary>
+        /// Runs the launcher as <see cref="Run"/> does, and asks it to stop some time after the condition has become true.
+        /// </summary>
+        public LauncherResult RunAndStop(Func<bool> condition, int millisecondsAfter, params string[] args)
+        {
+            Thread asking = new Thread(() =>
+            {
+                while (!condition())
+                {
+                    Thread.Sleep(20);
+                }
+
+                Thread.Sleep(millisecondsAfter);
+                Stop.Request();
+            });
+            asking.IsBackground = true;
+            asking.Start();
+            return Run(args);
+        }
+
+        /// <summary>
         /// Runs the launcher with exactly the given arguments.
         /// </summary>
         public LauncherResult RunRaw(params string[] args)
         {
             StringWriter output = new StringWriter();
             StringWriter errors = new StringWriter();
-            int code = LauncherApp.Run(args, output, errors);
+            int code = LauncherApp.Run(args, output, errors, Stop);
             return new LauncherResult(code, output.ToString(), errors.ToString());
         }
 
@@ -103,7 +128,7 @@ namespace UniMutation.Launcher.Tests.TestSupport
         public CommandContext Context(TextWriter output, TextWriter errors, params string[] args)
         {
             LauncherOptions options = LauncherOptions.Parse(args.Concat(new[] { "--unity", Unity, "--project", Project }).ToArray());
-            return CommandContext.Create(options, output, errors);
+            return CommandContext.Create(options, output, errors, Stop);
         }
 
         /// <summary>
@@ -114,6 +139,17 @@ namespace UniMutation.Launcher.Tests.TestSupport
             Directory.CreateDirectory(Session);
             File.WriteAllText(Path.Combine(Session, "manifest.json"), "");
             File.WriteAllLines(Path.Combine(Session, "worker-command.txt"), new[] { Unity, "worker" });
+        }
+
+        /// <summary>
+        /// Adds the state of a run that has recorded some mutants, and returns the output folder it was started with.
+        /// </summary>
+        public string StateWithResults()
+        {
+            string output = Path.Combine(Root, "out");
+            File.WriteAllText(
+                Path.Combine(Session, "state.json"), JsonSerializer.Serialize(new { schemaVersion = 1, recorded = 3, outputDirectory = output }));
+            return output;
         }
 
         public string[] ReadFakeArgs()

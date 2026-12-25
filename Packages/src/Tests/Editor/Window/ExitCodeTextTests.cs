@@ -16,6 +16,7 @@ namespace UniMutation.Editor.Tests.Window
         [TestCase(7, "The files could not be restored; fix the cause and run restore.")]
         [TestCase(8, "An unfinished run is in the project; resume or restore it first.")]
         [TestCase(64, "The launcher rejected the arguments, or the output folder is not empty.")]
+        [TestCase(130, "The run was stopped, and the files are as they were.")]
         public void Describe_KnownCodes(int code, string text)
         {
             Assert.That(ExitCodeText.Describe(code), Is.EqualTo(text));

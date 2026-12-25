@@ -10,13 +10,13 @@ namespace UniMutation.Launcher
     /// </summary>
     internal static class LauncherApp
     {
-        public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter errors)
+        public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter errors, StopRequest stop)
         {
             CommandContext? context = null;
             try
             {
                 LauncherOptions options = LauncherOptions.Parse(args);
-                context = CommandContext.Create(options, output, errors);
+                context = CommandContext.Create(options, output, errors, stop);
                 switch (options.Command)
                 {
                     case "run":

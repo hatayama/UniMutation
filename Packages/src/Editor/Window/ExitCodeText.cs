@@ -25,6 +25,8 @@ namespace UniMutation.Editor.Window
                     return "An unfinished run is in the project; resume or restore it first.";
                 case 64:
                     return "The launcher rejected the arguments, or the output folder is not empty.";
+                case 130:
+                    return "The run was stopped, and the files are as they were.";
                 default:
                     return "Unknown exit code " + code + ".";
             }

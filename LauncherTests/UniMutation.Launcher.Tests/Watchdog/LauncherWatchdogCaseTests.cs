@@ -47,7 +47,7 @@ namespace UniMutation.Launcher.Tests.Watchdog
                 {
                     WatchdogSettings settings = new WatchdogSettings(
                         unity, project, output, staleSeconds, graceSeconds, memoryLimitMb, stopAfterPrepare, unityArguments);
-                    return new global::UniMutation.Launcher.Watchdog(settings, TextWriter.Null).Run();
+                    return new global::UniMutation.Launcher.Watchdog(settings, TextWriter.Null, new StopRequest()).Run();
                 }
                 finally
                 {

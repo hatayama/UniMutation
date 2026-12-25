@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Threading;
 
 namespace UniMutation.Launcher
 {
@@ -15,8 +14,8 @@ namespace UniMutation.Launcher
     /// <remarks>
     /// Exit codes: 0 the runner wrote its done marker, or the target was prepared and the settings stop there; 2 three
     /// launches in a row made no progress; 4 the runner stopped with a fatal error; 6 the Editor did not start the
-    /// runner, three times in a row when it crashed or mutants had already run; 7 the project's files could not be restored.
-    /// On 2, 4 and 6 the project's files are restored first.
+    /// runner, three times in a row when it crashed or mutants had already run; 7 the project's files could not be restored;
+    /// 130 it was asked to stop. On 2, 4 and 6 the project's files are restored first, and on 130 when the session cannot go on.
     /// </remarks>
     internal sealed class Watchdog
     {
@@ -25,12 +24,17 @@ namespace UniMutation.Launcher
         public const int Fatal = 4;
         public const int NotStarted = 6;
         public const int NotRestored = 7;
+        public const int Stopped = 130;
 
         // Three launches without progress means the same failure repeats; relaunching again would loop forever.
         private const int NoProgressLimit = 3;
         private const int PollMilliseconds = 2000;
-        private const int DoneExitMilliseconds = 60000;
+        private const int StopPollMilliseconds = 100;
+        private const int DoneExitSeconds = 60;
         private const int LockRetryMilliseconds = 5000;
+
+        // Ctrl+C in a terminal reaches the Editor too, and its end can be seen before the stop is requested here.
+        private const int StopMilliseconds = 1000;
 
         // The Editor exits with these before the runner starts mutants (see RunnerExitCodes in the Editor).
         private const int PreparedExitCode = 5;
@@ -39,10 +43,12 @@ namespace UniMutation.Launcher
         private readonly WatchdogSettings settings;
         private readonly SessionFiles session;
         private readonly WatchdogLog log;
+        private readonly StopRequest stop;
 
-        public Watchdog(WatchdogSettings settings, TextWriter errors)
+        public Watchdog(WatchdogSettings settings, TextWriter errors, StopRequest stop)
         {
             this.settings = settings;
+            this.stop = stop;
             session = new SessionFiles(settings.ProjectRoot);
             Directory.CreateDirectory(settings.OutputDirectory);
             log = new WatchdogLog(settings.OutputDirectory, errors);
@@ -71,7 +77,7 @@ namespace UniMutation.Launcher
             int noProgress = 0;
             log.Line("start: stale " + settings.StaleSeconds + "s, grace " + settings.GraceSeconds + "s, memory "
                 + settings.MemoryLimitMb + " MB, stop after prepare " + (settings.StopAfterPrepare ? "1" : "0"));
-            while (true)
+            while (!stop.IsRequested)
             {
                 attempt++;
                 string attemptLog = AttemptLogPath(attempt);
@@ -120,6 +126,12 @@ namespace UniMutation.Launcher
                     return Done;
                 }
 
+                // An Editor that ended because of the stop says nothing about what was running in it.
+                if (stop.WaitFor(StopMilliseconds))
+                {
+                    break;
+                }
+
                 // The preparing launch exits with 5 once the mutated sources are in place, before the runner writes a heartbeat.
                 if (reason == "exited" && code == PreparedExitCode && !seenHeartbeat)
                 {
@@ -165,7 +177,7 @@ namespace UniMutation.Launcher
                 {
                     lockRetried = true;
                     log.Line("the project is still open in another Editor -> wait 5s and launch again");
-                    Thread.Sleep(LockRetryMilliseconds);
+                    stop.WaitFor(LockRetryMilliseconds);
                     attempt--;
                     continue;
                 }
@@ -184,6 +196,10 @@ namespace UniMutation.Launcher
                 // The last-exit file stays, because no Editor has read it.
                 lockRetried = false;
             }
+
+            log.Line("stopped");
+            // A session that was not prepared to the end cannot go on, so its files are of no use mutated.
+            return session.Recorded() < 0 ? Finish(Stopped) : Stopped;
         }
 
         /// <summary>
@@ -238,22 +254,34 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
-        /// Polls the Editor until it ends or is killed, and returns why it ended: exited, startup-timeout, stale or memory.
+        /// Polls the Editor until it ends or is killed, and returns why it ended: exited, startup-timeout, stale, memory or stopped.
         /// </summary>
         private string Watch(Process editor, long startedAt, out bool seenHeartbeat)
         {
             seenHeartbeat = false;
-            while (!editor.WaitForExit(PollMilliseconds))
+            long doneAt = 0;
+            while (!WaitForExit(editor))
             {
+                if (stop.IsRequested)
+                {
+                    ProcessTree.Kill(editor);
+                    return "stopped";
+                }
+
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 if (File.Exists(session.DonePath))
                 {
+                    doneAt = doneAt == 0 ? now : doneAt;
+                    if (now - doneAt <= DoneExitSeconds)
+                    {
+                        continue;
+                    }
+
                     // The runner exits by itself right after the marker; a process still there after a minute is stuck.
-                    editor.WaitForExit(DoneExitMilliseconds);
                     ProcessTree.Kill(editor);
                     return "exited";
                 }
 
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 long heartbeat = session.HeartbeatSeconds();
                 if (heartbeat >= startedAt)
                 {
@@ -287,6 +315,22 @@ namespace UniMutation.Launcher
             }
 
             return "exited";
+        }
+
+        /// <summary>
+        /// Waits until it is time for the next look at the Editor, and returns true when it has ended. A stop ends the wait.
+        /// </summary>
+        private bool WaitForExit(Process editor)
+        {
+            for (int waited = 0; waited < PollMilliseconds && !stop.IsRequested; waited += StopPollMilliseconds)
+            {
+                if (editor.WaitForExit(StopPollMilliseconds))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private int GiveUp(int noProgress)
