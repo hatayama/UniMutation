@@ -327,7 +327,7 @@ namespace UniMutation.Editor.Tests.Running
             search.Record(round, new[] { ("F.B", new MutantResultData { id = 0, outcome = RunnerOutcome.TimeoutRunDeadline }) });
 
             Assert.That(Described(round), Is.EqualTo("F.A=0,F.B=0"));
-            Assert.That(search.NextOrNull(), Is.Null);
+            Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "without F.B" }));
         }
 
         /// <summary>
@@ -350,6 +350,51 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That((round.MutantOf("F.A"), round.MutantOf("F.B")), Is.EqualTo((0, 1)));
             Assert.That(settled, Is.EqualTo(new[] { "F.B 1 Killed" }));
             Assert.That(Described(search.NextOrNull()), Is.EqualTo("F.A=0,F.B=11,F.C=12"));
+        }
+
+        /// <summary>
+        /// After a test had to be stopped it runs without its mutant. When an earlier mutant has left something behind that stops the test,
+        /// every other one would seem to do so too, and would not run again.
+        /// </summary>
+        [Test]
+        public void Next_TestWasStopped_RunsItWithoutItsMutant()
+        {
+            Test("F.A", 0, 10);
+            Test("F.B", 1, 11);
+            UselessTestSearch search = Search();
+            search.Record(search.NextOrNull(), new[] { ("F.A", Stopped(0)) });
+
+            SearchRound round = search.NextOrNull();
+            IReadOnlyList<string> settled = Record(search, round, (test, id) => Passed(id));
+
+            Assert.That(Described(round), Is.EqualTo("without F.A"));
+            Assert.That(round.MutantOf("F.A"), Is.EqualTo(0));
+            Assert.That(settled, Is.Empty);
+            Assert.That(Described(search.NextOrNull()), Is.EqualTo("F.A=10,F.B=1"));
+        }
+
+        /// <summary>
+        /// When a round without mutants has to be stopped too, the tests after that one have not run. The first failure of all is still the
+        /// closest to the cause, also when it is one of theirs. Otherwise its mutant would do the same in the next Editor.
+        /// </summary>
+        [Test]
+        public void Record_StoppedWithoutAMutant_BlamesTheFirstFailureOfAll()
+        {
+            Test("F.A", 0, 10);
+            Test("F.B", 1, 11);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => test == "F.B" ? Threw(id, test) : Passed(id));
+            search.Record(search.NextOrNull(), new[] { ("F.A", Stopped(10)) });
+
+            SearchRound round = search.NextOrNull();
+            IReadOnlyList<(string Test, MutantResultData Result)> settled = search.Record(round, new[] { ("F.A", Stopped(10)) });
+
+            Assert.That(Described(round), Is.EqualTo("without F.A,F.B"));
+            Assert.That(search.IsEditorBroken, Is.True);
+            Assert.That(
+                settled.Select(result => (result.Test, result.Result.id, result.Result.outcome)),
+                Is.EqualTo(new[] { ("F.B", 1, RunnerOutcome.RuntimeError) }));
+            Assert.That(search.FailedWithoutMutants, Is.EqualTo(new[] { "F.A" }));
         }
 
         /// <summary>
@@ -577,6 +622,11 @@ namespace UniMutation.Editor.Tests.Running
         private static MutantResultData Hung(int id, string test)
         {
             return new MutantResultData { id = id, outcome = RunnerOutcome.TimeoutGuard, failedTests = new[] { test }, total = 1, passed = 0 };
+        }
+
+        private static MutantResultData Stopped(int id)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.LogFlood };
         }
 
         private static MutantResultData CheckFailed(int id, string test)

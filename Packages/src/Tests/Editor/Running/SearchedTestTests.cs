@@ -159,13 +159,48 @@ namespace UniMutation.Editor.Tests.Running
         {
             SearchedTest test = NewTest();
 
-            IReadOnlyList<MutantResultData> settled =
-                test.TakeIn(new MutantResultData { id = 1, outcome = RunnerOutcome.TimeoutRunDeadline, lastStartedTest = Name }, 0);
+            IReadOnlyList<MutantResultData> settled = test.TakeIn(Stopped(1), 0);
 
             Assert.That(Described(settled), Is.EqualTo(new[] { "1 TimeoutRunDeadline" }));
-            Assert.That(test.HasFailures, Is.False);
             Assert.That(test.HasMet(1), Is.True);
             Assert.That(test.Tried, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// What stopped a test can be something that an earlier mutant left behind, and it would then be stopped with every mutant that is
+        /// left. So it has to pass without one before it meets another. The result has counted already, so it does not count again.
+        /// </summary>
+        [Test]
+        public void TakeIn_Stopped_HasToPass()
+        {
+            SearchedTest test = NewTest();
+
+            test.TakeIn(Stopped(1), 7);
+            (bool, int, int) blamed = (test.HasToPass, test.FirstToFail, test.FailingSince);
+            IReadOnlyList<MutantResultData> settled = test.TakeInPass();
+
+            Assert.That(blamed, Is.EqualTo((true, 1, 7)));
+            Assert.That(settled, Is.Empty);
+            Assert.That(test.HasToPass, Is.False);
+            Assert.That(test.Doubted, Is.EqualTo(No));
+        }
+
+        /// <summary>
+        /// A test that failed before it had to be stopped: the failure is closer to the cause than the stop, and it counts when the test
+        /// passes without a mutant.
+        /// </summary>
+        [Test]
+        public void TakeIn_StoppedAfterAFailure_BlamesTheFailure()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(Threw(1), 5);
+            test.TakeIn(Stopped(2), 6);
+
+            (bool, int, int) blamed = (test.HasToPass, test.FirstToFail, test.FailingSince);
+            IReadOnlyList<MutantResultData> settled = test.TakeInPass();
+
+            Assert.That(blamed, Is.EqualTo((true, 1, 5)));
+            Assert.That(Described(settled), Is.EqualTo(new[] { "1 Killed" }));
         }
 
         /// <summary>
@@ -226,6 +261,11 @@ namespace UniMutation.Editor.Tests.Running
         private static MutantResultData CheckFailed(int id)
         {
             return new MutantResultData { id = id, outcome = RunnerOutcome.Killed, failedTests = new[] { Name }, failedByCheck = new[] { Name }, total = 1, passed = 0 };
+        }
+
+        private static MutantResultData Stopped(int id)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.TimeoutRunDeadline, lastStartedTest = Name };
         }
 
         private static MutantResultData StoppedBySetUp(int id)

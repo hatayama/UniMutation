@@ -96,7 +96,7 @@ namespace UniMutation.Editor.Tests.Running
 
         /// <summary>
         /// When a round is stopped in a test, its mutant is recorded and does not come back. The test before keeps its result, and the one
-        /// after runs again with the same mutant.
+        /// after runs again with the same mutant, once the stopped test has passed without one.
         /// </summary>
         [Test]
         public void Stop_InATest_KeepsTheOthers()
@@ -108,6 +108,9 @@ namespace UniMutation.Editor.Tests.Running
             Pass(run, "F.A");
             run.TestStarted("F.B");
             run.Stop(RunnerOutcome.TimeoutRunDeadline, "too long");
+            string[] alone = run.StartRoundOrNull();
+            int activeAlone = Pass(run, "F.B");
+            run.Complete(alone.Select(Passed));
             string[] next = run.StartRoundOrNull();
             run.TestStarted("F.C");
 
@@ -117,6 +120,8 @@ namespace UniMutation.Editor.Tests.Running
             }));
             Assert.That(state.stopped, Is.EqualTo(new[] { 2 }));
             Assert.That(run.NeedsNewEditor, Is.False);
+            Assert.That(alone, Is.EqualTo(new[] { "F.B" }));
+            Assert.That(activeAlone, Is.EqualTo(SearchRound.NoMutant));
             Assert.That(next, Is.EquivalentTo(Names));
             Assert.That(run.ActiveId, Is.EqualTo(4));
         }

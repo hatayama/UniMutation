@@ -295,7 +295,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - If a test still fails without its mutant, a mutant has left the Editor in a bad state, such as a wrong value in a static
   field. Several have run by then, and nothing tells for sure which one it was. The mutant of the test that failed first is
   listed as a runtime error, and a new Editor goes on. A test that fails there too, before any mutant has run, cannot pass
-  without the other tests and is left out.
+  without the other tests and is left out. A test that had to be stopped with a mutant, because it never ended or filled the
+  log, also runs again without one, since the cause can be the same.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it, for example when the code that
   it is about is in an assembly that is not a target. A test that passed with 100 mutants is not tried with more. The first 50
