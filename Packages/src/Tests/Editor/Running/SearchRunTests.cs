@@ -95,6 +95,29 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// A test that failed without a check in an earlier Editor meets the mutant once more in this one, unless it has done so already.
+        /// </summary>
+        [TestCase("", true)]
+        [TestCase(RunnerOutcome.Killed, false)]
+        [TestCase(RunnerOutcome.Survived, false)]
+        public void StartRound_FailedWithoutACheckInAnEarlierEditor_MeetsTheMutantAgain(string secondOutcome, bool expected)
+        {
+            SessionState state = State();
+            state.tests[0].tried = 2;
+            state.met.Add(new MetMutantsData { test = 0, mutants = new[] { 0, 1 } });
+            string[] outcomes = secondOutcome == "" ? new[] { RunnerOutcome.Killed } : new[] { RunnerOutcome.Killed, secondOutcome };
+            state.results.AddRange(outcomes.Select(outcome => new MutantResultData { id = 1, outcome = outcome, total = 1, lastStartedTest = "F.A" }));
+            state.results.Add(new MutantResultData { id = 0, outcome = RunnerOutcome.Survived, total = 1, passed = 1, lastStartedTest = "F.A" });
+            SearchRun run = Run(state);
+
+            string[] names = run.StartRoundOrNull();
+            run.TestStarted("F.A");
+
+            Assert.That(names.Contains("F.A"), Is.EqualTo(expected));
+            Assert.That(run.ActiveId == 1, Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// When a round is stopped in a test, its mutant is recorded and does not come back. The test before keeps its result, and the one
         /// after runs again with the same mutant, once the stopped test has passed without one.
         /// </summary>
@@ -251,15 +274,18 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
-        /// A test that fails without its mutant shows that the Editor is in a bad state. The next Editor first finds out whether the test
-        /// can run without the others, and leaves it out when it cannot.
+        /// A test that fails without its mutant twice in a row shows that the Editor is in a bad state. The next Editor first finds out
+        /// whether the test can run without the others, and leaves it out when it cannot.
         /// </summary>
         [Test]
-        public void Complete_FailsWithoutAMutant_GoesOnInANewEditor()
+        public void Complete_FailsWithoutAMutantTwice_GoesOnInANewEditor()
         {
             SessionState state = State();
             SearchRun run = Run(state);
             Fail(run, run.StartRoundOrNull());
+            Fail(run, run.StartRoundOrNull());
+            (bool, int, int) once = (run.NeedsNewEditor, state.doubtful.Count, state.tests.Count(test => test.failedWithoutMutants));
+            bool runsAgain = run.RunsFailedAgain;
             Fail(run, run.StartRoundOrNull());
             bool isBroken = run.NeedsNewEditor;
             int[] doubtful = state.doubtful.ToArray();
@@ -268,6 +294,8 @@ namespace UniMutation.Editor.Tests.Running
             string[] first = next.StartRoundOrNull();
             Fail(next, first);
 
+            Assert.That(once, Is.EqualTo((false, 0, 0)));
+            Assert.That((runsAgain, run.RunsFailedAgain), Is.EqualTo((true, false)));
             Assert.That(isBroken, Is.True);
             Assert.That(doubtful, Is.EquivalentTo(new[] { 0, 1, 2 }));
             Assert.That(first, Is.EquivalentTo(Names));

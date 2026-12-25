@@ -9,7 +9,8 @@ namespace UniMutation.Editor.Running
     /// What a search for useless tests knows about one test, and when a result of it counts. The tests before it ran with other
     /// mutants and can have left something behind that fails it. So a failure only counts once the test has passed again, and a
     /// check of the test has to fail with the same mutant twice, with a pass without it between, before the test is taken for
-    /// useful.
+    /// useful. A failure of another kind can also have kept the test from its checks, so before the test ends as one that notices
+    /// nothing, it meets those mutants once more.
     /// </summary>
     internal sealed class SearchedTest
     {
@@ -22,6 +23,13 @@ namespace UniMutation.Editor.Running
 
         // The results since the test last passed: it failed with these mutants, or had to be stopped.
         private readonly List<MutantResultData> failures = new List<MutantResultData>();
+
+        // By mutant id, those with which a setup has stopped the test.
+        private readonly HashSet<int> stoppedBySetUp = new HashSet<int>();
+
+        // By mutant id, those with which the test failed for what another mutant can have caused.
+        private readonly HashSet<int> unconfirmed = new HashSet<int>();
+        private bool isLookingAgain;
 
         /// <param name="name">Full name of the test.</param>
         /// <param name="fixture">Full name of the suite of its fixture.</param>
@@ -89,18 +97,51 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public int Doubted { get; private set; } = SearchRound.NoMutant;
 
+        /// <summary>
+        /// Whether the test does not have to meet the mutant, or not again.
+        /// </summary>
         public bool HasMet(int mutantId)
         {
-            return met.Contains(mutantId);
+            return met.Contains(mutantId) || (isLookingAgain && !unconfirmed.Contains(mutantId));
+        }
+
+        /// <summary>
+        /// Whether something that another mutant left behind can have caused the result of a test: it failed, but not by a check of its own.
+        /// A guard is in the mutated code, so what it stops comes from the mutant.
+        /// </summary>
+        public static bool IsUnconfirmed(MutantResultData result)
+        {
+            return result.outcome == RunnerOutcome.Killed && !IsByCheck(result);
         }
 
         /// <summary>
         /// Takes in what earlier launches of the Editor found out.
         /// </summary>
-        public void Continue(int triedBefore, IEnumerable<int> metBefore)
+        /// <param name="triedBefore">How many mutants the test ran with.</param>
+        /// <param name="metBefore">The mutants that it does not have to meet, or not before <see cref="LookAgain"/>.</param>
+        /// <param name="unconfirmedBefore">Those of them with which it ran once, with a result that <see cref="IsUnconfirmed"/>.</param>
+        public void Continue(int triedBefore, IEnumerable<int> metBefore, IEnumerable<int> unconfirmedBefore)
         {
             Tried = triedBefore;
             met.UnionWith(metBefore);
+            unconfirmed.UnionWith(unconfirmedBefore);
+        }
+
+        /// <summary>
+        /// Lets the test, which has met all its mutants, meet those once more with which another mutant can have failed it.
+        /// </summary>
+        /// <returns>Whether there are any. Not for a test that stopped at the limit: it has not met all of its mutants anyway, so a few more
+        /// would hardly make a difference.</returns>
+        public bool LookAgain()
+        {
+            if (isLookingAgain || HasTriedEnough || unconfirmed.Count == 0)
+            {
+                return false;
+            }
+
+            isLookingAgain = true;
+            met.ExceptWith(unconfirmed);
+            return true;
         }
 
         /// <summary>
@@ -112,7 +153,7 @@ namespace UniMutation.Editor.Running
         public IReadOnlyList<MutantResultData> TakeIn(MutantResultData result, int order)
         {
             bool isComplete = RunnerOutcome.IsComplete(result.outcome);
-            if (met.Add(result.id) && isComplete && result.stoppedBySetUp == 0)
+            if (met.Add(result.id) && isComplete && result.stoppedBySetUp == 0 && !isLookingAgain)
             {
                 Tried += 1;
             }
@@ -166,11 +207,19 @@ namespace UniMutation.Editor.Running
             IsDone = true;
         }
 
-        // Returns the failures that have not counted yet.
+        // Returns the failures that count from now on.
         private MutantResultData[] TakeFailures()
         {
-            MutantResultData[] taken = failures.Where(failure => !WasStopped(failure)).ToArray();
+            // The one-time setup of a fixture often runs without a mutant, so what stopped the test the first time need not be its mutant.
+            List<MutantResultData> stoppedOnce = failures.Where(failure => failure.stoppedBySetUp > 0 && stoppedBySetUp.Add(failure.id)).ToList();
+            met.ExceptWith(stoppedOnce.Select(failure => failure.id));
+            MutantResultData[] taken = failures.Except(stoppedOnce).Where(failure => !WasStopped(failure)).ToArray();
             failures.Clear();
+            if (!isLookingAgain)
+            {
+                unconfirmed.UnionWith(taken.Where(failure => failure.stoppedBySetUp == 0 && IsUnconfirmed(failure)).Select(failure => failure.id));
+            }
+
             return taken;
         }
 

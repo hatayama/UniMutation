@@ -104,8 +104,8 @@ namespace UniMutation.Editor.Session
         public List<MutantRecordData> catalog = new List<MutantRecordData>();
 
         /// <summary>
-        /// In the order they were recorded: one per mutant that ran, or, in a search for useless tests, one per test and mutant. A file
-        /// of their own keeps them, to which each save adds the new ones.
+        /// In the order they were recorded: one per mutant that ran, or, in a search for useless tests, one for each time a test met a
+        /// mutant and that counts. A file of their own keeps them, to which each save adds the new ones.
         /// </summary>
         [NonSerialized]
         public List<MutantResultData> results = new List<MutantResultData>();

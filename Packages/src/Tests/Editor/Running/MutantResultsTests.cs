@@ -43,6 +43,40 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// Of the times that a test ran with the mutant, the last one counts, because another mutant can have caused the failure before it. A
+        /// time at which a setup stopped the test tells nothing, so it only counts when there is no other.
+        /// </summary>
+        [TestCase("failed", "passed", RunnerOutcome.Survived, "", 0)]
+        [TestCase("failed", "failed", RunnerOutcome.Killed, "A", 0)]
+        [TestCase("failed", "stopped", RunnerOutcome.Killed, "A", 0)]
+        [TestCase("stopped", "passed", RunnerOutcome.Survived, "", 0)]
+        [TestCase("stopped", "stopped", RunnerOutcome.Killed, "", 1)]
+        public void Join_TestRanWithTheMutantAgain_CountsTheLastTime(string first, string second, string outcome, string failed, int stoppedBySetUp)
+        {
+            MutantResultData joined = Join(OfTest("A", first), OfTest("A", second), OfTest("B", "passed"));
+
+            Assert.That(joined.outcome, Is.EqualTo(outcome));
+            Assert.That(joined.failedTests, Is.EqualTo(Split(failed)));
+            Assert.That(joined.stoppedBySetUp, Is.EqualTo(stoppedBySetUp));
+            Assert.That(joined.total, Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// A test that had to be stopped when it met the mutant again keeps both results: the mutant was detected, and it does something
+        /// wrong.
+        /// </summary>
+        [Test]
+        public void Join_TestHadToBeStoppedTheSecondTime_KeepsTheFirst()
+        {
+            MutantResultData crash = new MutantResultData { id = 1, outcome = RunnerOutcome.Crash, lastStartedTest = "A" };
+
+            MutantResultData joined = Join(OfTest("A", "failed"), crash);
+
+            Assert.That(joined.outcome, Is.EqualTo(RunnerOutcome.Killed));
+            Assert.That(joined.failedTests, Is.EqualTo(new[] { "A" }));
+        }
+
+        /// <summary>
         /// A test whose check failed in one part stays apart from those that failed for another reason.
         /// </summary>
         [Test]
@@ -138,6 +172,21 @@ namespace UniMutation.Editor.Tests.Running
         private static string[] Split(string names)
         {
             return names.Split(',').Where(name => name.Length > 0).ToArray();
+        }
+
+        // The result of one test with mutant 1 as a search records it: the test "passed", "failed", or a setup "stopped" it.
+        private static MutantResultData OfTest(string name, string ending)
+        {
+            return new MutantResultData
+            {
+                id = 1,
+                outcome = ending == "passed" ? RunnerOutcome.Survived : RunnerOutcome.Killed,
+                failedTests = ending == "failed" ? new[] { name } : new string[0],
+                stoppedBySetUp = ending == "stopped" ? 1 : 0,
+                lastStartedTest = name,
+                total = 1,
+                passed = ending == "passed" ? 1 : 0,
+            };
         }
 
         private static MutantResultData Result(int id, string outcome, params string[] failed)

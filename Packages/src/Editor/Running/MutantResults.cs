@@ -15,7 +15,28 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public static MutantResultData[] Join(IEnumerable<MutantResultData> results)
         {
-            return results.GroupBy(result => result.id).Select(parts => parts.Aggregate(JoinTwo)).ToArray();
+            return results.GroupBy(result => result.id).Select(parts => LastOfEachTest(parts).Aggregate(JoinTwo)).ToArray();
+        }
+
+        /// <summary>
+        /// Whether the tests of the result ran to their end, also when they failed. A test that a setup stopped did not.
+        /// </summary>
+        public static bool HasRun(MutantResultData result)
+        {
+            return RunnerOutcome.IsComplete(result.outcome) && result.stoppedBySetUp == 0;
+        }
+
+        // A search has a test that failed for what another mutant can have caused run with the mutant once more.
+        private static IEnumerable<MutantResultData> LastOfEachTest(IEnumerable<MutantResultData> parts)
+        {
+            return parts.GroupBy(part => part.lastStartedTest).SelectMany(times => times.Key == "" ? times : LastOf(times.ToArray()));
+        }
+
+        // The last time that the test ran counts. One that had to be stopped stays too, because it says what the mutant does.
+        private static IEnumerable<MutantResultData> LastOf(MutantResultData[] times)
+        {
+            MutantResultData last = times.LastOrDefault(HasRun) ?? times.LastOrDefault(time => RunnerOutcome.IsComplete(time.outcome));
+            return times.Where(time => time == last || !RunnerOutcome.IsComplete(time.outcome));
         }
 
         private static MutantResultData JoinTwo(MutantResultData earlier, MutantResultData later)

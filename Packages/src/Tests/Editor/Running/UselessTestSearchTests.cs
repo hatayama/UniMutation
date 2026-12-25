@@ -249,7 +249,7 @@ namespace UniMutation.Editor.Tests.Running
             search.Learn(Passed(0));
             search.Learn(Passed(1));
 
-            search.Continue("F.B", 1, new[] { 0 });
+            search.Continue("F.B", 1, new[] { 0 }, Array.Empty<int>());
 
             Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=0", "F.A=1,F.B=1" }));
         }
@@ -309,6 +309,60 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(rounds, Is.EqualTo(new[] { "F.A=0", "without F.A", "F.A=0" }));
             Assert.That(settled, Is.EqualTo(new[] { "F.A 0 Killed" }));
             Assert.That(search.IsEditorBroken, Is.False);
+        }
+
+        /// <summary>
+        /// A test that failed with a mutant before it got to its checks, because of what another mutant had left behind, meets the mutant
+        /// once more after all the others. Its check then notices the mutant, so the test does not end up as one that checks nothing.
+        /// </summary>
+        [Test]
+        public void Next_FailedOnceWithoutACheck_MeetsTheMutantAgainAtTheEnd()
+        {
+            Test("F.A", 0, 1);
+            int runs = 0;
+
+            IReadOnlyList<string> rounds = Rounds(Search(), (test, id) =>
+            {
+                runs += id == 0 ? 1 : 0;
+                return id == 1 ? Passed(1) : runs == 1 ? Threw(0, test) : CheckFailed(0, test);
+            });
+
+            Assert.That(rounds, Is.EqualTo(new[] { "F.A=0", "F.A=1", "F.A=0", "without F.A", "F.A=0" }));
+        }
+
+        /// <summary>
+        /// A test that fails without a check each time runs twice with the mutant and no more, also when it is a mutant of the one-time
+        /// setup, which the tests of the fixture meet together both times.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Next_FailsWithoutACheckAgain_IsOver(bool isInTheSetUp)
+        {
+            Test("F.A", isInTheSetUp ? Array.Empty<int>() : new[] { 0 });
+            Test("F.B", isInTheSetUp ? Array.Empty<int>() : new[] { 0 });
+            Around("F", isInTheSetUp ? new[] { 0 } : Array.Empty<int>());
+            UselessTestSearch search = Search();
+            search.Learn(Passed(0));
+
+            IReadOnlyList<string> rounds = Rounds(search, (test, id) => Threw(id, test));
+
+            Assert.That(rounds, Is.EqualTo(new[] { "F.A=0,F.B=0", "without F.A,F.B", "F.A=0,F.B=0", "without F.A,F.B" }));
+        }
+
+        /// <summary>
+        /// A test that a setup stopped has not run with the mutant. The setup can have failed because of what another mutant left behind, so
+        /// the test meets the mutant again, and only when the setup fails once more it goes on without it.
+        /// </summary>
+        [TestCase(1, "F.A=0;without F.A;F.A=0")]
+        [TestCase(2, "F.A=0;without F.A;F.A=0;without F.A")]
+        public void Next_SetUpStoppedTheTest_MeetsTheMutantAgain(int stops, string expected)
+        {
+            Test("F.A", 0);
+            int runs = 0;
+
+            IReadOnlyList<string> rounds = Rounds(Search(), (test, id) => ++runs <= stops ? StoppedBySetUp(id) : Passed(id));
+
+            Assert.That(string.Join(";", rounds), Is.EqualTo(expected));
         }
 
         /// <summary>
@@ -406,23 +460,76 @@ namespace UniMutation.Editor.Tests.Running
         {
             Test("F.A", 0);
             UselessTestSearch search = Search();
-            Record(search, search.NextOrNull(), (test, id) => Threw(0, test));
+            Record(search, search.NextOrNull(), (test, id) => Hung(0, test));
 
             SearchRound round = search.NextOrNull();
             IReadOnlyList<string> settled = Record(search, round, (test, id) => Passed(id));
 
             Assert.That(Described(round), Is.EqualTo("without F.A"));
-            Assert.That(settled, Is.EqualTo(new[] { "F.A 0 Killed" }));
+            Assert.That(settled, Is.EqualTo(new[] { "F.A 0 TimeoutGuard" }));
             Assert.That(search.NextOrNull(), Is.Null);
         }
 
         /// <summary>
-        /// When tests also fail without a mutant, one of the mutants has left the Editor in a bad state. The mutant of the first failure is
-        /// the closest to the cause: it is recorded as a runtime error and does not come back. The other failures do not count, so the next
-        /// Editor tries those mutants again.
+        /// What a mutant left behind can also fail a test without a mutant just once, such as an error that a background task logs only then.
+        /// So the tests that failed run once more, and when they pass, the Editor is fine and no mutant is to blame.
         /// </summary>
         [Test]
-        public void Record_TestsFailWithoutAMutant_BlamesTheFirstFailure()
+        public void Record_TestFailsWithoutAMutantOnce_RunsItAgainAndGoesOn()
+        {
+            Test("F.A", 0, 10);
+            Test("F.B", 1, 11);
+            UselessTestSearch search = Search();
+            Record(search, search.NextOrNull(), (test, id) => test == "F.A" ? Threw(id, test) : CheckFailed(id, test));
+            SearchRound first = search.NextOrNull();
+            IReadOnlyList<string> settled = Record(search, first, (test, id) => test == "F.A" ? Threw(id, test) : Passed(id));
+            (bool isBroken, int failed) = (search.IsEditorBroken, search.FailedWithoutMutants.Count);
+
+            SearchRound again = search.NextOrNull();
+            IReadOnlyList<string> settledAgain = Record(search, again, (test, id) => Passed(id));
+
+            Assert.That(new[] { Described(first), Described(again) }, Is.EqualTo(new[] { "without F.A,F.B", "without F.A" }));
+            Assert.That(again.MutantOf("F.A"), Is.EqualTo(0));
+            Assert.That(settled, Is.Empty);
+            Assert.That((isBroken, failed), Is.EqualTo((false, 0)));
+            Assert.That(settledAgain, Is.EqualTo(new[] { "F.A 0 Killed" }));
+            Assert.That(search.IsEditorBroken, Is.False);
+            Assert.That(Described(search.NextOrNull()), Is.EqualTo("F.A=10,F.B=1"));
+        }
+
+        /// <summary>
+        /// The next time that a test fails without a mutant is a first time again, because what failed it before is over.
+        /// </summary>
+        [Test]
+        public void Record_TestFailsWithoutAMutantOnceMoreLater_RunsItAgain()
+        {
+            Test("F.A", 0, 10);
+            UselessTestSearch search = Search();
+            Func<string, int, MutantResultData>[] endings =
+            {
+                (test, id) => CheckFailed(id, test), (test, id) => Threw(id, test), (test, id) => Passed(id),
+                (test, id) => Passed(id), (test, id) => CheckFailed(id, test), (test, id) => Threw(id, test),
+            };
+            List<string> rounds = new List<string>();
+            foreach (Func<string, int, MutantResultData> ending in endings)
+            {
+                SearchRound round = search.NextOrNull();
+                rounds.Add(Described(round));
+                Record(search, round, ending);
+            }
+
+            Assert.That(rounds, Is.EqualTo(new[] { "F.A=0", "without F.A", "without F.A", "F.A=0", "F.A=10", "without F.A" }));
+            Assert.That(search.IsEditorBroken, Is.False);
+            Assert.That(Described(search.NextOrNull()), Is.EqualTo("without F.A"));
+        }
+
+        /// <summary>
+        /// When tests keep failing without a mutant, one of the mutants has left the Editor in a bad state. The mutant of the first failure
+        /// is the closest to the cause: it is recorded as a runtime error and does not come back. The other failures do not count, so the
+        /// next Editor tries those mutants again.
+        /// </summary>
+        [Test]
+        public void Record_TestsFailWithoutAMutantTwice_BlamesTheFirstFailure()
         {
             Test("F.A", 0);
             Test("F.B", 1);
@@ -430,6 +537,7 @@ namespace UniMutation.Editor.Tests.Running
             Test("F.D", 3);
             UselessTestSearch search = Search();
             Record(search, search.NextOrNull(), (test, id) => id == 0 ? Passed(0) : CheckFailed(id, test));
+            Record(search, search.NextOrNull(), (test, id) => CheckFailed(id, test));
 
             SearchRound round = search.NextOrNull();
             List<(string Test, MutantResultData Result)> results = round.Tests.OrderByDescending(test => test)
@@ -505,8 +613,8 @@ namespace UniMutation.Editor.Tests.Running
             Test("F.A", 0, 1, 2);
             UselessTestSearch search = Search();
 
-            search.Continue("F.A", 2, new[] { 0, 2 });
-            search.Continue("Unknown", 1, new[] { 0 });
+            search.Continue("F.A", 2, new[] { 0, 2 }, Array.Empty<int>());
+            search.Continue("Unknown", 1, new[] { 0 }, Array.Empty<int>());
 
             Assert.That(Rounds(search, (test, id) => Passed(id)), Is.EqualTo(new[] { "F.A=1" }));
         }
@@ -617,6 +725,11 @@ namespace UniMutation.Editor.Tests.Running
         private static MutantResultData Threw(int id, string test)
         {
             return new MutantResultData { id = id, outcome = RunnerOutcome.Killed, failedTests = new[] { test }, total = 1, passed = 0 };
+        }
+
+        private static MutantResultData StoppedBySetUp(int id)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.Killed, stoppedBySetUp = 1, total = 1, passed = 0 };
         }
 
         private static MutantResultData Hung(int id, string test)

@@ -32,6 +32,8 @@ namespace UniMutation.Editor.Running
         // A wait is ended a little after its limit, and the test then needs a moment to end. The run has to last that much longer, or it
         // would be cancelled although the guard has just let it go on.
         private const double AfterWaitSeconds = 1;
+        // Tests that failed without a mutant only run again when what has failed them had this many seconds to end.
+        private const double SecondChancePatience = 1;
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -46,6 +48,7 @@ namespace UniMutation.Editor.Running
         private readonly TestRunnerApi api;
         private readonly int reachSize;
         private readonly IdleWatch idleWatch;
+        private readonly Aftermath aftermath;
         private readonly FailureSource failureSource;
         private readonly RunFailures failures;
         // By the id of each test, its name in the results. When a test starts, the framework numbers the ones that share a name.
@@ -92,6 +95,7 @@ namespace UniMutation.Editor.Running
             Stopwatch clock = Stopwatch.StartNew();
             heartbeat = new Heartbeat(paths.HeartbeatPath, () => clock.Elapsed.TotalSeconds);
             idleWatch = new IdleWatch(switchAccess.ExchangeReached, reachSize, () => clock.Elapsed.TotalSeconds);
+            aftermath = new Aftermath(() => clock.Elapsed.TotalSeconds, new Garbage().Collect);
         }
 
         /// <summary>
@@ -183,13 +187,16 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            if (search != null)
+            if (search == null)
             {
-                StartNextRound();
+                StartNextMutant();
                 return;
             }
 
-            StartNextMutant();
+            if (aftermath.IsOver(search.RunsFailedAgain ? SecondChancePatience : 0))
+            {
+                StartNextRound();
+            }
         }
 
         private void StartBaseline()
@@ -644,7 +651,8 @@ namespace UniMutation.Editor.Running
             SaveRound();
             if (search.NeedsNewEditor)
             {
-                GoOnInNewEditor("tests keep failing without a mutant");
+                string names = string.Join(", ", state.doubtful.Take(FailedTestsInMessage).Select(position => state.tests[position].fullName));
+                GoOnInNewEditor("tests keep failing without a mutant" + (names == "" ? "" : ": " + names));
             }
         }
 

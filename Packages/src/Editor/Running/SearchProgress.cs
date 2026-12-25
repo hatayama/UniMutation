@@ -36,8 +36,9 @@ namespace UniMutation.Editor.Running
                         met.Add(position, mutants);
                     }
 
-                    // A test that a setup stopped would be stopped again, so it has met the mutant, but it has not been tried.
-                    if (mutants.Add(result.id) && isComplete && result.stoppedBySetUp == 0)
+                    // A test that a setup stopped would be stopped again, so it has met the mutant, but it has not been tried. One that has
+                    // met the mutant before looks at it again, which is not another one.
+                    if (mutants.Add(result.id) && MutantResults.HasRun(result))
                     {
                         state.tests[position].TakeTried();
                     }
@@ -80,13 +81,24 @@ namespace UniMutation.Editor.Running
                 search.Learn(result);
             }
 
+            ILookup<string, int> unconfirmed = Unconfirmed(state.results);
             foreach (MetMutantsData met in state.met)
             {
                 TestRecordData test = state.tests[met.test];
-                search.Continue(test.fullName, test.tried, met.mutants);
+                search.Continue(test.fullName, test.tried, met.mutants, unconfirmed[test.fullName]);
             }
 
             search.RunAloneFirst(state.doubtful.Select(position => state.tests[position].fullName));
+        }
+
+        // By full name of the test, the mutants with which it ran only once, for a failure that another mutant can have caused.
+        private static ILookup<string, int> Unconfirmed(IEnumerable<MutantResultData> results)
+        {
+            return results
+                .Where(MutantResults.HasRun)
+                .GroupBy(result => (Test: result.lastStartedTest, result.id))
+                .Where(times => times.Count() == 1 && SearchedTest.IsUnconfirmed(times.First()))
+                .ToLookup(times => times.Key.Test, times => times.Key.id);
         }
 
         private static ILookup<string, int> Positions(SessionState state)
