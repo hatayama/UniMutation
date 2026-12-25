@@ -15,7 +15,16 @@ namespace UniMutationSample
         /// <summary>The setup that the fixtures of a namespace share fails without this.</summary>
         public static bool IsStarted() => true;
 
-        /// <summary>No test calls this. The Editor does all the time when an E2E test asks for it.</summary>
+        /// <summary>No test calls this or the ones below. The Editor does when an E2E test asks for it, this one in every update.</summary>
         public static bool IsUpdated() => true;
+
+        /// <summary>In an update about once a second.</summary>
+        public static bool IsUpdatedNowAndThen() => true;
+
+        /// <summary>In every tick.</summary>
+        public static bool IsTicked() => true;
+
+        /// <summary>In every frame, after the updates.</summary>
+        public static bool IsPosted() => true;
     }
 }

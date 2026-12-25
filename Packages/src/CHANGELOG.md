@@ -28,6 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and no mutant changes it. A test that calls more of another assembly than of any target may be about that one, if it uses a
   target: the line names the assembly, so that you can add it to `--target`. When other cases of the same test detected mutants,
   the line says so, because then only that case may be one too many.
+- A test that did not run with any of the mutants it reaches is no longer listed as one that detected no mutant. A setup had
+  failed with each of them, or they had been stopped with other tests, so nothing was known about it. `summary.md` lists such
+  tests apart.
 - The list of the tests that run no mutated code in `summary.md` has one line for a fixture with nothing but such tests. It had
   a line for every test, which made it longer than all the other lists when a run had more tests than those of the target.
 
@@ -45,6 +48,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A search for useless tests no longer takes code for a test's own that runs without any test, such as the `Update` of an
   `[ExecuteAlways]` component that an earlier test has left in the scene. Tests that have nothing to do with the target met the
   mutants of that code, and were listed as tests that detected no mutant.
+- A search for useless tests counts the rest of an `async` method for the test that waits for it, also when a library or the
+  project goes on with it in a handler of `EditorApplication.update`. Until now nothing that such a handler ran counted for a
+  test. So the test did not meet the mutants behind the `await`, and could be listed as one that detected no mutant or runs no
+  mutated code. What another thread ran for a test at that moment was lost too, so the lists could differ from run to run.
 - A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
   crashes in a row.
 - When Unity crashes while the mutants are made, they are no longer written into the project after the run has ended. The worker

@@ -295,12 +295,15 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - If a test still fails without its mutant, a mutant has left the Editor in a bad state, such as a wrong value in a static
   field. Several have run by then, and nothing tells for sure which one it was. The mutant of the test that failed first is
   listed as a runtime error, and a new Editor goes on. A test that fails there too, before any mutant has run, cannot pass
-  without the other tests and is left out.
+  without the other tests and is left out. A test that had to be stopped with a mutant, because it never ended or filled the
+  log, also runs again without one, since the cause can be the same.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it, for example when the code that
   it is about is in an assembly that is not a target. A test that passed with 100 mutants is not tried with more. The first 50
   are those that its checks are most likely to notice, often in a setup that many tests share, and the others are those that the
   fewest tests reach, which are more likely in the code that the test is about.
+- "Tests that did not run with any mutant they reach" are apart, because nothing is known about them. Either a setup failed with
+  each of their mutants, or those mutants had already been stopped with other tests. The list is only there when it has any.
 - A test that hangs does not get to its checks. So a mutant that has hung most of the tests that met it is only tried with
   tests that have met fewer than 10 others, and a test can be listed without having met it.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
@@ -332,8 +335,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - The tests that run no code with a mutant in it are listed apart, and a fixture with nothing but such tests has one line.
   They may test another assembly, which you can add to `--target`, or code that has no mutants, such as a constant. The
   code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count here, because every test would
-  run it. Neither does what runs without any test, such as a handler of `EditorApplication.update` or an object that an
-  earlier test has left in the scene, because a mutant there fails whatever test is running at that moment.
+  run it. Neither does what the Editor runs again and again without any test, such as a handler of `EditorApplication.update`
+  or an object that an earlier test has left in the scene, because a mutant there fails whatever test is running at that
+  moment. What such a handler runs only while a test waits counts for that test: some libraries go on with an `async` method
+  there. A search looks for two seconds at what the Editor does without a test, each time it has started one.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 
@@ -407,7 +412,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first; in each of these lists, those that may check an asset or another assembly come last, with a note), the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first; in each of these lists, those that may check an asset or another assembly come last, with a note), the tests that did not run with any mutant they reach, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

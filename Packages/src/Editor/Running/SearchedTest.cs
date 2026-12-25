@@ -20,7 +20,7 @@ namespace UniMutation.Editor.Running
         // By mutant id, those that the test has a result with, also one that does not count yet.
         private readonly HashSet<int> met = new HashSet<int>();
 
-        // The results since the test last passed.
+        // The results since the test last passed: it failed with these mutants, or had to be stopped.
         private readonly List<MutantResultData> failures = new List<MutantResultData>();
 
         /// <param name="name">Full name of the test.</param>
@@ -65,15 +65,18 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public bool HasTriedEnough => Tried >= UselessTestSearch.EnoughMutants || MetCount >= 2 * UselessTestSearch.EnoughMutants;
 
-        /// <summary>Whether there are failures that do not count yet.</summary>
+        /// <summary>Whether the test has failed, or had to be stopped, since it last passed.</summary>
         public bool HasFailures => failures.Count > 0;
 
-        /// <summary>Whether the test has to pass without a mutant before it meets another one.</summary>
-        public bool HasToPass => failures.Count >= FailuresInARow || failures.Any(IsByCheck);
+        /// <summary>
+        /// Whether the test has to pass without a mutant before it meets another one. A test that had to be stopped has to do so at once:
+        /// if an earlier mutant is the cause, every other one would be stopped with it too, and none of them would come back.
+        /// </summary>
+        public bool HasToPass => failures.Count >= FailuresInARow || failures.Any(failure => IsByCheck(failure) || WasStopped(failure));
 
         /// <summary>
-        /// The mutant of the first failure that does not count yet, or <see cref="SearchRound.NoMutant"/>. When the test also fails without
-        /// a mutant, this one is the closest to the cause.
+        /// The mutant with which the test failed first since it last passed, or <see cref="SearchRound.NoMutant"/>. When the test also fails
+        /// without a mutant, this one is the closest to the cause.
         /// </summary>
         public int FirstToFail => HasFailures ? failures[0].id : SearchRound.NoMutant;
 
@@ -122,11 +125,6 @@ namespace UniMutation.Editor.Running
                 return new[] { result };
             }
 
-            if (!isComplete)
-            {
-                return new[] { result };
-            }
-
             if (result.outcome == RunnerOutcome.Survived)
             {
                 return TakeFailures().Append(result).ToArray();
@@ -134,7 +132,8 @@ namespace UniMutation.Editor.Running
 
             FailingSince = HasFailures ? FailingSince : order;
             failures.Add(result);
-            return Array.Empty<MutantResultData>();
+            // A mutant that had to be stopped does not come back, so there is nothing to compare its result with.
+            return isComplete ? Array.Empty<MutantResultData>() : new[] { result };
         }
 
         /// <summary>
@@ -167,11 +166,17 @@ namespace UniMutation.Editor.Running
             IsDone = true;
         }
 
+        // Returns the failures that have not counted yet.
         private MutantResultData[] TakeFailures()
         {
-            MutantResultData[] taken = failures.ToArray();
+            MutantResultData[] taken = failures.Where(failure => !WasStopped(failure)).ToArray();
             failures.Clear();
             return taken;
+        }
+
+        private static bool WasStopped(MutantResultData result)
+        {
+            return !RunnerOutcome.IsComplete(result.outcome);
         }
 
         private static bool IsByCheck(MutantResultData result)

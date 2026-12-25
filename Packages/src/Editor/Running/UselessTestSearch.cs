@@ -191,9 +191,10 @@ namespace UniMutation.Editor.Running
             }
 
             // Nothing tells for sure which mutant left the bad state behind, but the first failure that it can have caused is the closest
-            // to it. The mutant of that failure does not run again, so the search gets further even when it was another one.
+            // to it. That can also be one of a test that did not get its turn, because this round had to be stopped before. The mutant of
+            // that failure does not run again, so the search gets further even when it was another one.
             IsEditorBroken = true;
-            SearchedTest first = FailedWithoutMutants.Select(name => tests[name]).OrderBy(test => test.FailingSince).First();
+            SearchedTest first = tests.Values.Where(test => test.HasFailures).OrderBy(test => test.FailingSince).First();
             settled.Add((first.Name, new MutantResultData
             {
                 id = first.FirstToFail,

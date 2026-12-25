@@ -76,13 +76,22 @@ namespace UniMutation.E2E.Tests
             {
                 "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
                 "- `UniMutationSample.Tests.SampleMathTests.Add_ReturnsSumOf(0,0,0)`: passed with 1 of the 1 mutants it reaches; other cases of the test detected mutants",
-                "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
-                "- `UniMutationSample.Tests.Shared.SampleSharedSetupTests.SharedSetup_ChecksNothing`: passed with 0 of the 1 mutants it reaches",
                 "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksAnAsset`: passed with 1 of the 1 mutants it reaches; it loads an asset, which may be what it checks",
             };
             if (!undetecting.SequenceEqual(expected))
             {
                 failures.Add("summary.md lists other tests that detected no mutant:\n" + string.Join("\n", undetecting));
+            }
+
+            List<string> untried = SummarySection.Read(summary, "## Tests that did not run with any mutant they reach");
+            string[] stoppedBySetups =
+            {
+                "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`",
+                "- `UniMutationSample.Tests.Shared.SampleSharedSetupTests.SharedSetup_ChecksNothing`",
+            };
+            if (!untried.SequenceEqual(stoppedBySetups))
+            {
+                failures.Add("summary.md lists other tests that did not run with any mutant:\n" + string.Join("\n", untried));
             }
 
             List<string> idle = SummarySection.Read(summary, "## Tests that run no mutated code");
