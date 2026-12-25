@@ -644,7 +644,8 @@ namespace UniMutation.Editor.Running
             SaveRound();
             if (search.NeedsNewEditor)
             {
-                GoOnInNewEditor("tests keep failing without a mutant");
+                string names = string.Join(", ", state.doubtful.Take(FailedTestsInMessage).Select(position => state.tests[position].fullName));
+                GoOnInNewEditor("tests keep failing without a mutant" + (names == "" ? "" : ": " + names));
             }
         }
 

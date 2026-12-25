@@ -24,6 +24,9 @@ namespace UniMutation.Editor.Running
         private readonly Dictionary<string, SearchedTest> tests;
         private readonly MutantChoice choice;
         private readonly List<string> runAloneFirst = new List<string>();
+
+        // The tests that failed in the last round although it had no mutants. They run once more before the Editor counts as broken.
+        private readonly List<string> failedOnce = new List<string>();
         private int rounds;
         private int recorded;
 
@@ -57,12 +60,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
-        /// Whether tests failed without a mutant after others had run, although they passed before the first one. Nothing that this
+        /// Whether tests keep failing without a mutant after others have run, although they passed before the first one. Nothing that this
         /// Editor runs from now on counts, so the search has to go on in a new one.
         /// </summary>
         public bool IsEditorBroken { get; private set; }
 
-        /// <summary>Full names of the tests that failed in the last round, when it was one without mutants.</summary>
+        /// <summary>
+        /// Full names of the tests that, as the last round showed, keep failing without a mutant, or fail so when they run first.
+        /// </summary>
         public IReadOnlyList<string> FailedWithoutMutants { get; private set; } = Array.Empty<string>();
 
         /// <summary>
@@ -80,14 +85,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
-        /// Takes in what earlier launches of the Editor found out about the test named <paramref name="name"/>: how many mutants it was
-        /// tried with, and which it does not have to meet again.
+        /// Takes in what earlier launches of the Editor found out about the test named <paramref name="name"/>, as
+        /// <see cref="SearchedTest.Continue"/> does.
         /// </summary>
-        public void Continue(string name, int tried, IEnumerable<int> met)
+        public void Continue(string name, int tried, IEnumerable<int> met, IEnumerable<int> unconfirmed)
         {
             if (tests.TryGetValue(name, out SearchedTest test))
             {
-                test.Continue(tried, met);
+                test.Continue(tried, met, unconfirmed);
             }
         }
 
@@ -127,6 +132,11 @@ namespace UniMutation.Editor.Running
             if (runAloneFirst.Count > 0)
             {
                 return SearchRound.WithoutMutants(runAloneFirst.ToDictionary(name => name, _ => SearchRound.NoMutant));
+            }
+
+            if (failedOnce.Count > 0)
+            {
+                return SearchRound.WithoutMutants(failedOnce.ToDictionary(name => name, name => tests[name].FirstToFail));
             }
 
             // The tests that found no room in the last rounds come first.
@@ -173,7 +183,7 @@ namespace UniMutation.Editor.Running
         private List<(string Test, MutantResultData Result)> RecordWithoutMutants(
             IReadOnlyList<(string Test, MutantResultData Result)> results)
         {
-            FailedWithoutMutants = results.Where(result => result.Result.outcome != RunnerOutcome.Survived).Select(result => result.Test).ToList();
+            List<string> failed = results.Where(result => result.Result.outcome != RunnerOutcome.Survived).Select(result => result.Test).ToList();
             List<(string Test, MutantResultData Result)> settled = results
                 .Where(result => result.Result.outcome == RunnerOutcome.Survived)
                 .SelectMany(result => tests[result.Test].TakeInPass().Select(counted => (result.Test, counted)))
@@ -181,36 +191,49 @@ namespace UniMutation.Editor.Running
             if (runAloneFirst.Count > 0)
             {
                 runAloneFirst.Clear();
-                FailedWithoutMutants.ToList().ForEach(name => tests[name].Finish());
+                failed.ForEach(name => tests[name].Finish());
+                FailedWithoutMutants = failed;
                 return settled;
             }
 
+            // What a mutant left behind can fail a test just this once, such as an error that a background task logs only now. After a test
+            // that had to be stopped, this Editor does not run another round.
+            bool canPassNextTime = failedOnce.Count == 0 && results.All(result => RunnerOutcome.IsComplete(result.Result.outcome));
+            failedOnce.Clear();
+            failedOnce.AddRange(failed.Where(_ => canPassNextTime));
+            FailedWithoutMutants = failed.Except(failedOnce).ToList();
             if (FailedWithoutMutants.Count == 0)
             {
                 return settled;
             }
 
-            // Nothing tells for sure which mutant left the bad state behind, but the first failure that it can have caused is the closest
-            // to it. That can also be one of a test that did not get its turn, because this round had to be stopped before. The mutant of
-            // that failure does not run again, so the search gets further even when it was another one.
             IsEditorBroken = true;
+            settled.Add(BlameTheFirstFailure());
+            return settled;
+        }
+
+        // Nothing tells for sure which mutant left the bad state behind, but the first failure that it can have caused is the closest to it.
+        // That can also be one of a test that did not get its turn, because the last round had to be stopped before. The mutant of that
+        // failure does not run again, so the search gets further even when it was another one.
+        private (string Test, MutantResultData Result) BlameTheFirstFailure()
+        {
             SearchedTest first = tests.Values.Where(test => test.HasFailures).OrderBy(test => test.FailingSince).First();
-            settled.Add((first.Name, new MutantResultData
+            return (first.Name, new MutantResultData
             {
                 id = first.FirstToFail,
                 outcome = RunnerOutcome.RuntimeError,
                 detail = "tests that failed with it also fail without it afterwards",
-            }));
-            return settled;
+            });
         }
 
-        private SearchRound WithMutantsOrNull(IEnumerable<SearchedTest> open)
+        private SearchRound WithMutantsOrNull(IReadOnlyCollection<SearchedTest> open)
         {
             choice.StartRound();
+            FinishWithoutMutants(open);
             Dictionary<string, int> chosen = new Dictionary<string, int>();
             Dictionary<string, int> mutantOfFixture = new Dictionary<string, int>();
             double seconds = 0;
-            foreach (IGrouping<string, SearchedTest> fixture in open.GroupBy(test => test.Fixture))
+            foreach (IGrouping<string, SearchedTest> fixture in open.Where(test => !test.IsDone).GroupBy(test => test.Fixture))
             {
                 foreach ((SearchedTest test, int id) in ChooseFor(fixture, out int mutantAround))
                 {
@@ -229,6 +252,20 @@ namespace UniMutation.Editor.Running
             return chosen.Count == 0 ? null : SearchRound.WithMutants(chosen, mutantOfFixture);
         }
 
+        // Ends the tests that have no mutant left to meet, not even one to look at again.
+        private void FinishWithoutMutants(IEnumerable<SearchedTest> open)
+        {
+            foreach (SearchedTest test in open)
+            {
+                if (test.HasFailures || WaitsFor(test, test.Own.Concat(test.Around)) || test.LookAgain())
+                {
+                    continue;
+                }
+
+                test.Finish();
+            }
+        }
+
         // The tests of a fixture that run in this round and their mutants. The one-time setup of the fixture runs once for all of them,
         // so the tests that meet a mutant of the setup and those that meet one of their own take turns.
         private IReadOnlyList<(SearchedTest Test, int Id)> ChooseFor(IEnumerable<SearchedTest> members, out int mutantAround)
@@ -244,13 +281,9 @@ namespace UniMutation.Editor.Running
                     choice.Take(id);
                     alone.Add((test, id));
                 }
-                else if (!waitsForOwn && WaitsForFixture(test))
+                else if (!waitsForOwn && WaitsFor(test, test.Around))
                 {
                     together.Add(test);
-                }
-                else if (!waitsForOwn && !test.HasFailures)
-                {
-                    test.Finish();
                 }
             }
 
@@ -272,9 +305,10 @@ namespace UniMutation.Editor.Running
             return test.HasTriedEnough ? SearchRound.NoMutant : choice.BestOrNone(test, test.Own, out waitsForOwn);
         }
 
-        private bool WaitsForFixture(SearchedTest test)
+        // Whether the test still has to meet one of the mutants, now or in a later round.
+        private bool WaitsFor(SearchedTest test, IEnumerable<int> mutants)
         {
-            return test.Doubted != SearchRound.NoMutant || (!test.HasTriedEnough && test.Around.Any(id => choice.IsOffered(test, id)));
+            return test.Doubted != SearchRound.NoMutant || (!test.HasTriedEnough && mutants.Any(id => choice.IsOffered(test, id)));
         }
 
         // The tests of a fixture that meet the same mutant of its one-time setup, the one that the first of them has to meet.

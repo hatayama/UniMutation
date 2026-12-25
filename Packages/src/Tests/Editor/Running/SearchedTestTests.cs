@@ -227,6 +227,116 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The setup that stopped the test can have failed because of what another mutant left behind, and the one-time setup of a fixture
+        /// often runs without a mutant at all. So the first time does not count: the test meets the mutant again.
+        /// </summary>
+        [Test]
+        public void TakeInPass_SetUpStoppedTheTestOnce_MeetsTheMutantAgain()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(StoppedBySetUp(1), 0);
+            bool hasMetBefore = test.HasMet(1);
+
+            IReadOnlyList<MutantResultData> settled = test.TakeInPass();
+
+            Assert.That(hasMetBefore, Is.True, "it has to pass first");
+            Assert.That(settled, Is.Empty);
+            Assert.That(test.HasMet(1), Is.False);
+        }
+
+        /// <summary>
+        /// When the setup fails with the mutant again, the mutant is the cause, and the test would never run with it.
+        /// </summary>
+        [Test]
+        public void TakeInPass_SetUpStoppedTheTestTwice_GoesOnWithoutTheMutant()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(StoppedBySetUp(1), 0);
+            test.TakeInPass();
+            test.TakeIn(StoppedBySetUp(1), 1);
+
+            IReadOnlyList<MutantResultData> settled = test.TakeInPass();
+
+            Assert.That(Described(settled), Is.EqualTo(new[] { "1 Killed" }));
+            Assert.That(test.HasMet(1), Is.True);
+            Assert.That(test.Tried, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// What another mutant left behind can fail a test before it gets to its checks. So at its end the test meets those mutants
+        /// again with which it failed without a check, and no others. A check that fails then has to do so twice as always.
+        /// </summary>
+        [Test]
+        public void LookAgain_FailedWithoutACheck_MeetsThoseMutantsAgain()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(Threw(1), 0);
+            test.TakeIn(Passed(2), 1);
+
+            bool looksAgain = test.LookAgain();
+            bool[] hasMet = new[] { 1, 2, 3 }.Select(test.HasMet).ToArray();
+            test.TakeIn(CheckFailed(1), 2);
+            test.TakeInPass();
+            int doubted = test.Doubted;
+            IReadOnlyList<MutantResultData> last = test.TakeIn(CheckFailed(1), 3);
+
+            Assert.That(looksAgain, Is.True);
+            Assert.That(hasMet, Is.EqualTo(new[] { false, true, true }));
+            Assert.That(doubted, Is.EqualTo(1));
+            Assert.That(Described(last), Is.EqualTo(new[] { "1 Killed by check" }));
+            Assert.That(test.IsDone, Is.True);
+            Assert.That(test.Tried, Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// A test that fails without a check again has shown what it does with the mutant, so there is no third time.
+        /// </summary>
+        [Test]
+        public void LookAgain_FailedWithoutACheckAgain_IsOver()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(Threw(1), 0);
+            test.TakeInPass();
+            test.LookAgain();
+            test.TakeIn(Threw(1), 1);
+
+            IReadOnlyList<MutantResultData> settled = test.TakeInPass();
+
+            Assert.That(Described(settled), Is.EqualTo(new[] { "1 Killed" }));
+            Assert.That(test.HasMet(1), Is.True);
+            Assert.That(test.LookAgain(), Is.False);
+            Assert.That(test.Tried, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// There is nothing to look at again when the test passed, or when a guard stopped it. The guard is in the mutated code, so its
+        /// mutant is the cause, and each time would cost as long as the guard waits.
+        /// </summary>
+        [Test]
+        public void LookAgain_PassedOrHung_IsOver()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(Hung(1), 0);
+            test.TakeIn(Passed(2), 1);
+
+            Assert.That(test.LookAgain(), Is.False);
+        }
+
+        /// <summary>
+        /// A test that stopped at the limit has not met all its mutants anyway, so a few more would not make the difference.
+        /// </summary>
+        [Test]
+        public void LookAgain_TriedWithEnoughMutants_IsOver()
+        {
+            SearchedTest test = NewTest();
+            Enumerable.Range(1, UselessTestSearch.EnoughMutants - 1).ToList().ForEach(id => test.TakeIn(Passed(id), id));
+            test.TakeIn(Threw(500), 500);
+            test.TakeInPass();
+
+            Assert.That(test.LookAgain(), Is.False);
+        }
+
+        /// <summary>
         /// A later launch of the Editor goes on where the last one stopped.
         /// </summary>
         [Test]
@@ -234,13 +344,28 @@ namespace UniMutation.Editor.Tests.Running
         {
             SearchedTest test = NewTest();
 
-            test.Continue(UselessTestSearch.EnoughMutants - 1, new[] { 4, 5 });
+            test.Continue(UselessTestSearch.EnoughMutants - 1, new[] { 4, 5 }, Array.Empty<int>());
             bool before = test.HasTriedEnough;
             test.TakeIn(Passed(6), 0);
 
             Assert.That(new[] { 4, 5, 6, 7 }.Select(test.HasMet), Is.EqualTo(new[] { true, true, true, false }));
             Assert.That(before, Is.False);
             Assert.That(test.HasTriedEnough, Is.True);
+        }
+
+        /// <summary>
+        /// The mutants with which the test failed without a check in an earlier launch come back at its end, too.
+        /// </summary>
+        [Test]
+        public void Continue_FailedWithoutACheckBefore_MeetsThoseMutantsAgain()
+        {
+            SearchedTest test = NewTest();
+
+            test.Continue(2, new[] { 4, 5 }, new[] { 5 });
+
+            Assert.That(test.HasMet(5), Is.True);
+            Assert.That(test.LookAgain(), Is.True);
+            Assert.That(new[] { 4, 5, 6 }.Select(test.HasMet), Is.EqualTo(new[] { true, false, true }));
         }
 
         private static SearchedTest NewTest()
@@ -261,6 +386,11 @@ namespace UniMutation.Editor.Tests.Running
         private static MutantResultData CheckFailed(int id)
         {
             return new MutantResultData { id = id, outcome = RunnerOutcome.Killed, failedTests = new[] { Name }, failedByCheck = new[] { Name }, total = 1, passed = 0 };
+        }
+
+        private static MutantResultData Hung(int id)
+        {
+            return new MutantResultData { id = id, outcome = RunnerOutcome.TimeoutGuard, failedTests = new[] { Name }, total = 1, passed = 0 };
         }
 
         private static MutantResultData Stopped(int id)

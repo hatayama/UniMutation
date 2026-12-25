@@ -289,21 +289,24 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   thousands of mutants. With slow tests, a round runs only some of them, and the others come first in the next one.
 - A test whose own check fails runs again without the mutant, and then with it once more. If the check fails again, the test
   is not useless and is done. A test that fails now and then does not pass for a useful one that way.
+- What another mutant left behind can fail a test before it gets to its checks, such as an error that a background task logs
+  only after its own test has ended. So a test that has met all its mutants meets those once more with which it failed without a
+  check of its own. It is only listed when none of its checks fails then either.
 - A test that did not run because a setup failed, such as a `[SetUp]` or a `[OneTimeSetUp]`, has not detected the mutant. If it
   had, one mutant in a common setup would make every test look useful. This holds for a whole run too, where the mutant still
-  counts as Killed.
-- If a test still fails without its mutant, a mutant has left the Editor in a bad state, such as a wrong value in a static
-  field. Several have run by then, and nothing tells for sure which one it was. The mutant of the test that failed first is
-  listed as a runtime error, and a new Editor goes on. A test that fails there too, before any mutant has run, cannot pass
-  without the other tests and is left out. A test that had to be stopped with a mutant, because it never ended or filled the
-  log, also runs again without one, since the cause can be the same.
+  counts as Killed. In a search the test meets the mutant once more, because another one can have made the setup fail.
+- If a test fails without its mutant too, twice in a row, a mutant has left the Editor in a bad state, such as a wrong value
+  in a static field. Several have run by then, and nothing tells for sure which one it was. The mutant of the test that failed
+  first is listed as a runtime error, and a new Editor goes on. A test that fails there too, before any mutant has run, cannot
+  pass without the other tests and is left out. A test that had to be stopped with a mutant, because it never ended or filled
+  the log, also runs again without one, since the cause can be the same.
 - `summary.md` lists the tests that are left under "Tests that detected no mutant", with how many mutants they met. Read
   them before you remove them: a test can be right and still meet no mutant that matters to it, for example when the code that
   it is about is in an assembly that is not a target. A test that passed with 100 mutants is not tried with more. The first 50
   are those that its checks are most likely to notice, often in a setup that many tests share, and the others are those that the
   fewest tests reach, which are more likely in the code that the test is about.
-- "Tests that did not run with any mutant they reach" are apart, because nothing is known about them. Either a setup failed with
-  each of their mutants, or those mutants had already been stopped with other tests. The list is only there when it has any.
+- "Tests that did not run with any mutant they reach" are apart, because nothing is known about them. Either a setup failed twice
+  with each of their mutants, or those mutants had already been stopped with other tests. The list is only there when it has any.
 - A test that hangs does not get to its checks. So a mutant that has hung most of the tests that met it is only tried with
   tests that have met fewer than 10 others, and a test can be listed without having met it.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure

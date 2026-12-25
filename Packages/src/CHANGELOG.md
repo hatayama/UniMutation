@@ -52,6 +52,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   project goes on with it in a handler of `EditorApplication.update`. Until now nothing that such a handler ran counted for a
   test. So the test did not meet the mutants behind the `await`, and could be listed as one that detected no mutant or runs no
   mutated code. What another thread ran for a test at that moment was lost too, so the lists could differ from run to run.
+- A search for useless tests no longer lists a test because of what another mutant left behind, such as an error that a
+  background task logs only after its own test has ended. That error could fail the test before it got to its checks, or stop
+  every test of a fixture in the one-time setup, and the test never met its mutant again. Now a test meets a mutant once more when
+  a setup failed with it, and a test that has met all its mutants meets those once more with which it failed without a check.
+- An error of that kind no longer makes a search for useless tests start a new Editor, nor record a mutant as a runtime error that
+  has nothing to do with it. It does so only when the tests that failed without a mutant fail again when they run once more.
 - A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
   crashes in a row. `dry-run` does the same, and it also waits for a moment when another Editor still has the project open, as
   one does that is just closing. When it gives up, it tells the exit code of Unity.
