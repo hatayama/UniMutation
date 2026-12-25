@@ -11,8 +11,11 @@ namespace UniMutation.Editor.Running
     /// </summary>
     internal sealed class RunDeadline
     {
-        // How much the time of the same tests varies between two runs grows with their number, so the slack does too.
-        private const double Slack = 1.5;
+        /// <summary>
+        /// How many times as long as without mutants the same tests may take. How much their time varies between two runs grows with it,
+        /// so the slack does too.
+        /// </summary>
+        public const double Slack = 1.5;
 
         private readonly IReadOnlyDictionary<string, double> secondsOfTest;
         private readonly double allTests;

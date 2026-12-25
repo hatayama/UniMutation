@@ -85,5 +85,28 @@ namespace UniMutation.Editor.Tests.Running
 
             Assert.That(deadline.TestStarted("A", 100), Is.EqualTo(140));
         }
+
+        /// <summary>
+        /// The limits that are not the guard's start from the same time: how long the test, or what runs between two tests, took
+        /// without mutants.
+        /// </summary>
+        [Test]
+        public void LongestWithoutMutant_IsThatOfWhatRunsNow()
+        {
+            GuardDeadline deadline = new GuardDeadline(Guard);
+            deadline.RunStarted(0, true);
+            deadline.SuiteChanged(7);
+            deadline.TestStarted("A", 8);
+            deadline.TestFinished(48);
+
+            deadline.RunStarted(100, false);
+            Assert.That(deadline.LongestWithoutMutant, Is.EqualTo(7));
+            deadline.SuiteChanged(101);
+            Assert.That(deadline.LongestWithoutMutant, Is.EqualTo(7));
+            deadline.TestStarted("A", 102);
+            Assert.That(deadline.LongestWithoutMutant, Is.EqualTo(40));
+            deadline.TestFinished(103);
+            Assert.That(deadline.LongestWithoutMutant, Is.EqualTo(7));
+        }
     }
 }

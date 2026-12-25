@@ -1,37 +1,67 @@
 using System;
+using System.Globalization;
 using System.IO;
 
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Writes the time to the heartbeat file, which the watchdog watches to tell a frozen Editor from a working one.
+    /// Writes the heartbeat file, by which the watchdog tells a frozen Editor from a working one. The time of the file is the last sign
+    /// of life, and the file holds how many seconds longer than usual the next one may take.
     /// </summary>
     internal sealed class Heartbeat
     {
-        private readonly string path;
-        private DateTime lastWrittenUtc = DateTime.MinValue;
+        /// <summary>
+        /// The seconds for work that nothing has measured and no mutant can freeze, such as the tests when they run without mutants.
+        /// </summary>
+        public const double Unmeasured = 600;
 
-        public Heartbeat(string path)
+        private readonly string path;
+        private readonly Func<double> seconds;
+        private double lastWritten = double.NegativeInfinity;
+        // No mutant is on before the first step.
+        private int extra = (int)Unmeasured;
+        private int writtenExtra;
+
+        /// <param name="path">The heartbeat file.</param>
+        /// <param name="seconds">Tells the time.</param>
+        public Heartbeat(string path, Func<double> seconds)
         {
             this.path = path ?? throw new ArgumentNullException(nameof(path));
+            this.seconds = seconds ?? throw new ArgumentNullException(nameof(seconds));
         }
 
-        /// <summary>Writes the heartbeat at most once a second, since the Editor calls this on every update.</summary>
-        public void WriteThrottled()
+        /// <summary>
+        /// Tells that something starts that can keep the Editor's update from running for this many seconds longer than usual.
+        /// </summary>
+        public void StepStarts(double extraSeconds)
         {
-            if ((DateTime.UtcNow - lastWrittenUtc).TotalSeconds < 1)
+            extra = (int)Math.Ceiling(extraSeconds);
+            // The watchdog may wait too long for a fast test after a slow one, but never too short.
+            if (extra > writtenExtra)
             {
+                Write();
                 return;
             }
 
-            Write();
+            WriteThrottled();
         }
 
-        /// <summary>Writes the heartbeat now, before work that keeps the Editor's update from running.</summary>
-        public void Write()
+        /// <summary>
+        /// Writes the heartbeat at most once a second, since the Editor calls this on every update.
+        /// </summary>
+        public void WriteThrottled()
         {
-            lastWrittenUtc = DateTime.UtcNow;
-            File.WriteAllText(path, lastWrittenUtc.ToString("o"));
+            if (seconds() - lastWritten >= 1)
+            {
+                Write();
+            }
+        }
+
+        private void Write()
+        {
+            lastWritten = seconds();
+            writtenExtra = extra;
+            File.WriteAllText(path, extra.ToString(CultureInfo.InvariantCulture));
         }
     }
 }

@@ -147,9 +147,9 @@ of each status.
 |---|---|---|
 | `--output <DIR>` | see above | Where the reports go. |
 | `--guard-seconds N` | 2 | Each test of a mutant may take this much longer than without mutants before the guards in the mutated code stop it. |
-| `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. With `--find-useless-tests` this holds for each test. A test may not leave the main thread waiting for longer than its own share either. The run without mutants has no such limit. |
+| `--run-seconds N` | 20 | The tests of a mutant may take half again as long as they took without mutants, and this long on top, before the run is cancelled. With `--find-useless-tests` this holds for each test. What runs between two tests, such as a one-time setup, does not count for the tests. It may take half again as long as the longest such time without mutants, and this long on top. Nothing may leave the main thread waiting for longer than its own share either. The run without mutants has no such limit. |
 | `--log-limit N` | 10000 | Each test of a mutant may write this many log messages before the run is stopped. |
-| `--stale-seconds N` | 45 | The watchdog kills an Editor whose heartbeat is this old. When that happens in the run without mutants, the message names the test that had started last. |
+| `--stale-seconds N` | 45 | The watchdog kills an Editor that has not answered for this long, and on top for half again as long as the running test took without mutants. In the run without mutants it waits ten minutes on top. When it kills the Editor there, the message names the test that had started last. |
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. When that happens in the first Editor, which has also compiled the mutated code, the same tests run again in a new one. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
@@ -261,10 +261,10 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   test, such as `Game.Tests.InventoryTests.Add_FullBag_Fails`. Upper and lower case differ.
 - When it matches the name of a fixture, a namespace or a test assembly, all the tests in there run.
 - Separate several expressions with `;`. A `!` in front of one leaves its matches out: `'Inventory;!Slow'`.
-- Unity's test framework parses the expression again for every test it checks, before and after the tests run. An
-  expression of several thousand characters, such as one that lists about a hundred fixtures by their full names, can
-  keep the Editor busy for minutes in a project with thousands of tests, and the watchdog stops it at `--stale-seconds`.
-  Give it a higher `--stale-seconds`, or match fewer, shorter names.
+- Unity's test framework parses the expression again for every test it checks, before and after the tests run without
+  mutants. An expression of several thousand characters, such as one that lists about a hundred fixtures by their full
+  names, can keep the Editor busy for minutes in a project with thousands of tests, and again in every Editor that the
+  run launches. Match fewer, shorter names instead.
 - A mutant that only the other tests would detect counts as Survived or NoCoverage, so pick every test of the code you
   mutate.
 

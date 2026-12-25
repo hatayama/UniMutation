@@ -51,8 +51,8 @@ Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Equality	missing >= 0	Pendi
 Assets/UniMutationSample/Target/SampleShelf.cs	19	17	Boolean	!(missing > 0)	Pending	Killed
 Assets/UniMutationSample/Target/SampleShelf.cs	27	26	Equality	item == null	Pending	Killed
 Assets/UniMutationSample/Target/SampleState.cs	13	22	Boolean	true	Pending	Killed
-Assets/UniMutationSample/Target/SampleWaits.cs	14	17	Equality	count > 0	Pending	TimeoutRunDeadline
+Assets/UniMutationSample/Target/SampleWaits.cs	14	17	Equality	count > 0	Pending	TimeoutGuard
 Assets/UniMutationSample/Target/SampleWaits.cs	14	17	Equality	count <= 0	Pending	Survived
-Assets/UniMutationSample/Target/SampleWaits.cs	14	17	Boolean	!(count < 0)	Pending	TimeoutRunDeadline
+Assets/UniMutationSample/Target/SampleWaits.cs	14	17	Boolean	!(count < 0)	Pending	TimeoutGuard
 Assets/UniMutationSample/Target/SampleWaits.cs	27	20	Arithmetic	number - 1	Pending	TimeoutRunDeadline
 Assets/UniMutationSample/Target/SampleWaits.cs	32	20	Arithmetic	count / 2	Pending	Killed

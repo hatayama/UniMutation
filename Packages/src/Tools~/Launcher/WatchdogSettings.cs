@@ -47,7 +47,7 @@ namespace UniMutation.Launcher
         public string OutputDirectory { get; }
 
         /// <summary>
-        /// How old the runner's heartbeat may get before the Editor counts as frozen.
+        /// How old the runner's heartbeat may get before the Editor counts as frozen, unless the runner has asked for more time.
         /// </summary>
         public int StaleSeconds { get; }
 

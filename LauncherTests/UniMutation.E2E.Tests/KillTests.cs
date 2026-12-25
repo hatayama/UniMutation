@@ -104,7 +104,7 @@ namespace UniMutation.E2E.Tests
             }
 
             SampleBackup backup = SampleBackup.Take(project, unity);
-            Environment.SetEnvironmentVariable(SlowVariable, "1");
+            Environment.SetEnvironmentVariable(SlowVariable, "1500");
             try
             {
                 List<string> args = new List<string>
@@ -166,7 +166,7 @@ namespace UniMutation.E2E.Tests
             }
 
             SampleBackup backup = SampleBackup.Take(project, unity);
-            Environment.SetEnvironmentVariable(SlowVariable, "1");
+            Environment.SetEnvironmentVariable(SlowVariable, "1500");
             try
             {
                 List<string> args = new List<string>

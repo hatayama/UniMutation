@@ -44,6 +44,9 @@ namespace UniMutation.Launcher.Tests.Watchdog
         [DataRow("runner-error", "runner-error", 3, false, 4, "", 1, 1, DisplayName = "runner-error")]
         // A heartbeat that goes stale gets the Editor killed with its child and relaunched once.
         [DataRow("stale-heartbeat", "stale", 3, false, 0, "code=" + Killed + " reason=stale", 2, 0, DisplayName = "stale-heartbeat")]
+        // A test that takes long without mutants takes as long with one, and killing it would count the mutant as detected.
+        [DataRow("slow-test", "slow-test", 3, false, 0, "", 1, 0, DisplayName = "slow-test")]
+        [DataRow("stale-slow-test", "stale-slow-test", 3, false, 0, "code=" + Killed + " reason=stale", 2, 0, DisplayName = "stale-slow-test")]
         // The case writes its heartbeat once, so a short stale limit would fire before the memory check.
         [DataRow("memory-limit", "memory", 60, false, 0, "code=" + Killed + " reason=memory", 2, 0, DisplayName = "memory-limit")]
         // A mutant can make the code start one process after another, while the Editor itself stays small.

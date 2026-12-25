@@ -29,6 +29,9 @@ namespace UniMutation.Editor.Running
         private const int FailedTestsInMessage = 10;
         // The kind of guard that the reports show for a test that had to be woken from a wait.
         private const string WaitKind = "Wait";
+        // A wait is ended a little after its limit, and the test then needs a moment to end. The run has to last that much longer, or it
+        // would be cancelled although the guard has just let it go on.
+        private const double AfterWaitSeconds = 1;
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -64,6 +67,8 @@ namespace UniMutation.Editor.Running
         private Stopwatch runClock = new Stopwatch();
         private RunDeadline runDeadline;
         private double runLimitSeconds = double.PositiveInfinity;
+        // What the tests of the mutant have left. A round has none, as each of its tests has a result, and so a limit, of its own.
+        private TestBudget budget = new TestBudget(double.PositiveInfinity);
         // Null except while a search records what each test reaches.
         private ReachTurns turns;
         // How many mutants, or rounds of a search, this Editor has started.
@@ -81,11 +86,11 @@ namespace UniMutation.Editor.Running
             this.waitGuard = waitGuard;
             this.api = api;
             guardDeadline = new GuardDeadline(state.guardSeconds * Stopwatch.Frequency);
-            heartbeat = new Heartbeat(paths.HeartbeatPath);
             failureSource = FailureSource.FromLoaded(state.targetAssemblies, state.testAssemblies);
             failures = new RunFailures(failureSource);
             reachSize = state.catalog.Select(mutant => mutant.id).DefaultIfEmpty(-1).Max() + 1;
             Stopwatch clock = Stopwatch.StartNew();
+            heartbeat = new Heartbeat(paths.HeartbeatPath, () => clock.Elapsed.TotalSeconds);
             idleWatch = new IdleWatch(switchAccess.ExchangeReached, reachSize, () => clock.Elapsed.TotalSeconds);
         }
 
@@ -286,14 +291,12 @@ namespace UniMutation.Editor.Running
             switchAccess.SetGuardsEnabled(true);
             switchAccess.ResetGuard();
             logGuard.ResetForRun();
-            RestartGuardDeadline();
             File.WriteAllText(paths.CurrentTestPath, "");
             running = true;
-            // Without mutants there is nothing to compare with yet. A test that never ends there is stopped by the framework's
-            // own timeout, and a frozen Editor by the watchdog.
-            runLimitSeconds = MeasuresTimes ? double.PositiveInfinity : runDeadline.SecondsFor(testNames);
-            LimitWaits(testNames);
+            budget = new TestBudget(MeasuresTimes ? double.PositiveInfinity : runDeadline.SecondsFor(testNames) + AfterWaitSeconds);
             runClock = Stopwatch.StartNew();
+            LimitStartOfRun();
+            LimitWaits();
             runGuid = Execute(testNames);
             // The framework has just added its handler behind those of the project.
             ArrangeHandlers();
@@ -429,7 +432,7 @@ namespace UniMutation.Editor.Running
         {
             if (running)
             {
-                RestartGuardDeadline();
+                LimitStartOfRun();
             }
 
             if (running && state.currentId == SessionState.Baseline)
@@ -470,35 +473,40 @@ namespace UniMutation.Editor.Running
             if (test.IsSuite)
             {
                 recorder?.SuiteStarted(TakeReached());
-                SetGuardDeadline(guardDeadline.SuiteChanged(Stopwatch.GetTimestamp()));
+                LimitStep(guardDeadline.SuiteChanged(Stopwatch.GetTimestamp()));
                 if (state.currentId == SessionState.Round)
                 {
                     search.SuiteStarted(test.FullName);
                     SwitchToRunning();
                 }
 
-                LimitWaits(Array.Empty<string>());
+                LimitWaits();
                 return;
             }
 
             recorder?.TestStarted(TakeReached());
             logGuard.ResetForTest();
             // The deadline is per test: a test the guard stopped must not make the following tests trip it too.
-            SetGuardDeadline(guardDeadline.TestStarted(test.FullName, Stopwatch.GetTimestamp()));
+            LimitStep(guardDeadline.TestStarted(test.FullName, Stopwatch.GetTimestamp()));
             string name = nameById.TryGetValue(test.Id, out string known) ? known : test.FullName;
             if (state.currentId != SessionState.Round)
             {
-                File.WriteAllText(paths.CurrentTestPath, name);
-                LimitWaits(new[] { name });
+                // When the tests before it have used up the time, the next update cancels the run, and this one is not to blame for that.
+                if (!budget.IsUsedUp)
+                {
+                    File.WriteAllText(paths.CurrentTestPath, name);
+                }
+
+                runLimitSeconds = budget.TestStarted(runClock.Elapsed.TotalSeconds);
+                LimitWaits();
                 return;
             }
 
-            // Every test of a round has a result of its own, so the limits are its own too.
-            runLimitSeconds = runClock.Elapsed.TotalSeconds + runDeadline.SecondsFor(new[] { name });
+            // Every test of a round has a result of its own, so the guard has to tell each of them apart.
             switchAccess.ResetGuard();
             search.TestStarted(name);
             SwitchToRunning();
-            LimitWaits(new[] { name });
+            LimitWaits();
         }
 
         // Switches to the mutant that the round has on now. An Editor that freezes from here on leaves it on disk.
@@ -513,8 +521,13 @@ namespace UniMutation.Editor.Running
             if (running)
             {
                 long now = Stopwatch.GetTimestamp();
-                SetGuardDeadline(result.Test.IsSuite ? guardDeadline.SuiteChanged(now) : guardDeadline.TestFinished(now));
-                LimitWaits(Array.Empty<string>());
+                LimitStep(result.Test.IsSuite ? guardDeadline.SuiteChanged(now) : guardDeadline.TestFinished(now));
+                LimitWaits();
+            }
+
+            if (!result.Test.IsSuite)
+            {
+                budget.TestFinished(runClock.Elapsed.TotalSeconds);
             }
 
             if (running && state.currentId == SessionState.Round)
@@ -557,12 +570,10 @@ namespace UniMutation.Editor.Running
                     ReportOf(result),
                     switchAccess.GuardFired ? switchAccess.GuardFiredKind ?? "" : null,
                     HasFloodedLog ? LogFloodDetail() : null);
-                // The framework also takes time between two tests.
-                runLimitSeconds = runClock.Elapsed.TotalSeconds + runDeadline.SecondsFor(Array.Empty<string>());
             }
 
             switchAccess.SetActiveId(search.ActiveId);
-            LimitWaits(Array.Empty<string>());
+            LimitWaits();
             if (logGuard.Tripped)
             {
                 // The flood counts for the test that has just ended, and the round goes on.
@@ -882,26 +893,40 @@ namespace UniMutation.Editor.Running
         // Not when the test had run for too long before, because that is the cause then.
         private bool HasFloodedLog => logGuard.Tripped && !logGuard.FollowsTimeout;
 
-        private void RestartGuardDeadline()
+        private void LimitStartOfRun()
         {
-            SetGuardDeadline(guardDeadline.RunStarted(Stopwatch.GetTimestamp(), MeasuresTimes));
+            LimitStep(guardDeadline.RunStarted(Stopwatch.GetTimestamp(), MeasuresTimes));
         }
 
-        // After a log flood it stays in the past, so a later test that floods is stopped as well.
-        private void SetGuardDeadline(long deadline)
+        // Sets the limits for a step that starts: a test, or what runs between two tests, such as a one-time setup.
+        private void LimitStep(long deadlineOfGuard)
         {
-            switchAccess.SetDeadline(logGuard.Tripped ? 0 : deadline);
+            // After a log flood it stays in the past, so a later test that floods is stopped as well.
+            switchAccess.SetDeadline(logGuard.Tripped ? 0 : deadlineOfGuard);
+            heartbeat.StepStarts(ExtraSeconds);
+            // Without mutants there is nothing to compare with yet. A test that never ends there is stopped by the framework's
+            // own timeout, and a frozen Editor by the watchdog.
+            runLimitSeconds = MeasuresTimes ? double.PositiveInfinity : runClock.Elapsed.TotalSeconds + StepSeconds + AfterWaitSeconds;
         }
 
-        // Lets the tests with these names, or without names what runs between two tests, wait on the main thread for as long as they may
-        // run. That is the limit of the run too, but nothing checks it while the main thread waits. Without a mutant there is no
-        // limit: a test that waits forever there is a problem of the project, and the watchdog reports it.
-        private void LimitWaits(string[] names)
+        // How long a step may take with a mutant.
+        private double StepSeconds => state.runSeconds + ExtraSeconds;
+
+        // How much longer than usual a step may take because it is slow by itself. With a fixed limit every mutant that a slow test
+        // passes would look detected.
+        private double ExtraSeconds => MeasuresTimes
+            ? Heartbeat.Unmeasured
+            : guardDeadline.LongestWithoutMutant * RunDeadline.Slack / Stopwatch.Frequency;
+
+        // Limits how long a step may wait on the main thread. The limit of the run does not help there, because nothing checks it while
+        // the main thread waits. Without a mutant there is no limit: a test that waits forever there is a problem of the project, and
+        // the watchdog reports it.
+        private void LimitWaits()
         {
             bool isMutantOn = state.currentId == SessionState.Round ? search.ActiveId != SearchRound.NoMutant : state.currentId >= 0;
             if (isMutantOn)
             {
-                waitGuard.Allow(runDeadline.SecondsFor(names));
+                waitGuard.Allow(StepSeconds);
                 return;
             }
 

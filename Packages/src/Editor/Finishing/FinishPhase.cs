@@ -41,7 +41,7 @@ namespace UniMutation.Editor.Finishing
 
             // Each worker call blocks the Editor's update, so the heartbeat is written right before it; otherwise the
             // watchdog could take a slow report for a frozen Editor and kill a session that had already finished.
-            heartbeat.Write();
+            heartbeat.StepStarts(Heartbeat.Unmeasured);
             // The report reads the original sources from the backup, which the restore deletes, so it comes first.
             int reportExitCode = worker.Report(paths.ReportInputPath, paths.ManifestPath, state.outputDirectory);
             if (reportExitCode != 0)
@@ -49,7 +49,7 @@ namespace UniMutation.Editor.Finishing
                 throw new FatalSessionException("worker report exited " + reportExitCode);
             }
 
-            heartbeat.Write();
+            heartbeat.StepStarts(Heartbeat.Unmeasured);
             int restoreExitCode = worker.Restore(paths.ManifestPath);
             if (restoreExitCode != 0)
             {

@@ -78,14 +78,14 @@ namespace UniMutationSample.Tests
 
         /// <summary>
         /// IsAdult classifies ages far from the boundary; the boundary 18 is left untested on purpose. The E2E tests set the
-        /// variable to have a test that takes long without mutants.
+        /// variable to the milliseconds that this test takes on top, to have one that takes long without mutants.
         /// </summary>
         [Test]
         public void IsAdult_ClassifiesClearCases()
         {
-            if (Environment.GetEnvironmentVariable("UNIMUTATION_SAMPLE_SLOW") == "1")
+            if (int.TryParse(Environment.GetEnvironmentVariable("UNIMUTATION_SAMPLE_SLOW"), out int milliseconds))
             {
-                Thread.Sleep(1500);
+                Thread.Sleep(milliseconds);
             }
 
             Assert.That(SampleMath.IsAdult(30), Is.True);
