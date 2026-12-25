@@ -46,6 +46,17 @@ namespace UniMutation.E2E.Tests
                 .ToList();
         }
 
+        /// <summary>
+        /// The rows of the two setups in the fixture SampleSetupTests, the first ones in SampleSetup, which can be made slow.
+        /// </summary>
+        public static List<string> OfSetups(IEnumerable<string> rows)
+        {
+            return rows
+                .Where(row => row.StartsWith("Assets/UniMutationSample/Target/SampleSetup.cs\t1", StringComparison.Ordinal))
+                .Take(2)
+                .ToList();
+        }
+
         private static IEnumerable<string> Rows(string path)
         {
             return File.ReadAllLines(path).Skip(1).Where(line => line.Length > 0);

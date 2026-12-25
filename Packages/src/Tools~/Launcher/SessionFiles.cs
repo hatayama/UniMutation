@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 
@@ -53,11 +54,33 @@ namespace UniMutation.Launcher
         }
 
         /// <summary>
+        /// How many seconds longer than usual the runner may go without a heartbeat after the last one. It asks for them when it
+        /// starts something that takes long by itself, such as a slow test.
+        /// </summary>
+        public int ExtraSeconds()
+        {
+            return FileRetry.Read(ReadExtraSeconds, 0);
+        }
+
+        /// <summary>
         /// The output folder the session was started with, or null when the state does not name one.
         /// </summary>
         public string? OutputDirectory()
         {
             return FileRetry.Read(ReadOutputDirectory, null);
+        }
+
+        private int ReadExtraSeconds()
+        {
+            if (!File.Exists(HeartbeatPath))
+            {
+                return 0;
+            }
+
+            // On Windows any other way of sharing would make the runner fail when it writes the next heartbeat at this moment.
+            using FileStream file = new FileStream(HeartbeatPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using StreamReader reader = new StreamReader(file);
+            return int.TryParse(reader.ReadToEnd(), NumberStyles.None, CultureInfo.InvariantCulture, out int seconds) ? seconds : 0;
         }
 
         private int ReadRecorded()

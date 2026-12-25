@@ -7,6 +7,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Packages/src/Editor/Running/Heartbeat.cs" LinkBase="Editor" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../UniMutation.Launcher/UniMutation.Launcher.csproj" />
     <!-- Only for the build order: the tests start the fake Unity's executable, they do not reference it. -->
     <ProjectReference Include="../FakeUnity/FakeUnity.csproj" ReferenceOutputAssembly="false" />

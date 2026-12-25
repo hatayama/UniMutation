@@ -271,6 +271,9 @@ namespace UniMutation.Launcher
                     return "exited";
                 }
 
+                // Read before the time of the heartbeat: when the runner writes a new one at this moment, the file can be empty, but its
+                // time is new then.
+                long staleSeconds = (long)settings.StaleSeconds + session.ExtraSeconds();
                 long heartbeat = session.HeartbeatSeconds();
                 if (heartbeat >= startedAt)
                 {
@@ -284,9 +287,9 @@ namespace UniMutation.Launcher
                     return "startup-timeout";
                 }
 
-                if (seenHeartbeat && now - heartbeat > settings.StaleSeconds)
+                if (seenHeartbeat && now - heartbeat > staleSeconds)
                 {
-                    log.Line("heartbeat is " + (now - heartbeat) + "s old -> kill " + editor.Id);
+                    log.Line("heartbeat is " + (now - heartbeat) + "s old, more than " + staleSeconds + "s -> kill " + editor.Id);
                     ProcessTree.Kill(editor);
                     return "stale";
                 }

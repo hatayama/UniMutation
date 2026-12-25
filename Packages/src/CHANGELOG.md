@@ -71,6 +71,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A mutant that leaves an async test waiting for good counts as a timeout, and so as detected, also when a handler of the Editor's
   update runs mutated code. The guard throws there in every update once the test has run for too long, and Unity logs each
   exception. The run took that for a test that floods the log, which is a `RuntimeError` and does not count as detected.
+- A test that keeps the main thread busy for longer than `--stale-seconds` no longer ends the run before the first mutant. The
+  watchdog took the Editor for a frozen one. Now it waits half again as long as the running test took without mutants on top,
+  and ten minutes on top while the tests run without mutants, which a very long `--test-filter` can need too. So such a test
+  also does not make its mutants look detected.
+- A one-time setup that takes longer than `--run-seconds` no longer makes the mutants of its fixture time out. Its time counted
+  for the tests, so those mutants looked detected when no test had failed. What runs between two tests now has a limit of its
+  own, which goes by the longest such time without mutants.
+- When one test uses up the time that the tests of a mutant have together, the test that starts right after it no longer counts as
+  the one that detected the mutant.
 
 ## [0.6.0] - 2026-12-24
 

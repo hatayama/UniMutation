@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
+using UniMutation.Editor.Running;
 using UniMutation.Launcher.Tests.TestSupport;
 
 namespace UniMutation.Launcher.Tests
@@ -91,6 +92,22 @@ namespace UniMutation.Launcher.Tests
             Dictionary<string, JsonValueKind> properties = written.RootElement.EnumerateObject()
                 .ToDictionary(property => property.Name, property => property.Value.ValueKind);
             properties.ShouldBe(fields, ignoreOrder: true);
+        }
+
+        /// <summary>
+        /// The watchdog reads the seconds that the runner asks for with its heartbeat. Without them it would kill an Editor whose test
+        /// is only slow.
+        /// </summary>
+        [TestMethod]
+        public void Heartbeat_AsksForTheSecondsTheWatchdogReads()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            SessionFiles session = new SessionFiles(fixture.Project);
+            Directory.CreateDirectory(session.SessionDirectory);
+
+            new Heartbeat(session.HeartbeatPath, () => 0).StepStarts(74.2);
+
+            session.ExtraSeconds().ShouldBe(75);
         }
 
         /// <summary>

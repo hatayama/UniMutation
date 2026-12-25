@@ -32,6 +32,11 @@ namespace UniMutation.Editor.Running
             this.guard = guard;
         }
 
+        /// <summary>
+        /// How long what runs now, a test or what is between two tests, took without mutants at most.
+        /// </summary>
+        public long LongestWithoutMutant { get; private set; }
+
         /// <param name="withoutMutant">The run measures how long everything takes.</param>
         public long RunStarted(long now, bool withoutMutant)
         {
@@ -51,7 +56,8 @@ namespace UniMutation.Editor.Running
         {
             EndBetweenTests(now);
             currentTest = fullName;
-            return now + LongestOf(fullName) + guard;
+            LongestWithoutMutant = LongestOf(fullName);
+            return now + LongestWithoutMutant + guard;
         }
 
         public long TestFinished(long now)
@@ -72,7 +78,8 @@ namespace UniMutation.Editor.Running
 
         private long BetweenTests(long now)
         {
-            return now + longestBetweenTests + guard;
+            LongestWithoutMutant = longestBetweenTests;
+            return now + LongestWithoutMutant + guard;
         }
 
         private void EndBetweenTests(long now)

@@ -127,6 +127,20 @@ namespace FakeUnity
                     }
 
                     return FinishDone(session);
+                case "slow-test":
+                    // Longer than the time limit of the tests, but within what the runner has asked for.
+                    AskForMoreTime(session, 60);
+                    Thread.Sleep(8000);
+                    return FinishDone(session);
+                case "stale-slow-test":
+                    if (count == 1)
+                    {
+                        AskForMoreTime(session, 2);
+                        StartChild(session, "sleep");
+                        Thread.Sleep(Hang);
+                    }
+
+                    return FinishDone(session);
                 case "memory":
                     if (count == 1)
                     {
@@ -283,7 +297,13 @@ namespace FakeUnity
 
         private static void Heartbeat(string session)
         {
-            File.WriteAllText(Path.Combine(session, "heartbeat"), DateTime.UtcNow.ToString("O"));
+            AskForMoreTime(session, 0);
+        }
+
+        // As the runner does when a test starts that has taken long without mutants.
+        private static void AskForMoreTime(string session, int seconds)
+        {
+            File.WriteAllText(Path.Combine(session, "heartbeat"), seconds.ToString());
         }
 
         // The runner asks for a new Editor after some mutants, as it does when a mutant leaves the Editor in a bad state.
