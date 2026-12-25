@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The tests of a mutant start sooner, above all when the project has many tests. The test framework listed all the tests of the
   project again for every mutant, and compared each of them with the names of the tests that the mutant needs. It is now given a
   list with only the tests to run.
+- A mutant no longer takes longer the more of them a run has. Before and after every mutant the Editor saved the whole run, with
+  all the mutants and all the results so far. Now it saves how far the run is and the new result.
 - When a mutant leaves the Editor in a bad state, a search for useless tests can no longer tell for sure which one it was. It
   lists the mutant of the test that failed first.
 

@@ -6,12 +6,13 @@ namespace UniMutation.Editor.Session
 {
     /// <summary>
     /// Everything a mutation run keeps on disk so that a relaunched Editor continues where the previous one stopped.
-    /// Saved as JSON, so every field is public and none is null.
+    /// Saved as JSON, so every field is public and none is null. The mutants and the results are kept in other files, because the
+    /// state is saved before and after every mutant and they are many times as large as the rest of it.
     /// </summary>
     [Serializable]
     internal sealed class SessionState
     {
-        public const int CurrentSchemaVersion = 4;
+        public const int CurrentSchemaVersion = 5;
 
         public const string Prepared = "Prepared";
         public const string Running = "Running";
@@ -73,8 +74,7 @@ namespace UniMutation.Editor.Session
         public int nextIndex;
 
         /// <summary>
-        /// How many results have been recorded: one per mutant, or, in a search for useless tests, one per test and mutant. The
-        /// watchdog gives up when several Editors in a row add none.
+        /// How many of the <see cref="results"/> have been saved. The watchdog gives up when several Editors in a row add none.
         /// </summary>
         public int recorded;
 
@@ -99,10 +99,15 @@ namespace UniMutation.Editor.Session
         /// <summary>The tests that ran in the baseline.</summary>
         public List<TestRecordData> tests = new List<TestRecordData>();
 
-        /// <summary>Every mutant the worker generated, including those that do not run.</summary>
+        /// <summary>Every mutant the worker generated, including those that do not run. The worker's response keeps them on disk.</summary>
+        [NonSerialized]
         public List<MutantRecordData> catalog = new List<MutantRecordData>();
 
-        /// <summary>One per mutant that ran.</summary>
+        /// <summary>
+        /// In the order they were recorded: one per mutant that ran, or, in a search for useless tests, one per test and mutant. A file
+        /// of their own keeps them, to which each save adds the new ones.
+        /// </summary>
+        [NonSerialized]
         public List<MutantResultData> results = new List<MutantResultData>();
 
         /// <summary>For the tests that a search for useless tests still runs, the mutants they do not have to meet again.</summary>

@@ -21,8 +21,7 @@ namespace UniMutation.Editor.Running
             Dictionary<int, HashSet<int>> met = state.met.ToDictionary(entry => entry.test, entry => new HashSet<int>(entry.mutants));
             foreach ((string name, MutantResultData result) in results)
             {
-                MutantResults.Add(state.results, result);
-                state.recorded += 1;
+                state.results.Add(result);
                 bool isComplete = RunnerOutcome.IsComplete(result.outcome);
                 if (!isComplete && !state.stopped.Contains(result.id))
                 {

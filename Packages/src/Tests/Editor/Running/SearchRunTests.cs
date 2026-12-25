@@ -142,7 +142,6 @@ namespace UniMutation.Editor.Tests.Running
             run.Stop(RunnerOutcome.TimeoutRunDeadline, "too long");
 
             Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EqualTo(new[] { (0, RunnerOutcome.TimeoutRunDeadline) }));
-            Assert.That(state.recorded, Is.EqualTo(1));
             Assert.That(state.tests[0].tried, Is.EqualTo(0));
         }
 
@@ -159,7 +158,10 @@ namespace UniMutation.Editor.Tests.Running
             Pass(run, "F.A");
             run.Stop(RunnerOutcome.LogFlood, "too many");
 
-            Assert.That(state.results.Single().outcome, Is.EqualTo(RunnerOutcome.LogFlood));
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Is.EqualTo(new[]
+            {
+                (0, RunnerOutcome.Survived), (0, RunnerOutcome.LogFlood),
+            }));
             Assert.That(state.stopped, Is.EqualTo(new[] { 0 }));
             Assert.That(state.tests[0].tried, Is.EqualTo(1));
             Assert.That(run.NeedsNewEditor, Is.False);

@@ -107,7 +107,7 @@ namespace UniMutation.Editor.Preparation
             };
             if (!noMutants)
             {
-                SessionStore.Save(paths.StatePath, state);
+                SessionStore.Save(paths, state);
             }
 
             return state;

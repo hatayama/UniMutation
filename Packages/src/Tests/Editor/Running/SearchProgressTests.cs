@@ -10,7 +10,7 @@ namespace UniMutation.Editor.Tests.Running
     public class SearchProgressTests
     {
         /// <summary>
-        /// The result of a test is joined with the others of its mutant, and the next Editor knows that the test has met the mutant.
+        /// Every result of a test is kept as it is, and the next Editor knows that the test has met the mutant.
         /// </summary>
         [Test]
         public void Add_ResultOfATest_IsKeptForTheNextEditor()
@@ -19,16 +19,15 @@ namespace UniMutation.Editor.Tests.Running
 
             SearchProgress.Add(state, new[] { ("T.A", Passed(3)), ("T.A", Passed(4)), ("T.B", Passed(3)) });
 
-            Assert.That(state.results.Select(result => (result.id, result.total)), Is.EqualTo(new[] { (3, 2), (4, 1) }));
+            Assert.That(state.results.Select(result => (result.id, result.total)), Is.EqualTo(new[] { (3, 1), (4, 1), (3, 1) }));
             Assert.That(state.tests.Select(test => test.tried), Is.EqualTo(new[] { 2, 1 }));
             Assert.That(state.met.Select(met => met.test + ":" + string.Join(",", met.mutants)), Is.EqualTo(new[] { "0:3,4", "1:3" }));
-            Assert.That(state.recorded, Is.EqualTo(3));
             Assert.That(state.stopped, Is.Empty);
         }
 
         /// <summary>
-        /// A mutant that had to be stopped is remembered apart from its result, because another test can have detected it before. The test
-        /// did not get to its end, so it was not tried with it.
+        /// A mutant that had to be stopped does not run again, also when another test has detected it before. The test did not get to its
+        /// end, so it was not tried with it.
         /// </summary>
         [Test]
         public void Add_StoppedMutant_IsRememberedAsStopped()
@@ -39,7 +38,6 @@ namespace UniMutation.Editor.Tests.Running
             SearchProgress.Add(state, new[] { ("T.A", CheckFailed(3, "T.A")), ("T.B", stopped) });
 
             Assert.That(state.stopped, Is.EqualTo(new[] { 3 }));
-            Assert.That(state.results.Single().outcome, Is.EqualTo(RunnerOutcome.Killed));
             Assert.That(state.tests[1].tried, Is.EqualTo(0));
             Assert.That(state.met.Single().test, Is.EqualTo(1), "a test that is done does not need its mutants any more");
         }
@@ -59,7 +57,7 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(state.tests[0].tried, Is.EqualTo(0));
             Assert.That(state.met.Single().mutants, Is.EqualTo(new[] { 3 }));
             Assert.That(state.stopped, Is.EqualTo(new[] { 4 }));
-            Assert.That(state.recorded, Is.EqualTo(2));
+            Assert.That(state.results.Count, Is.EqualTo(2));
         }
 
         /// <summary>

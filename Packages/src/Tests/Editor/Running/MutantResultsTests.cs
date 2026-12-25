@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UniMutation.Editor.Protocol;
@@ -12,13 +11,14 @@ namespace UniMutation.Editor.Tests.Running
         /// The results of different mutants stay apart.
         /// </summary>
         [Test]
-        public void Add_OtherMutant_AddsAResult()
+        public void Join_OtherMutants_KeepsThemApart()
         {
-            List<MutantResultData> results = new List<MutantResultData> { Result(1, RunnerOutcome.Killed, "A") };
+            MutantResultData[] results = MutantResults.Join(new[]
+            {
+                Result(2, RunnerOutcome.Killed, "A"), Result(1, RunnerOutcome.Survived), Result(2, RunnerOutcome.Survived),
+            });
 
-            MutantResults.Add(results, Result(2, RunnerOutcome.Survived));
-
-            Assert.That(results.Select(result => result.id), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(results.Select(result => (result.id, result.total)), Is.EqualTo(new[] { (2, 6), (1, 3) }));
         }
 
         /// <summary>
@@ -34,94 +34,105 @@ namespace UniMutation.Editor.Tests.Running
         [TestCase(RunnerOutcome.Survived, "", RunnerOutcome.Crash, "", RunnerOutcome.Crash, "")]
         [TestCase(RunnerOutcome.RuntimeError, "", RunnerOutcome.Survived, "", RunnerOutcome.RuntimeError, "")]
         [TestCase(RunnerOutcome.RuntimeError, "", RunnerOutcome.Killed, "B", RunnerOutcome.Killed, "B")]
-        public void Add_SameMutant_JoinsTheParts(string first, string firstFailed, string second, string secondFailed, string outcome, string failed)
+        public void Join_SameMutant_JoinsTheParts(string first, string firstFailed, string second, string secondFailed, string outcome, string failed)
         {
-            List<MutantResultData> results = new List<MutantResultData> { Result(1, first, Split(firstFailed)) };
+            MutantResultData joined = Join(Result(1, first, Split(firstFailed)), Result(1, second, Split(secondFailed)));
 
-            MutantResults.Add(results, Result(1, second, Split(secondFailed)));
-
-            Assert.That(results.Count, Is.EqualTo(1));
-            Assert.That(results[0].outcome, Is.EqualTo(outcome));
-            Assert.That(results[0].failedTests, Is.EqualTo(Split(failed)));
+            Assert.That(joined.outcome, Is.EqualTo(outcome));
+            Assert.That(joined.failedTests, Is.EqualTo(Split(failed)));
         }
 
         /// <summary>
         /// A test whose check failed in one part stays apart from those that failed for another reason.
         /// </summary>
         [Test]
-        public void Add_SameMutant_JoinsTheFailedChecks()
+        public void Join_SameMutant_JoinsTheFailedChecks()
         {
             MutantResultData first = Result(1, RunnerOutcome.Killed, "A", "B");
             first.failedByCheck = new[] { "A" };
             MutantResultData second = Result(1, RunnerOutcome.Killed, "C", "D");
             second.failedByCheck = new[] { "D" };
-            List<MutantResultData> results = new List<MutantResultData> { first };
 
-            MutantResults.Add(results, second);
+            MutantResultData joined = Join(first, second);
 
-            Assert.That(results[0].failedTests, Is.EqualTo(new[] { "A", "B", "C", "D" }));
-            Assert.That(results[0].failedByCheck, Is.EqualTo(new[] { "A", "D" }));
+            Assert.That(joined.failedTests, Is.EqualTo(new[] { "A", "B", "C", "D" }));
+            Assert.That(joined.failedByCheck, Is.EqualTo(new[] { "A", "D" }));
         }
 
         /// <summary>
         /// The test that a timeout stopped detected the mutant, and stays credited when another part had been detected.
         /// </summary>
         [Test]
-        public void Add_TimeoutAfterKilled_KeepsTheStoppedTest()
+        public void Join_TimeoutAfterKilled_KeepsTheStoppedTest()
         {
-            List<MutantResultData> results = new List<MutantResultData> { Result(1, RunnerOutcome.Killed, "A") };
             MutantResultData timeout = Result(1, RunnerOutcome.TimeoutWatchdog);
             timeout.lastStartedTest = "B";
 
-            MutantResults.Add(results, timeout);
+            MutantResultData joined = Join(Result(1, RunnerOutcome.Killed, "A"), timeout);
 
-            Assert.That(DetectingTests.Of(results[0]), Is.EqualTo(new[] { "A", "B" }));
+            Assert.That(DetectingTests.Of(joined), Is.EqualTo(new[] { "A", "B" }));
         }
 
         /// <summary>
         /// The other way round, a test that detected the mutant is credited although another part had been stopped before.
         /// </summary>
         [Test]
-        public void Add_KilledAfterTimeout_CreditsBothTests()
+        public void Join_KilledAfterTimeout_CreditsBothTests()
         {
             MutantResultData timeout = Result(1, RunnerOutcome.TimeoutWatchdog);
             timeout.lastStartedTest = "A";
-            List<MutantResultData> results = new List<MutantResultData> { timeout };
 
-            MutantResults.Add(results, Result(1, RunnerOutcome.Killed, "B"));
+            MutantResultData joined = Join(timeout, Result(1, RunnerOutcome.Killed, "B"));
 
-            Assert.That(DetectingTests.Of(results[0]), Is.EqualTo(new[] { "A", "B" }));
+            Assert.That(DetectingTests.Of(joined), Is.EqualTo(new[] { "A", "B" }));
         }
 
         /// <summary>
         /// A mutant that only made setups fail was still detected when the tests of the next part pass.
         /// </summary>
         [Test]
-        public void Add_SurvivedAfterFailedSetup_StaysKilled()
+        public void Join_SurvivedAfterFailedSetup_StaysKilled()
         {
             MutantResultData stopped = Result(1, RunnerOutcome.Killed);
             stopped.stoppedBySetUp = 3;
-            List<MutantResultData> results = new List<MutantResultData> { stopped };
 
-            MutantResults.Add(results, Result(1, RunnerOutcome.Survived));
+            MutantResultData joined = Join(stopped, Result(1, RunnerOutcome.Survived));
 
-            Assert.That(results[0].outcome, Is.EqualTo(RunnerOutcome.Killed));
-            Assert.That(results[0].failedTests, Is.Empty);
-            Assert.That(results[0].stoppedBySetUp, Is.EqualTo(3));
+            Assert.That(joined.outcome, Is.EqualTo(RunnerOutcome.Killed));
+            Assert.That(joined.failedTests, Is.Empty);
+            Assert.That(joined.stoppedBySetUp, Is.EqualTo(3));
         }
 
         /// <summary>
         /// The numbers of the parts add up, and a part that did not finish, which has none, does not spoil them.
         /// </summary>
         [Test]
-        public void Add_SameMutant_AddsTheNumbers()
+        public void Join_SameMutant_AddsTheNumbers()
         {
-            List<MutantResultData> results = new List<MutantResultData> { Result(1, RunnerOutcome.Survived) };
+            MutantResultData joined = Join(
+                Result(1, RunnerOutcome.Survived), Result(1, RunnerOutcome.Survived), new MutantResultData { id = 1, outcome = RunnerOutcome.Crash });
 
-            MutantResults.Add(results, Result(1, RunnerOutcome.Survived));
-            MutantResults.Add(results, new MutantResultData { id = 1, outcome = RunnerOutcome.Crash });
+            Assert.That(new[] { joined.total, joined.passed, joined.durationMs }, Is.EqualTo(new long[] { 6, 4, 20 }));
+        }
 
-            Assert.That(new[] { results[0].total, results[0].passed, results[0].durationMs }, Is.EqualTo(new long[] { 6, 4, 20 }));
+        /// <summary>
+        /// The parts stay as they were recorded, because the next Editor has to find the same ones on disk.
+        /// </summary>
+        [Test]
+        public void Join_SameMutant_LeavesThePartsAsTheyAre()
+        {
+            MutantResultData first = Result(1, RunnerOutcome.Survived);
+
+            Join(first, Result(1, RunnerOutcome.Killed, "A"));
+
+            Assert.That(first.outcome, Is.EqualTo(RunnerOutcome.Survived));
+            Assert.That(first.failedTests, Is.Empty);
+            Assert.That(first.total, Is.EqualTo(3));
+        }
+
+        private static MutantResultData Join(params MutantResultData[] parts)
+        {
+            return MutantResults.Join(parts).Single();
         }
 
         private static string[] Split(string names)

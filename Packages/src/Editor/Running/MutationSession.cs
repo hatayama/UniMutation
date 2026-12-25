@@ -95,7 +95,7 @@ namespace UniMutation.Editor.Running
             DeleteIfExists(paths.LastExitPath);
             DeleteIfExists(paths.CurrentTestPath);
             state.phase = SessionState.Running;
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
             Debug.Log(LogPrefix + "attempt " + state.attempt + ": " + ProgressOf(state));
 
             SwitchAccess switchAccess = SwitchAccess.Resolve(state.switches);
@@ -112,7 +112,7 @@ namespace UniMutation.Editor.Running
         private static string ProgressOf(SessionState state)
         {
             return state.findUselessTests
-                ? state.recorded + " results"
+                ? state.results.Count + " results"
                 : state.nextIndex + " of " + state.plan.Count + " mutants done";
         }
 
@@ -246,7 +246,7 @@ namespace UniMutation.Editor.Running
                 state.currentId = id;
                 state.currentCancelReason = "";
                 state.currentFollowsMutant = followsMutant;
-                SessionStore.Save(paths.StatePath, state);
+                SessionStore.Save(paths, state);
             }
 
             if (id != SessionState.Baseline)
@@ -365,7 +365,7 @@ namespace UniMutation.Editor.Running
             // mutant stays the next one in the plan, and the new Editor runs it first.
             Debug.Log(LogPrefix + "mutant " + state.currentId + " has no result after other mutants; running it again (" + detail + ")");
             state.currentId = SessionState.NothingRunning;
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
             GoOnInNewEditor("the test framework stopped");
         }
 
@@ -600,7 +600,7 @@ namespace UniMutation.Editor.Running
             File.WriteAllText(paths.CurrentTestPath, "");
             state.currentCancelReason = "";
             state.currentFollowsMutant = true;
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
             running = false;
         }
 
@@ -667,7 +667,7 @@ namespace UniMutation.Editor.Running
             runDeadline = new RunDeadline(seconds, state.runSeconds);
             search = state.findUselessTests ? new SearchRun(state, reach, seconds, failureSource) : null;
             state.currentId = SessionState.NothingRunning;
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
             running = false;
         }
 
@@ -705,7 +705,7 @@ namespace UniMutation.Editor.Running
                 // Saved before cancelling: if the Editor freezes while stopping the run and the watchdog kills it, the
                 // next Editor records this reason instead of the kill.
                 state.currentCancelReason = reason;
-                SessionStore.Save(paths.StatePath, state);
+                SessionStore.Save(paths, state);
             }
 
             if (TestRunnerApi.CancelTestRun(runGuid))
@@ -758,7 +758,7 @@ namespace UniMutation.Editor.Running
             Debug.Log(LogPrefix + "mutant " + state.currentId + " -> " + result.outcome);
             state.currentId = SessionState.NothingRunning;
             state.currentCancelReason = "";
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
             // The next mutant starts on a later update, once the test framework has cleaned this run up.
             running = false;
         }

@@ -34,7 +34,7 @@ namespace UniMutation.Editor.Finishing
                 findUselessTests = state.findUselessTests,
                 triedLimit = state.findUselessTests ? UselessTestSearch.EnoughMutants : 0,
                 mutants = state.catalog.ToArray(),
-                results = state.results.ToArray(),
+                results = MutantResults.Join(state.results),
                 tests = state.tests.ToArray(),
             };
             File.WriteAllText(paths.ReportInputPath, JsonUtility.ToJson(input));
@@ -57,7 +57,7 @@ namespace UniMutation.Editor.Finishing
             }
 
             state.phase = SessionState.Finished;
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
             File.WriteAllText(paths.DonePath, "");
         }
     }

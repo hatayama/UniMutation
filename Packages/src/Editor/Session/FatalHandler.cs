@@ -33,7 +33,7 @@ namespace UniMutation.Editor.Session
 
         private static void MarkFailed(SessionPaths paths, string message)
         {
-            SessionState state = SessionStore.LoadOrNull(paths.StatePath);
+            SessionState state = SessionStore.LoadOrNull(paths);
             if (state == null)
             {
                 return;
@@ -41,7 +41,7 @@ namespace UniMutation.Editor.Session
 
             state.phase = SessionState.Failed;
             state.failureReason = message;
-            SessionStore.Save(paths.StatePath, state);
+            SessionStore.Save(paths, state);
         }
 
         private static void RestoreIfMutated(SessionPaths paths)
