@@ -72,6 +72,44 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A test that did not run with any of the mutants it reaches, for example because its setup failed with each of them, has shown
+        /// nothing. So it is not among the tests that detected no mutant, in both kinds of run.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Build_TestThatRanWithNoMutant_IsListedApart(bool findUselessTests)
+        {
+            ReportInput input = Input();
+            input.FindUselessTests = findUselessTests;
+            input.Tests.Single(test => test.FullName == "T.C").Tried = 0;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            Section(summary, "## Tests that did not run with any mutant they reach").ShouldBe("- `T.C`");
+            Section(summary, "## Tests that detected no mutant").ShouldBe("- `T.B`: passed with 2 of the 3 mutants it reaches");
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.D`");
+        }
+
+        /// <summary>
+        /// A test that failed has shown something, also when it froze the Editor and so did not run to its end with any mutant. When there
+        /// is no test that has shown nothing, the summary does not mention any.
+        /// </summary>
+        [TestMethod]
+        public void Build_TestThatFailedWithItsOnlyMutant_IsNotOneThatRanWithNone()
+        {
+            ReportInput input = Input();
+            input.Tests.Single(test => test.FullName == "T.C").Tried = 0;
+
+            string summary = MarkdownSummary.Build(
+                input, new List<ReportedMutant> { ReportFixtures.RanWithChecks(0, "Killed", new[] { "T.C" }, new string[0]) });
+
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung")
+                .ShouldBe("- `T.C`: failed with 1 of the 3 mutants it reaches");
+            summary.ShouldNotContain("did not run with any mutant");
+        }
+
+        /// <summary>
         /// A test that failed only because the code threw may check nothing, so it is listed with the number of mutants it failed
         /// with. One failed check in any mutant shows that it checks something. The test that a timeout stopped did not check.
         /// </summary>

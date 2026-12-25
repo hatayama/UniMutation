@@ -130,8 +130,8 @@ namespace UniMutation.Worker.Reporting
             }
         }
 
-        // Candidates to remove: tests that passed although the code they run was broken. The tests that run none of the
-        // mutated code are apart, since they had nothing to detect and may well test another assembly.
+        // Candidates to remove: tests that passed although the code they run was broken. The tests that did not run with a mutant are
+        // apart: some reach none and may well test another assembly, and for the others something always came in between.
         private static void AppendUndetectingTests(StringBuilder builder, ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
             HashSet<string> detectors = Detectors(mutants);
@@ -144,7 +144,7 @@ namespace UniMutation.Worker.Reporting
             HashSet<string> checking = Checking(mutants);
             TestNotes notes = new TestNotes(input.Tests, checking);
             AppendSection(builder, "## Tests that detected no mutant", undetecting
-                .Where(test => test.Reached > 0)
+                .Where(test => test.Tried > 0)
                 .OrderBy(notes.MayCheckOther)
                 .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached +
                     " mutants it reaches" + notes.For(test)));
@@ -155,7 +155,18 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Other tests that failed only when the code threw, logged an error or hung", unchecking
                 .Where(test => test.OtherCode > 0)
                 .Select(test => test.Line));
+            AppendUntriedTests(builder, undetecting.Where(test => test.Reached > 0 && test.Tried == 0));
             AppendSection(builder, "## Tests that run no mutated code", IdleTests(input, undetecting.Where(test => test.Reached == 0)));
+        }
+
+        // Only when there are any, because they are rare.
+        private static void AppendUntriedTests(StringBuilder builder, IEnumerable<TestRecord> untried)
+        {
+            List<string> lines = untried.Select(test => "- " + InlineCode(test.FullName)).ToList();
+            if (lines.Count > 0)
+            {
+                AppendSection(builder, "## Tests that did not run with any mutant they reach", lines);
+            }
         }
 
         // A fixture with nothing but such tests has one line, because most tests are like that when a run has all those of a project.
