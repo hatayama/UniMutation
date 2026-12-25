@@ -5,8 +5,8 @@ using System.Linq;
 namespace UniMutation.Editor.Running
 {
     /// <summary>
-    /// Knows the assemblies that use a target. A test of one of them runs code of the target only by way of it, and has no reason to notice
-    /// what is broken there.
+    /// Knows the assemblies that use a target. A test of one of them runs code of the target only by way of it, and often does not check what
+    /// that code does.
     /// </summary>
     internal sealed class TargetUsers
     {

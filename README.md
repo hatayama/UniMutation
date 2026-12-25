@@ -316,7 +316,8 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
   - "other cases of the test detected mutants": only that case may be one too many. The case `(0, 0, 0)` of a test of an
     addition, for example, passes with a subtraction too.
   - "it may test `<ASSEMBLY>`, which it calls more than any target": that assembly uses a target, so its tests run code of the
-    target too, and have no reason to notice what is broken there. Add the assembly to `--target` to see what they notice there.
+    target too, often without a check of what that code does. Add the assembly to `--target`, if it has an assembly definition,
+    to see what they notice there.
   - "it loads an asset, which may be what it checks": many tests that load a prefab or a scene check just that. They are right
     as they are, because no mutant changes an asset.
 
