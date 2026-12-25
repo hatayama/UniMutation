@@ -21,6 +21,12 @@ namespace UniMutationSample
             return count;
         }
 
+        /// <summary>The number after <paramref name="number"/>.</summary>
+        public static int After(int number)
+        {
+            return number + 1;
+        }
+
         public static int Twice(int count)
         {
             return count * 2;

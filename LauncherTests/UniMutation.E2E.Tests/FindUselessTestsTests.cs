@@ -76,6 +76,7 @@ namespace UniMutation.E2E.Tests
                         "- `UniMutationSample.Tests.SampleLoopsTests.Step_LoopReachesTen`: failed with 1 of the 1 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleShelfTests.Report_ChecksNothing`: failed with 2 of the 3 mutants it reaches",
                         "- `UniMutationSample.Tests.SampleShelfTests.Take_ChecksNothing`: failed with 1 of the 1 mutants it reaches",
+                        "- `UniMutationSample.Tests.SampleWaitsTests.After_CalledByAHandlerInEveryUpdate_CountsUp`: failed with 1 of the 1 mutants it reaches",
                     },
                     SummarySection.Read(summary, "## Other tests that failed only when the code threw, logged an error or hung"));
                 CollectionAssert.AreEqual(
