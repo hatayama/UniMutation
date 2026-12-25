@@ -57,7 +57,8 @@ namespace UniMutation.Editor.Running
         private Stopwatch runClock = new Stopwatch();
         private RunDeadline runDeadline;
         private double runLimitSeconds = double.PositiveInfinity;
-        private bool[] reachedByTests;
+        // Null except while a search records what each test reaches.
+        private ReachTurns turns;
         // How many mutants, or rounds of a search, this Editor has started.
         private int started;
 
@@ -131,8 +132,8 @@ namespace UniMutation.Editor.Running
         private void TickBody()
         {
             heartbeat.WriteThrottled();
-            // Still to do when a handler has thrown, because Unity then skips the ones behind it.
-            BringReachedByTestsBack();
+            // The framework takes its step right after this.
+            turns?.StepStarts();
             if (running)
             {
                 CheckRunningLimits();
@@ -308,10 +309,15 @@ namespace UniMutation.Editor.Running
         // while a test runs, so its handlers are set apart in the same way.
         private void ArrangeHandlers()
         {
-            EditorApplication.CallbackFunction before = SetsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null;
-            EditorApplication.CallbackFunction after = SetsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null;
-            EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, before, after);
-            tickHandlers?.Enclose(this, before, after);
+            if (!SetsHandlersApart)
+            {
+                EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, null, null);
+                tickHandlers?.Enclose(this, null, null);
+                return;
+            }
+
+            EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, OnHandlersStart, OnHandlersEnd);
+            tickHandlers?.Enclose(this, OnTickStarts, OnTickEnds);
         }
 
         // A project can add its handlers again while the tests run, which puts them behind the session's, and every test after
@@ -369,25 +375,25 @@ namespace UniMutation.Editor.Running
             GoOnInNewEditor("the test framework stopped");
         }
 
-        // The handlers of the project, those of the update and those of the tick, run between these two. What they reach belongs
-        // to no test: a mutant there fails whatever test is running at that moment, and a search would take that test for a useful
-        // one.
-        private void PutReachedByTestsAside()
+        // The handlers of the project, those of the update and those of the tick, run between two of these each.
+        private void OnHandlersStart()
         {
-            // Without a recorder the tests have not started or are over, and nothing is marked.
-            if (recorder != null)
-            {
-                reachedByTests = TakeReached();
-            }
+            turns?.HandlersStart();
         }
 
-        private void BringReachedByTestsBack()
+        private void OnHandlersEnd()
         {
-            if (reachedByTests != null)
-            {
-                switchAccess.ExchangeReached(reachedByTests);
-                reachedByTests = null;
-            }
+            turns?.HandlersEnd();
+        }
+
+        private void OnTickStarts()
+        {
+            turns?.TickStarts();
+        }
+
+        private void OnTickEnds()
+        {
+            turns?.TickEnds();
         }
 
         // The recording starts here, after the framework has listed the tests. It does that once per launch, so the code
@@ -405,8 +411,15 @@ namespace UniMutation.Editor.Running
                 // In a search, a setup that every test shares would make each of them meet its mutants, which takes as long as all
                 // the tests every time and tells nothing about a single one.
                 recorder = new ReachRecorder(reachSize, !state.findUselessTests);
+                turns = state.findUselessTests ? new ReachTurns(recorder, switchAccess.ExchangeReached, reachSize) : null;
                 TakeReached();
             }
+        }
+
+        private void StopRecording()
+        {
+            recorder = null;
+            turns = null;
         }
 
         // Returns the mutants reached since the last call, and starts over.
@@ -492,9 +505,9 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
-            CollectTests(result, tests);
-            recorder.SuiteFinished(result.FullName, tests.Select(test => test.FullName), IsAboveFixtures(result.Test, tests), TakeReached());
+            List<ITestResultAdaptor> tests = ResultTree.TestsOf(result);
+            recorder.SuiteFinished(
+                result.FullName, tests.Select(test => test.FullName), ResultTree.IsAboveFixtures(result.Test, tests), TakeReached());
         }
 
         private void FinishInRound(ITestResultAdaptor result)
@@ -544,8 +557,7 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            List<ITestResultAdaptor> tests = new List<ITestResultAdaptor>();
-            CollectTests(result, tests);
+            List<ITestResultAdaptor> tests = ResultTree.TestsOf(result);
             List<ITestResultAdaptor> failed = tests.Where(test => test.TestStatus == TestStatus.Failed).ToList();
             if (state.currentId == SessionState.Baseline)
             {
@@ -554,7 +566,7 @@ namespace UniMutation.Editor.Running
                 if (onlyListed)
                 {
                     // The next update runs the tests that are left.
-                    recorder = null;
+                    StopRecording();
                     running = false;
                     return;
                 }
@@ -604,13 +616,6 @@ namespace UniMutation.Editor.Running
             running = false;
         }
 
-        // The suite of a fixture has the type of its tests, and the one of a test method with several cases has the method. A
-        // [SetUpFixture] has another type, and a namespace or an assembly has none.
-        private static bool IsAboveFixtures(ITestAdaptor suite, List<ITestResultAdaptor> tests)
-        {
-            return suite.Method == null && tests.All(test => test.Test.TypeInfo?.FullName != suite.TypeInfo?.FullName);
-        }
-
         private void FinishBaseline(List<ITestResultAdaptor> tests, string[] failed)
         {
             // A search that goes on has shown that the project can be tested, and runs only the tests that are left.
@@ -639,11 +644,7 @@ namespace UniMutation.Editor.Running
             if (state.baselineTotal < 0)
             {
                 state.baselineTotal = tests.Count;
-                state.tests = tests.Select(test => new TestRecordData
-                {
-                    fullName = test.FullName,
-                    fixture = test.Test.TypeInfo?.FullName ?? "(unknown)",
-                }).ToList();
+                state.tests = ResultTree.RecordsOf(tests);
             }
 
             HashSet<string> failedNames = new HashSet<string>(failed);
@@ -660,7 +661,7 @@ namespace UniMutation.Editor.Running
 
             reach = recorder.Finish(
                 tests.Select(test => test.FullName), failedNames, switchAccess.ExchangeReached(null));
-            recorder = null;
+            StopRecording();
             CountReachedByTests();
             Dictionary<string, double> seconds = BaselineSeconds.Measure(
                 tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);
@@ -775,7 +776,7 @@ namespace UniMutation.Editor.Running
             HashSet<string> ran = new HashSet<string>(selection.Names.Except(failures.Stopped));
             foreach (TestRecordData test in state.tests.Where(test => ran.Contains(test.fullName)))
             {
-                test.tried += 1;
+                test.TakeTried();
             }
         }
 
@@ -804,7 +805,7 @@ namespace UniMutation.Editor.Running
             HashSet<string> ran = new HashSet<string>(baselineNames);
             foreach (TestRecordData test in state.tests.Where(test => ran.Count == 0 || ran.Contains(test.fullName)))
             {
-                test.reached = reach.MutantsOf(test.fullName).Count(planned.Contains);
+                test.TakeReached(reach.MutantsOf(test.fullName).Count(planned.Contains));
             }
         }
 
@@ -866,20 +867,6 @@ namespace UniMutation.Editor.Running
         private string LogFloodDetail()
         {
             return "more than " + state.logLimit + " log messages in one test";
-        }
-
-        private static void CollectTests(ITestResultAdaptor result, List<ITestResultAdaptor> tests)
-        {
-            if (!result.Test.IsSuite)
-            {
-                tests.Add(result);
-                return;
-            }
-
-            foreach (ITestResultAdaptor child in result.Children)
-            {
-                CollectTests(child, tests);
-            }
         }
 
         private static string ReadOrEmpty(string path)

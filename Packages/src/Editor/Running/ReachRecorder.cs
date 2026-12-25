@@ -17,6 +17,12 @@ namespace UniMutation.Editor.Running
         private readonly Dictionary<string, BitArray> aroundByName = new Dictionary<string, BitArray>();
         private readonly Dictionary<string, string> fixtureByName = new Dictionary<string, string>();
 
+        // What was reached while neither a test nor a setup ran.
+        private readonly BitArray withoutTests;
+
+        // The framework lets a frame pass after the start of a suite, before it runs the setup.
+        private bool onlySuiteStarted;
+
         /// <param name="mutantCount">One more than the highest mutant id.</param>
         /// <param name="countsSharedSuites">Whether the tests reach what runs around several fixtures, such as a
         /// <c>[SetUpFixture]</c>.</param>
@@ -25,12 +31,14 @@ namespace UniMutation.Editor.Running
             this.mutantCount = mutantCount;
             this.countsSharedSuites = countsSharedSuites;
             outsideSuites = new BitArray(mutantCount);
+            withoutTests = new BitArray(mutantCount);
         }
 
         public void SuiteStarted(bool[] reached)
         {
             AddBetweenTests(reached);
             openSuites.Push(new BitArray(mutantCount));
+            onlySuiteStarted = true;
         }
 
         /// <param name="suiteName">Full name of the suite.</param>
@@ -40,6 +48,7 @@ namespace UniMutation.Editor.Running
         public void SuiteFinished(string suiteName, IEnumerable<string> testNames, bool isShared, bool[] reached)
         {
             AddBetweenTests(reached);
+            onlySuiteStarted = false;
             BitArray mutants = openSuites.Pop();
             if (isShared && !countsSharedSuites)
             {
@@ -61,11 +70,34 @@ namespace UniMutation.Editor.Running
         public void TestStarted(bool[] reached)
         {
             AddBetweenTests(reached);
+            onlySuiteStarted = false;
         }
 
         public void TestFinished(string fullName, bool[] reached)
         {
             Add(reachedByName, fullName, new BitArray(reached));
+        }
+
+        /// <summary>
+        /// Tells that the framework takes its next step.
+        /// </summary>
+        /// <param name="lastStep">The mutants that its last step reached since the last call.</param>
+        /// <param name="sinceThen">Those that were reached after that step. The test or the setup that is running can have caused it,
+        /// but so can an object that an earlier test has left in the scene.</param>
+        /// <returns>The mutants that count as reached since the last call.</returns>
+        public bool[] StepStarted(bool[] lastStep, bool[] sinceThen)
+        {
+            BitArray counted = new BitArray(sinceThen);
+            if (onlySuiteStarted)
+            {
+                withoutTests.Or(counted);
+                onlySuiteStarted = false;
+            }
+
+            counted.And(new BitArray(withoutTests).Not()).Or(new BitArray(lastStep));
+            bool[] marks = new bool[mutantCount];
+            counted.CopyTo(marks, 0);
+            return marks;
         }
 
         /// <summary>

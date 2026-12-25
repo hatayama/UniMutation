@@ -141,10 +141,18 @@ namespace UniMutation.Worker.Reporting
                 .Select(group => group.First())
                 .OrderBy(test => test.FullName, StringComparer.Ordinal)
                 .ToList();
+            HashSet<string> checking = Checking(mutants);
+            HashSet<(string, string)> checkingMethods = input.Tests
+                .Where(test => test.Method.Length > 0 && checking.Contains(test.FullName))
+                .Select(test => (test.Fixture, test.Method))
+                .ToHashSet();
+            // Those that may check an asset come last, because they are the most likely to be right.
             AppendSection(builder, "## Tests that detected no mutant", undetecting
                 .Where(test => test.Reached > 0)
-                .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached + " mutants it reaches"));
-            List<UncheckingTest> unchecking = UncheckingTests(input, mutants);
+                .Select(test => new UndetectingTest(test, checkingMethods.Contains((test.Fixture, test.Method))))
+                .OrderBy(test => test.MayCheckAsset)
+                .Select(test => test.Line));
+            List<UncheckingTest> unchecking = UncheckingTests(input, mutants, checking);
             AppendSection(builder, "## Tests that failed only when a precondition or a whole method was broken", unchecking
                 .Where(test => test.OtherCode == 0)
                 .Select(test => test.Line));
@@ -157,11 +165,8 @@ namespace UniMutation.Worker.Reporting
         }
 
         // They may check nothing, because any test that runs the code fails when it throws.
-        private static List<UncheckingTest> UncheckingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
+        private static List<UncheckingTest> UncheckingTests(ReportInput input, IReadOnlyList<ReportedMutant> mutants, IReadOnlySet<string> checking)
         {
-            HashSet<string> checking = Detected(mutants)
-                .SelectMany(mutant => mutant.Result?.FailedByCheck ?? Array.Empty<string>())
-                .ToHashSet(StringComparer.Ordinal);
             ILookup<string, TestRecord> tests = input.Tests.Where(test => !test.FailedWithoutMutants).ToLookup(test => test.FullName, StringComparer.Ordinal);
             return Detected(mutants)
                 .SelectMany(mutant => mutant.Reported.KilledBy.Distinct().Select(name => (Name: name, mutant.Mutant.Kind)))
@@ -181,6 +186,36 @@ namespace UniMutation.Worker.Reporting
         private static int StoppedAfter(ReportInput input, TestRecord test)
         {
             return input.TriedLimit > 0 && test.Tried >= input.TriedLimit && test.Reached > test.Tried ? test.Tried : 0;
+        }
+
+        // A test that passed with all the mutants it met, and what can speak for it.
+        private sealed class UndetectingTest
+        {
+            private readonly TestRecord test;
+            private readonly bool hasCheckingCases;
+
+            public UndetectingTest(TestRecord test, bool hasCheckingCases)
+            {
+                this.test = test;
+                this.hasCheckingCases = hasCheckingCases;
+            }
+
+            // A test whose other cases notice mutants checks the code, whatever it loads.
+            public bool MayCheckAsset => test.LoadsAsset && !hasCheckingCases;
+
+            public string Line
+            {
+                get
+                {
+                    string line = "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached + " mutants it reaches";
+                    if (hasCheckingCases)
+                    {
+                        return line + "; other cases of the test detected mutants";
+                    }
+
+                    return MayCheckAsset ? line + "; it loads an asset, which may be what it checks" : line;
+                }
+            }
         }
 
         // A test that failed only because the code threw, and the kinds of the mutants it failed with.
@@ -230,6 +265,12 @@ namespace UniMutation.Worker.Reporting
                     kinds.Add(kind + ": " + count);
                 }
             }
+        }
+
+        // The tests with a check that failed, and not only the code.
+        private static HashSet<string> Checking(IReadOnlyList<ReportedMutant> mutants)
+        {
+            return Detected(mutants).SelectMany(mutant => mutant.Result?.FailedByCheck ?? Array.Empty<string>()).ToHashSet(StringComparer.Ordinal);
         }
 
         private static HashSet<string> Detectors(IReadOnlyList<ReportedMutant> mutants)

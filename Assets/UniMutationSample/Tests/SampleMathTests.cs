@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using NUnit.Framework;
+using UnityEditor;
 
 namespace UniMutationSample.Tests
 {
@@ -50,6 +51,29 @@ namespace UniMutationSample.Tests
         public void Add_ChecksNothing()
         {
             SampleMath.Add(2, 3);
+        }
+
+        /// <summary>
+        /// Add returns the sum of its operands. The case with zeros passes with a subtraction too: the example of a case that adds nothing
+        /// to a useful test.
+        /// </summary>
+        [TestCase(0, 0, 0)]
+        [TestCase(7, 1, 8)]
+        public void Add_ReturnsSumOf(int a, int b, int sum)
+        {
+            Assert.That(SampleMath.Add(a, b), Is.EqualTo(sum));
+        }
+
+        /// <summary>
+        /// Runs Add and checks only an asset, as a test of a prefab runs the code of its components. No mutant changes an asset, so this
+        /// test detects none, but it is not useless.
+        /// </summary>
+        [Test]
+        public void Add_ChecksAnAsset()
+        {
+            SampleMath.Add(2, 3);
+
+            Assert.That(AssetDatabase.LoadAssetAtPath<MonoScript>("Assets/UniMutationSample/Tests/SampleMathTests.cs"), Is.Not.Null);
         }
 
         /// <summary>

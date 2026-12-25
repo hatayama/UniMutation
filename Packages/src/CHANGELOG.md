@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   all the mutants and all the results so far. Now it saves how far the run is and the new result.
 - When a mutant leaves the Editor in a bad state, a search for useless tests can no longer tell for sure which one it was. It
   lists the mutant of the test that failed first.
+- In the list "Tests that detected no mutant" of `summary.md`, the tests that load an asset, such as a prefab or a scene, come
+  last and say so. They may check the asset, which no mutant changes. When other cases of the same test detected mutants, the
+  line says so, because then only that case may be one too many.
 
 ### Fixed
 
@@ -35,10 +38,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   runs again before it is recorded as `MemoryLimit`.
 - A test that only passes after another test no longer makes a search for useless tests start one Editor after another. One that
   fails in a new Editor before any mutant has run is left out.
+- A search for useless tests no longer takes code for a test's own that runs without any test, such as the `Update` of an
+  `[ExecuteAlways]` component that an earlier test has left in the scene. Tests that have nothing to do with the target met the
+  mutants of that code, and were listed as tests that detected no mutant.
 - A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
   crashes in a row.
 - When Unity crashes while the mutants are made, they are no longer written into the project after the run has ended. The worker
   that makes them outlives the Editor, and nothing put the files back.
+- `summary.md` no longer says that a test passed with more mutants than it reaches, such as "3 of the 2 mutants it reaches". That
+  happened when a run needed more than one Editor and the test reached fewer mutants in the last one. One that reached none there
+  was even listed under "Tests that run no mutated code".
 
 ## [0.6.0] - 2026-12-24
 

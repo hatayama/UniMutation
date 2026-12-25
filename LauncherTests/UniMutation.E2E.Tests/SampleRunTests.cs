@@ -43,7 +43,7 @@ namespace UniMutation.E2E.Tests
                 .ToDictionary(result => result.GetProperty("id").GetInt32(), result => result.GetProperty("total").GetInt32());
             Dictionary<string, int> expected = new Dictionary<string, int>
             {
-                ["a - b"] = 5,
+                ["a - b"] = 8,
                 ["a - 1"] = 0,
                 ["a / 2"] = 6,
                 ["a / 3"] = 4,
@@ -75,8 +75,10 @@ namespace UniMutation.E2E.Tests
             string[] expected =
             {
                 "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksNothing`: passed with 1 of the 1 mutants it reaches",
+                "- `UniMutationSample.Tests.SampleMathTests.Add_ReturnsSumOf(0,0,0)`: passed with 1 of the 1 mutants it reaches; other cases of the test detected mutants",
                 "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`: passed with 0 of the 2 mutants it reaches",
                 "- `UniMutationSample.Tests.Shared.SampleSharedSetupTests.SharedSetup_ChecksNothing`: passed with 0 of the 1 mutants it reaches",
+                "- `UniMutationSample.Tests.SampleMathTests.Add_ChecksAnAsset`: passed with 1 of the 1 mutants it reaches; it loads an asset, which may be what it checks",
             };
             if (!undetecting.SequenceEqual(expected))
             {

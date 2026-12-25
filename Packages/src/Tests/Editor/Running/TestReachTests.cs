@@ -226,6 +226,127 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(reach.FixtureOf("F(1).A"), Is.EqualTo("F"));
         }
 
+        /// <summary>
+        /// The framework lets a frame pass between the start of a suite and its setup. What runs in that frame, such as an object that
+        /// another test has left in the scene, comes from none of the tests in the suite.
+        /// </summary>
+        [Test]
+        public void StepStarted_AfterASuiteStarted_CountsWhatRanSinceForNoTest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            bool[] marks = recorder.StepStarted(Reached(1), Reached(0));
+            recorder.TestStarted(marks);
+            recorder.TestFinished("F.A", Reached(2));
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 1, 2 }));
+        }
+
+        /// <summary>
+        /// A test that waits for frames runs code in them that no step of the framework calls, such as the rest of an async method.
+        /// </summary>
+        [Test]
+        public void StepStarted_DuringATest_CountsWhatRanSinceForTheTest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.TestStarted(Reached());
+            bool[] marks = recorder.StepStarted(Reached(0), Reached(1));
+            recorder.TestFinished("F.A", marks);
+            Run(recorder, "F.B", Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A", "F.B" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(reach.MutantsOf("F.B"), Is.Empty);
+        }
+
+        /// <summary>
+        /// What ran before while no test did goes on during the tests that wait for frames, and still comes from none of them.
+        /// </summary>
+        [Test]
+        public void StepStarted_DuringATest_LeavesOutWhatRanBeforeWithoutATest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            recorder.TestStarted(recorder.StepStarted(Reached(), Reached(0)));
+            bool[] marks = recorder.StepStarted(Reached(), Reached(0, 1));
+            recorder.TestFinished("F.A", marks);
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 1 }));
+        }
+
+        /// <summary>
+        /// A test can also call the code itself that runs all the time without it.
+        /// </summary>
+        [Test]
+        public void StepStarted_StepRanWhatRunsWithoutATestToo_CountsForTheTest()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            recorder.TestStarted(recorder.StepStarted(Reached(), Reached(0, 1)));
+            bool[] marks = recorder.StepStarted(Reached(0), Reached(0, 1));
+            recorder.TestFinished("F.A", marks);
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsOf("F.A"), Is.EqualTo(new[] { 0 }));
+        }
+
+        /// <summary>
+        /// Only the first frame after the start of a suite passes without its setup. A setup that waits for frames runs in the later ones.
+        /// </summary>
+        [Test]
+        public void StepStarted_DuringTheSetupOfASuite_CountsWhatRanSinceForItsTests()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            bool[] marks = recorder.StepStarted(Reached(), Reached(0));
+            marks = recorder.StepStarted(marks, Reached(0, 1));
+            recorder.TestStarted(marks);
+            recorder.TestFinished("F.A", Reached());
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, Reached());
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsAround("F.A"), Is.EqualTo(new[] { 1 }));
+        }
+
+        /// <summary>
+        /// A suite whose tests have run is not one that has only been started, whatever comes next.
+        /// </summary>
+        [Test]
+        public void StepStarted_AfterATest_CountsWhatRanSinceForTheFixture()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            Run(recorder, "F.A", Reached());
+            bool[] marks = recorder.StepStarted(Reached(), Reached(0));
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, marks);
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsAround("F.A"), Is.EqualTo(new[] { 0 }));
+        }
+
+        /// <summary>
+        /// A suite that ends at once, because its tests are ignored, leaves the one around it running, whose teardown can wait for frames.
+        /// </summary>
+        [Test]
+        public void StepStarted_AfterASuiteFinished_CountsWhatRanSinceForTheSuiteAround()
+        {
+            ReachRecorder recorder = new ReachRecorder(MutantCount, false);
+            recorder.SuiteStarted(Reached());
+            Run(recorder, "F.A", Reached());
+            recorder.SuiteStarted(Reached());
+            recorder.SuiteFinished("F.Ignored", new string[] { }, false, Reached());
+            bool[] marks = recorder.StepStarted(Reached(), Reached(0));
+            recorder.SuiteFinished("F", new[] { "F.A" }, false, marks);
+            TestReach reach = recorder.Finish(new[] { "F.A" }, NoFailures, Reached());
+
+            Assert.That(reach.MutantsAround("F.A"), Is.EqualTo(new[] { 0 }));
+        }
+
         private static void Run(ReachRecorder recorder, string name, bool[] inside)
         {
             recorder.TestStarted(Reached());
