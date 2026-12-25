@@ -322,11 +322,11 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 
   The tests with one of the last two notes come last in each list. These notes are about what the code of the test and its
   setups calls, so a test without a useful check can get them too.
-- The tests that run no code with a mutant in it are listed apart. They may test another assembly, which you can add to
-  `--target`, or code that has no mutants, such as a constant. The code of a setup that several fixtures share, such as a
-  `[SetUpFixture]`, does not count here, because every test would run it. Neither does what runs without any test, such as
-  a handler of `EditorApplication.update` or an object that an earlier test has left in the scene, because a mutant there
-  fails whatever test is running at that moment.
+- The tests that run no code with a mutant in it are listed apart, and a fixture with nothing but such tests has one line.
+  They may test another assembly, which you can add to `--target`, or code that has no mutants, such as a constant. The
+  code of a setup that several fixtures share, such as a `[SetUpFixture]`, does not count here, because every test would
+  run it. Neither does what runs without any test, such as a handler of `EditorApplication.update` or an object that an
+  earlier test has left in the scene, because a mutant there fails whatever test is running at that moment.
 - There is no score, and most mutants are Pending in the other reports. Use a whole run to look for missing tests.
 - It cannot be used with `--since`: the tests of the files that did not change would look useless.
 

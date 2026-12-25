@@ -28,6 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and no mutant changes it. A test that calls more of another assembly than of any target may be about that one, if it uses a
   target: the line names the assembly, so that you can add it to `--target`. When other cases of the same test detected mutants,
   the line says so, because then only that case may be one too many.
+- The list of the tests that run no mutated code in `summary.md` has one line for a fixture with nothing but such tests. It had
+  a line for every test, which made it longer than all the other lists when a run had more tests than those of the target.
 
 ### Fixed
 

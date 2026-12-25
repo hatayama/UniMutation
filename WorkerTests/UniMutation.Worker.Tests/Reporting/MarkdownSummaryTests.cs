@@ -168,6 +168,52 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A fixture without a test that runs mutated code has one line with the number of its tests, because most tests are like that when
+        /// a run has all those of a project. A fixture with a single test, and one in which another test does run mutated code, list their
+        /// tests. A test that was left out is in another list and does not count.
+        /// </summary>
+        [TestMethod]
+        public void Build_FixtureThatRunsNoMutatedCode_HasOneLine()
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 3 },
+                new TestRecord { FullName = "T.B", Fixture = "T" },
+                new TestRecord { FullName = "T.C", Fixture = "T" },
+                new TestRecord { FullName = "V.A", Fixture = "V" },
+                new TestRecord { FullName = "U.B(1)", Fixture = "U" },
+                new TestRecord { FullName = "U.B(2)", Fixture = "U" },
+                new TestRecord { FullName = "U.C", Fixture = "U", FailedWithoutMutants = true },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `T.B`\n- `T.C`\n- `U`: 2 tests\n- `V.A`");
+        }
+
+        /// <summary>
+        /// The tests of a fixture whose name is not the start of theirs keep their lines, such as those of a generic fixture, or of one that
+        /// is not known. Its name would not tell which tests they are.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Box`1[[System.Int32]]")]
+        [DataRow("(unknown)")]
+        public void Build_FixtureWithAnotherNameThanItsTests_ListsThem(string fixture)
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "Box<Int32>.A", Fixture = fixture },
+                new TestRecord { FullName = "Box<Int32>.B", Fixture = fixture },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Survived") });
+
+            Section(summary, "## Tests that run no mutated code").ShouldBe("- `Box<Int32>.A`\n- `Box<Int32>.B`");
+        }
+
+        /// <summary>
         /// The summary of a run that only looked for useless tests leads with them. It has no score and lists no survivors,
         /// because it stopped using a test once it had failed, so most mutants never met the tests that would detect them.
         /// </summary>

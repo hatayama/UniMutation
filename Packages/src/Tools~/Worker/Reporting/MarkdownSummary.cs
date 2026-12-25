@@ -155,9 +155,22 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Other tests that failed only when the code threw, logged an error or hung", unchecking
                 .Where(test => test.OtherCode > 0)
                 .Select(test => test.Line));
-            AppendSection(builder, "## Tests that run no mutated code", undetecting
-                .Where(test => test.Reached == 0)
-                .Select(test => "- " + InlineCode(test.FullName)));
+            AppendSection(builder, "## Tests that run no mutated code", IdleTests(input, undetecting.Where(test => test.Reached == 0)));
+        }
+
+        // A fixture with nothing but such tests has one line, because most tests are like that when a run has all those of a project.
+        private static IEnumerable<string> IdleTests(ReportInput input, IEnumerable<TestRecord> idle)
+        {
+            HashSet<string> busyFixtures = input.Tests.Where(test => test.Reached > 0).Select(test => test.Fixture).ToHashSet(StringComparer.Ordinal);
+            return idle
+                // The name of a generic fixture, or of one that is not known, is not the start of its tests' names and would not tell
+                // which they are.
+                .GroupBy(test => busyFixtures.Contains(test.Fixture) || !test.FullName.StartsWith(test.Fixture, StringComparison.Ordinal)
+                    ? test.FullName
+                    : test.Fixture)
+                .Select(tests => tests.Count() > 1
+                    ? "- " + InlineCode(tests.Key) + ": " + tests.Count() + " tests"
+                    : "- " + InlineCode(tests.First().FullName));
         }
 
         // They may check nothing, because any test that runs the code fails when it throws.
