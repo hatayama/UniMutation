@@ -53,7 +53,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   test. So the test did not meet the mutants behind the `await`, and could be listed as one that detected no mutant or runs no
   mutated code. What another thread ran for a test at that moment was lost too, so the lists could differ from run to run.
 - A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
-  crashes in a row.
+  crashes in a row. `dry-run` does the same, and it also waits for a moment when another Editor still has the project open, as
+  one does that is just closing. When it gives up, it tells the exit code of Unity.
 - When Unity crashes while the mutants are made, they are no longer written into the project after the run has ended. The worker
   that makes them outlives the Editor, and nothing put the files back.
 - `summary.md` no longer says that a test passed with more mutants than it reaches, such as "3 of the 2 mutants it reaches". That

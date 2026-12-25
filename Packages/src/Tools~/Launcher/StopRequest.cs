@@ -8,6 +8,8 @@ namespace UniMutation.Launcher
     /// </summary>
     internal sealed class StopRequest
     {
+        private const int DelayMilliseconds = 1000;
+
         private readonly ManualResetEventSlim requested = new ManualResetEventSlim();
 
         public bool IsRequested => requested.IsSet;
@@ -15,6 +17,15 @@ namespace UniMutation.Launcher
         public void Request()
         {
             requested.Set();
+        }
+
+        /// <summary>
+        /// Whether an Editor that has just ended by itself did so because of the stop. Ctrl+C in a terminal reaches the Editor too, and its
+        /// end can be seen before the stop is requested here, so this waits a moment for that.
+        /// </summary>
+        public bool HasEndedEditor()
+        {
+            return WaitFor(DelayMilliseconds);
         }
 
         /// <summary>

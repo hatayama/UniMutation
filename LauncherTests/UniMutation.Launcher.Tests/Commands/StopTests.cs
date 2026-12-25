@@ -105,8 +105,28 @@ namespace UniMutation.Launcher.Tests.Commands
             LauncherResult result = fixture.RunAndStop(() => InSession(fixture, "fake-ended"), 200, "resume");
 
             result.Code.ShouldBe(Stopped, result.ToString());
-            File.ReadAllText(Path.Combine(fixture.Session, "fake-count")).Trim().ShouldBe("1");
+            fixture.FakeLaunches.ShouldBe(1);
             InSession(fixture, "last-exit").ShouldBeFalse();
+        }
+
+        /// <summary>
+        /// The same for a dry run: an Editor that Ctrl+C has ended did not crash, so no other one is launched.
+        /// </summary>
+        [TestMethod]
+        [Timeout(LimitMilliseconds)]
+        public void DryRun_EditorEndsJustBeforeTheStop_IsNotLaunchedAgain()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "interrupted");
+
+            LauncherResult result = fixture.RunAndStop(
+                () => InSession(fixture, "fake-ended"),
+                200,
+                Target.Prepend("dry-run").Append("--output").Append(Path.Combine(fixture.Root, "out")).ToArray());
+
+            result.Code.ShouldBe(Stopped, result.ToString());
+            fixture.FakeLaunches.ShouldBe(1);
+            result.Errors.ShouldContain("uni-mutation: the dry run was stopped");
         }
 
         /// <summary>

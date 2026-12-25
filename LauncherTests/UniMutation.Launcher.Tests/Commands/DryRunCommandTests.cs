@@ -53,7 +53,76 @@ namespace UniMutation.Launcher.Tests.Commands
             LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", output);
 
             result.Code.ShouldBe(6, result.ToString());
+            result.Errors.ShouldContain("uni-mutation: the Editor ended with code 1 before the dry run");
             result.Errors.ShouldContain("uni-mutation: see the Editor's log: " + Path.Combine(output, "unity-dry-run.log"));
+            fixture.FakeLaunches.ShouldBe(1);
+        }
+
+        /// <summary>
+        /// Unity can crash once while it starts, which says nothing about the project. The dry run launches it again, says so, and keeps
+        /// the log of the crash.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_EditorCrashesOnce_LaunchesItAgain()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "crash-at-start");
+            string output = Path.Combine(fixture.Root, "out");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", output);
+
+            result.Code.ShouldBe(0, result.ToString());
+            result.Output.ShouldContain("uni-mutation: mutants: 4 (CompileError 1, Ignored 1, Pending 2)");
+            result.Errors.ShouldContain("; launching it again. Its log: " + Path.Combine(output, "unity-dry-run.log"));
+            fixture.FakeLaunches.ShouldBe(2);
+            File.Exists(Path.Combine(output, "unity-dry-run2.log")).ShouldBeTrue();
+        }
+
+        /// <summary>
+        /// An Editor that crashes every time ends the dry run after the third time, as it does a run.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_EditorAlwaysCrashes_EndsWithNotStartedAfterThreeLaunches()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "always-crash-at-start");
+            string output = Path.Combine(fixture.Root, "out");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", output);
+
+            result.Code.ShouldBe(6, result.ToString());
+            result.Errors.ShouldContain("uni-mutation: see the Editor's log: " + Path.Combine(output, "unity-dry-run3.log"));
+            fixture.FakeLaunches.ShouldBe(3);
+        }
+
+        /// <summary>
+        /// An Editor that has just been closed may still hold the project for a moment, so the dry run waits and launches once more.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_ProjectStillOpenForAMoment_LaunchesAgain()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "locked");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Code.ShouldBe(0, result.ToString());
+            fixture.FakeLaunches.ShouldBe(2);
+        }
+
+        /// <summary>
+        /// A project that stays open in another Editor ends the dry run after the second launch, though Unity aborts then as in a crash.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_ProjectStaysOpen_EndsWithNotStartedAfterTwoLaunches()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "locked-twice");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Code.ShouldBe(6, result.ToString());
+            fixture.FakeLaunches.ShouldBe(2);
         }
 
         /// <summary>

@@ -8,6 +8,9 @@ namespace UniMutation.Launcher
     /// </summary>
     internal static class ProjectLock
     {
+        /// <summary>How long to wait for another Editor to release the project.</summary>
+        public const int ReleaseMilliseconds = 5000;
+
         private static readonly string[] Messages =
         {
             "another Unity instance is running with this project open",

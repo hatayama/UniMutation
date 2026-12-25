@@ -159,7 +159,7 @@ namespace FakeUnity
                         return Crashed;
                     }
 
-                    return FinishDone(session);
+                    return Finish(session, args);
                 case "locked-twice":
                     LockMessage(logFile);
                     return Crashed;
@@ -178,7 +178,7 @@ namespace FakeUnity
                 case "no-license":
                     return 198;
                 case "crash-at-start":
-                    return count == 1 ? Crashed : FinishDone(session);
+                    return count == 1 ? Crashed : Finish(session, args);
                 case "crash-after-prepare":
                     if (count == 1)
                     {
@@ -208,14 +208,7 @@ namespace FakeUnity
                 case "record-args":
                     // Outside the session folder, so the arguments stay after the session moves to the output.
                     File.WriteAllLines(Path.Combine(project, "Library", "UniMutation", "fake-args"), args);
-                    if (Array.IndexOf(args, "-uniMutationDryRun") >= 0)
-                    {
-                        // A dry run that ends with 0 has written its table.
-                        WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
-                        return 0;
-                    }
-
-                    return FinishDone(session);
+                    return Finish(session, args);
                 case "startup-hang":
                     StartChild(session, "sleep");
                     Thread.Sleep(Hang);
@@ -307,6 +300,18 @@ namespace FakeUnity
             File.WriteAllText(
                 Path.Combine(session, "state.json"),
                 "{\"schemaVersion\":1,\"phase\":\"Running\",\"recorded\":" + recorded + ",\"currentId\":-2}");
+        }
+
+        // As the Editor ends that has done what it was launched for. A dry run has no session but writes its table.
+        private static int Finish(string session, string[] args)
+        {
+            if (Array.IndexOf(args, "-uniMutationDryRun") < 0)
+            {
+                return FinishDone(session);
+            }
+
+            WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+            return 0;
         }
 
         private static int FinishDone(string session)
