@@ -57,7 +57,8 @@ namespace UniMutation.Editor.Running
         private Stopwatch runClock = new Stopwatch();
         private RunDeadline runDeadline;
         private double runLimitSeconds = double.PositiveInfinity;
-        private bool[] reachedByTests;
+        // Null except while a search records what each test reaches.
+        private ReachTurns turns;
         // How many mutants, or rounds of a search, this Editor has started.
         private int started;
 
@@ -131,8 +132,8 @@ namespace UniMutation.Editor.Running
         private void TickBody()
         {
             heartbeat.WriteThrottled();
-            // Still to do when a handler has thrown, because Unity then skips the ones behind it.
-            BringReachedByTestsBack();
+            // The framework takes its step right after this.
+            turns?.StepStarts();
             if (running)
             {
                 CheckRunningLimits();
@@ -308,10 +309,15 @@ namespace UniMutation.Editor.Running
         // while a test runs, so its handlers are set apart in the same way.
         private void ArrangeHandlers()
         {
-            EditorApplication.CallbackFunction before = SetsHandlersApart ? PutReachedByTestsAside : (EditorApplication.CallbackFunction)null;
-            EditorApplication.CallbackFunction after = SetsHandlersApart ? BringReachedByTestsBack : (EditorApplication.CallbackFunction)null;
-            EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, before, after);
-            tickHandlers?.Enclose(this, before, after);
+            if (!SetsHandlersApart)
+            {
+                EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, null, null);
+                tickHandlers?.Enclose(this, null, null);
+                return;
+            }
+
+            EditorApplication.update = UpdateHandlers.Arrange(EditorApplication.update, Tick, TestRunnerAssembly, OnHandlersStart, OnHandlersEnd);
+            tickHandlers?.Enclose(this, OnTickStarts, OnTickEnds);
         }
 
         // A project can add its handlers again while the tests run, which puts them behind the session's, and every test after
@@ -369,25 +375,25 @@ namespace UniMutation.Editor.Running
             GoOnInNewEditor("the test framework stopped");
         }
 
-        // The handlers of the project, those of the update and those of the tick, run between these two. What they reach belongs
-        // to no test: a mutant there fails whatever test is running at that moment, and a search would take that test for a useful
-        // one.
-        private void PutReachedByTestsAside()
+        // The handlers of the project, those of the update and those of the tick, run between two of these each.
+        private void OnHandlersStart()
         {
-            // Without a recorder the tests have not started or are over, and nothing is marked.
-            if (recorder != null)
-            {
-                reachedByTests = TakeReached();
-            }
+            turns?.HandlersStart();
         }
 
-        private void BringReachedByTestsBack()
+        private void OnHandlersEnd()
         {
-            if (reachedByTests != null)
-            {
-                switchAccess.ExchangeReached(reachedByTests);
-                reachedByTests = null;
-            }
+            turns?.HandlersEnd();
+        }
+
+        private void OnTickStarts()
+        {
+            turns?.TickStarts();
+        }
+
+        private void OnTickEnds()
+        {
+            turns?.TickEnds();
         }
 
         // The recording starts here, after the framework has listed the tests. It does that once per launch, so the code
@@ -405,8 +411,15 @@ namespace UniMutation.Editor.Running
                 // In a search, a setup that every test shares would make each of them meet its mutants, which takes as long as all
                 // the tests every time and tells nothing about a single one.
                 recorder = new ReachRecorder(reachSize, !state.findUselessTests);
+                turns = state.findUselessTests ? new ReachTurns(recorder, switchAccess.ExchangeReached, reachSize) : null;
                 TakeReached();
             }
+        }
+
+        private void StopRecording()
+        {
+            recorder = null;
+            turns = null;
         }
 
         // Returns the mutants reached since the last call, and starts over.
@@ -553,7 +566,7 @@ namespace UniMutation.Editor.Running
                 if (onlyListed)
                 {
                     // The next update runs the tests that are left.
-                    recorder = null;
+                    StopRecording();
                     running = false;
                     return;
                 }
@@ -648,7 +661,7 @@ namespace UniMutation.Editor.Running
 
             reach = recorder.Finish(
                 tests.Select(test => test.FullName), failedNames, switchAccess.ExchangeReached(null));
-            recorder = null;
+            StopRecording();
             CountReachedByTests();
             Dictionary<string, double> seconds = BaselineSeconds.Measure(
                 tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);

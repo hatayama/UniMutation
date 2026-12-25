@@ -38,6 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   runs again before it is recorded as `MemoryLimit`.
 - A test that only passes after another test no longer makes a search for useless tests start one Editor after another. One that
   fails in a new Editor before any mutant has run is left out.
+- A search for useless tests no longer takes code for a test's own that runs without any test, such as the `Update` of an
+  `[ExecuteAlways]` component that an earlier test has left in the scene. Tests that have nothing to do with the target met the
+  mutants of that code, and were listed as tests that detected no mutant.
 - A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
   crashes in a row.
 - When Unity crashes while the mutants are made, they are no longer written into the project after the run has ended. The worker
