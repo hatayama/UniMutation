@@ -315,9 +315,13 @@ sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
 - In all three lists, the end of a line can speak for the test:
   - "other cases of the test detected mutants": only that case may be one too many. The case `(0, 0, 0)` of a test of an
     addition, for example, passes with a subtraction too.
+  - "it may test `<ASSEMBLY>`, which it calls more than any target": that assembly uses a target, so its tests run code of the
+    target too, and have no reason to notice what is broken there. Add the assembly to `--target` to see what they notice there.
   - "it loads an asset, which may be what it checks": many tests that load a prefab or a scene check just that. They are right
-    as they are, because no mutant changes an asset, so they come last in each list. The note is about what the code of the
-    test and its setups calls, so a test that loads an asset and has no useful check gets it too.
+    as they are, because no mutant changes an asset.
+
+  The tests with one of the last two notes come last in each list. These notes are about what the code of the test and its
+  setups calls, so a test without a useful check can get them too.
 - The tests that run no code with a mutant in it are listed apart. They may test another assembly, which you can add to
   `--target`, or code that has no mutants, such as a constant. The code of a setup that several fixtures share, such as a
   `[SetUpFixture]`, does not count here, because every test would run it. Neither does what runs without any test, such as
@@ -396,7 +400,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first; in each of these lists, those that load an asset come last, with a note), the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
+| `summary.md` | The counts and the score, what `--since`, `--exclude` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first; in each of these lists, those that may check an asset or another assembly come last, with a note), the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

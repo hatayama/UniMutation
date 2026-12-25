@@ -644,7 +644,7 @@ namespace UniMutation.Editor.Running
             if (state.baselineTotal < 0)
             {
                 state.baselineTotal = tests.Count;
-                state.tests = ResultTree.RecordsOf(tests);
+                state.tests = ResultTree.RecordsOf(tests, state.targetAssemblies);
             }
 
             HashSet<string> failedNames = new HashSet<string>(failed);

@@ -512,6 +512,63 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A test that calls more of an assembly that uses the target may be about that one, and run the target only by way of it. In all
+        /// three lists it comes after the others and names the assembly, which says more than that it also loads an asset.
+        /// </summary>
+        [TestMethod]
+        public void Build_TestThatCallsMoreOfAnotherAssembly_ComesLastWithItsName()
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A", Fixture = "T", Reached = 3, Tried = 3, MostCalled = "Game.Shop", LoadsAsset = true },
+                new TestRecord { FullName = "T.B", Fixture = "T", Reached = 3, Tried = 3 },
+                new TestRecord { FullName = "T.C", Fixture = "T", Reached = 3, Tried = 3, MostCalled = "Game.Shop" },
+                new TestRecord { FullName = "T.D", Fixture = "T", Reached = 3, Tried = 3 },
+                new TestRecord { FullName = "T.E", Fixture = "T", Reached = 3, Tried = 3, MostCalled = "Game.Shop" },
+                new TestRecord { FullName = "T.F", Fixture = "T", Reached = 3, Tried = 3 },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.RanIn(MutantKind.WholeBody, 0, "Killed", new[] { "T.C", "T.D" }, new string[0]),
+                ReportFixtures.RanWithChecks(1, "Killed", new[] { "T.E", "T.F" }, new string[0]),
+            });
+
+            Section(summary, "## Tests that detected no mutant").ShouldBe(
+                "- `T.B`: passed with 3 of the 3 mutants it reaches\n" +
+                "- `T.A`: passed with 3 of the 3 mutants it reaches; it may test `Game.Shop`, which it calls more than any target");
+            Section(summary, "## Tests that failed only when a precondition or a whole method was broken").ShouldBe(
+                "- `T.D`: failed with 1 of the 3 mutants it reaches (emptied methods: 1)\n" +
+                "- `T.C`: failed with 1 of the 3 mutants it reaches (emptied methods: 1); it may test `Game.Shop`, which it calls more than " +
+                "any target");
+            Section(summary, "## Other tests that failed only when the code threw, logged an error or hung").ShouldBe(
+                "- `T.F`: failed with 1 of the 3 mutants it reaches\n" +
+                "- `T.E`: failed with 1 of the 3 mutants it reaches; it may test `Game.Shop`, which it calls more than any target");
+        }
+
+        /// <summary>
+        /// A test with another case that detected a mutant checks the target, so nothing else that it calls speaks for the case that did not.
+        /// </summary>
+        [TestMethod]
+        public void Build_CaseThatCallsMoreOfAnotherAssembly_NamesTheOtherCasesInstead()
+        {
+            ReportInput input = Input();
+            input.Tests = new[]
+            {
+                new TestRecord { FullName = "T.A(0)", Fixture = "T", Method = "A", Reached = 1, Tried = 1, MostCalled = "Game.Shop" },
+                new TestRecord { FullName = "T.A(1)", Fixture = "T", Method = "A", Reached = 1, Tried = 1, MostCalled = "Game.Shop" },
+                new TestRecord { FullName = "T.B", Fixture = "T", Method = "B", Reached = 1, Tried = 1 },
+            };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A(1)") });
+
+            Section(summary, "## Tests that detected no mutant").ShouldBe(
+                "- `T.A(0)`: passed with 1 of the 1 mutants it reaches; other cases of the test detected mutants\n" +
+                "- `T.B`: passed with 1 of the 1 mutants it reaches");
+        }
+
+        /// <summary>
         /// The summary of a run on the whole target does not mention changed files.
         /// </summary>
         [TestMethod]

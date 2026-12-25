@@ -145,7 +145,7 @@ namespace UniMutation.Worker.Reporting
             TestNotes notes = new TestNotes(input.Tests, checking);
             AppendSection(builder, "## Tests that detected no mutant", undetecting
                 .Where(test => test.Reached > 0)
-                .OrderBy(notes.MayCheckAsset)
+                .OrderBy(notes.MayCheckOther)
                 .Select(test => "- " + InlineCode(test.FullName) + ": passed with " + test.Tried + " of the " + test.Reached +
                     " mutants it reaches" + notes.For(test)));
             List<UncheckingTest> unchecking = UncheckingTests(input, mutants, checking, notes);
@@ -170,7 +170,7 @@ namespace UniMutation.Worker.Reporting
                 .Where(failure => !checking.Contains(failure.Name) && tests.Contains(failure.Name))
                 .GroupBy(failure => failure.Name, failure => failure.Kind, StringComparer.Ordinal)
                 .Select(kinds => (Test: tests[kinds.Key].First(), Kinds: kinds.ToList()))
-                .OrderBy(failed => notes.MayCheckAsset(failed.Test))
+                .OrderBy(failed => notes.MayCheckOther(failed.Test))
                 .ThenBy(failed => failed.Test.FullName, StringComparer.Ordinal)
                 .Select(failed => new UncheckingTest(failed.Test, failed.Kinds, StoppedAfter(input, failed.Test), notes.For(failed.Test)))
                 .ToList();
@@ -197,10 +197,10 @@ namespace UniMutation.Worker.Reporting
             }
 
             // Such a test comes last in its list, because it is the most likely to be right. One whose other cases notice mutants
-            // checks the code, whatever it loads.
-            public bool MayCheckAsset(TestRecord test)
+            // checks the target, whatever else it uses.
+            public bool MayCheckOther(TestRecord test)
             {
-                return test.LoadsAsset && !HasCheckingCases(test);
+                return (test.LoadsAsset || test.MostCalled.Length > 0) && !HasCheckingCases(test);
             }
 
             // The end of the line about the test, or "" when nothing speaks for it.
@@ -209,6 +209,12 @@ namespace UniMutation.Worker.Reporting
                 if (HasCheckingCases(test))
                 {
                     return "; other cases of the test detected mutants";
+                }
+
+                // Before the asset, because it tells what to do: take that assembly as a target, too.
+                if (test.MostCalled.Length > 0)
+                {
+                    return "; it may test " + InlineCode(test.MostCalled) + ", which it calls more than any target";
                 }
 
                 return test.LoadsAsset ? "; it loads an asset, which may be what it checks" : "";
