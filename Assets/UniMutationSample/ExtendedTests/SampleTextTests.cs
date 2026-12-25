@@ -137,5 +137,15 @@ namespace UniMutationSample.ExtendedTests
         {
             Assert.That(SampleText.StringMethod("Abc"), Is.EqualTo("ABC"));
         }
+
+        /// <summary>
+        /// Show writes the value. It runs a sum of the other target, which this test has no reason to check: the example of a test that is
+        /// not useless, but notices no mutant of a target that it only passes through.
+        /// </summary>
+        [Test]
+        public void Show_WritesTheValue()
+        {
+            Assert.That(SampleText.Show(4), Is.EqualTo("4"));
+        }
     }
 }

@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using UniMutation.Editor.Protocol;
 using UnityEditor.TestTools.TestRunner.Api;
 
@@ -32,21 +34,33 @@ namespace UniMutation.Editor.Running
         /// <summary>
         /// What the session and the report need to know about each of <paramref name="tests"/>.
         /// </summary>
-        public static List<TestRecordData> RecordsOf(IEnumerable<ITestResultAdaptor> tests)
+        /// <param name="tests">The results of the tests.</param>
+        /// <param name="targets">Names of the target assemblies.</param>
+        public static List<TestRecordData> RecordsOf(IEnumerable<ITestResultAdaptor> tests, IReadOnlyCollection<string> targets)
         {
+            TestCode code = new TestCode();
             AssetLoads loads = AssetLoads.ByUnity();
-            return tests.Select(test => new TestRecordData
+            TargetUsers users = TargetUsers.FromLoaded(targets);
+            return tests.Select(test =>
             {
-                fullName = test.FullName,
-                fixture = test.Test.TypeInfo?.FullName ?? "(unknown)",
-                method = test.Test.Method?.Name ?? "",
-                loadsAsset = LoadsAsset(test.Test, loads),
+                IReadOnlyCollection<MethodBase> calls = CallsOf(test.Test, code);
+                return new TestRecordData
+                {
+                    fullName = test.FullName,
+                    fixture = test.Test.TypeInfo?.FullName ?? "(unknown)",
+                    method = test.Test.Method?.Name ?? "",
+                    loadsAsset = loads.AreAmong(calls),
+                    mostCalled = users.MostCalledIn(
+                        calls.GroupBy(call => call.Module.Assembly).Select(called => (called.Key.GetName().Name, called.Count()))),
+                };
             }).ToList();
         }
 
-        private static bool LoadsAsset(ITestAdaptor test, AssetLoads loads)
+        private static IReadOnlyCollection<MethodBase> CallsOf(ITestAdaptor test, TestCode code)
         {
-            return test.Method != null && test.TypeInfo != null && loads.IsDoneBy(test.Method.MethodInfo, test.TypeInfo.Type);
+            return test.Method == null || test.TypeInfo == null
+                ? Array.Empty<MethodBase>()
+                : code.CallsOf(test.Method.MethodInfo, test.TypeInfo.Type);
         }
     }
 }

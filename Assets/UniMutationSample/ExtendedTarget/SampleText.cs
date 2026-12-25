@@ -62,6 +62,9 @@ namespace UniMutationSample
         public static double Math(double value) => System.Math.Floor(value);
 
         public static string StringMethod(string text) => text.ToUpper();
+
+        // Has no mutant of its own, and is the only code here that uses the other target. The mutant of that sum gives the same text.
+        public static string Show(int value) => SampleMath.Add(value, 0).ToString();
     }
 }
 

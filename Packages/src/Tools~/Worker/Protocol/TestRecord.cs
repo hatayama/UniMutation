@@ -32,5 +32,11 @@ namespace UniMutation.Worker.Protocol
         /// Whether the code of the test or of a setup loads an asset. The test may check that, and no mutant changes an asset.
         /// </summary>
         public bool LoadsAsset { get; set; }
+
+        /// <summary>
+        /// Name of the assembly that uses a target and that the code of the test and its setups calls more than any target, or "" when there
+        /// is none. The test may be about that assembly, and run code of the targets only by way of it.
+        /// </summary>
+        public string MostCalled { get; set; } = "";
     }
 }

@@ -40,6 +40,12 @@ namespace UniMutation.Editor.Protocol
         public bool loadsAsset;
 
         /// <summary>
+        /// Name of the assembly that uses a target and that the code of the test and its setups calls more than any target, or "" when there
+        /// is none. The test may be about that assembly, and run code of the targets only by way of it.
+        /// </summary>
+        public string mostCalled = "";
+
+        /// <summary>
         /// Takes in how many mutants the test reaches in this launch of the Editor.
         /// </summary>
         public void TakeReached(int mutants)
