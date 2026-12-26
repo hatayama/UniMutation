@@ -91,6 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   own, which goes by the longest such time without mutants.
 - When one test uses up the time that the tests of a mutant have together, the test that starts right after it no longer counts as
   the one that detected the mutant.
+- The watchdog no longer stops the Editor because the computer has slept, as a laptop does when you close it. The mutant that was
+  running counted as a timeout, and so as detected, and a run could end because an Editor that had just been launched seemed not to
+  start. The time asleep no longer counts for `--stale-seconds` and `--startup-seconds`.
 
 ## [0.6.0] - 2026-12-24
 

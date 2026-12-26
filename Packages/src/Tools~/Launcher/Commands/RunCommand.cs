@@ -50,7 +50,7 @@ namespace UniMutation.Launcher.Commands
                 options.MemoryLimitMb,
                 options.PrepareOnly,
                 arguments);
-            Watchdog watchdog = new Watchdog(settings, context.Errors, context.Stop);
+            Watchdog watchdog = new Watchdog(settings, context.Errors, context.Stop, context.UnixSeconds);
             int code = watchdog.Run();
             return AfterWatchdog.Handle(context, code, output, watchdog.LastLog);
         }

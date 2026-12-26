@@ -36,8 +36,10 @@ namespace UniMutation.Editor.Running
         public void StepStarts(double extraSeconds)
         {
             extra = (int)Math.Ceiling(extraSeconds);
-            // The watchdog may wait too long for a fast test after a slow one, but never too short.
-            if (extra > writtenExtra)
+            // The watchdog may wait too long for a fast test after a slow one, but never too short. Only ten minutes are too much: the first
+            // mutant after the run without mutants can freeze the Editor.
+            bool followsUnmeasured = writtenExtra >= Unmeasured && extra < writtenExtra;
+            if (extra > writtenExtra || followsUnmeasured)
             {
                 Write();
                 return;

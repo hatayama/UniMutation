@@ -40,11 +40,17 @@ namespace UniMutation.Launcher
         private readonly SessionFiles session;
         private readonly WatchdogLog log;
         private readonly StopRequest stop;
+        private readonly Func<long> unixSeconds;
 
-        public Watchdog(WatchdogSettings settings, TextWriter errors, StopRequest stop)
+        /// <param name="settings">What to launch, and the limits.</param>
+        /// <param name="errors">Where the log goes besides its file.</param>
+        /// <param name="stop">Ends the session when it is requested.</param>
+        /// <param name="unixSeconds">Tells the time in whole Unix seconds, like the time of a file.</param>
+        public Watchdog(WatchdogSettings settings, TextWriter errors, StopRequest stop, Func<long> unixSeconds)
         {
             this.settings = settings;
             this.stop = stop;
+            this.unixSeconds = unixSeconds;
             session = new SessionFiles(settings.ProjectRoot);
             Directory.CreateDirectory(settings.OutputDirectory);
             log = new WatchdogLog(settings.OutputDirectory, errors);
@@ -84,7 +90,7 @@ namespace UniMutation.Launcher
                     FileRetry.Run(() => File.Delete(session.HeartbeatPath));
                 }
 
-                long startedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long startedAt = unixSeconds();
                 Process? editor = Launch(attemptLog);
                 if (editor == null)
                 {
@@ -249,6 +255,7 @@ namespace UniMutation.Launcher
         {
             seenHeartbeat = false;
             long doneAt = 0;
+            WakeTime wake = new WakeTime(startedAt);
             while (!WaitForExit(editor))
             {
                 if (stop.IsRequested)
@@ -257,7 +264,13 @@ namespace UniMutation.Launcher
                     return "stopped";
                 }
 
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                long now = unixSeconds();
+                long slept = wake.Look(now);
+                if (slept > 0)
+                {
+                    log.Line("nothing ran for " + slept + "s, as when the computer sleeps; the time limits start again");
+                }
+
                 if (File.Exists(session.DonePath))
                 {
                     doneAt = doneAt == 0 ? now : doneAt;
@@ -280,16 +293,17 @@ namespace UniMutation.Launcher
                     seenHeartbeat = true;
                 }
 
-                if (!seenHeartbeat && now - startedAt > settings.GraceSeconds)
+                long silence = now - Math.Max(heartbeat, wake.Latest);
+                if (!seenHeartbeat && silence > settings.GraceSeconds)
                 {
-                    log.Line("no heartbeat after " + (now - startedAt) + "s -> kill " + editor.Id);
+                    log.Line("no heartbeat after " + silence + "s -> kill " + editor.Id);
                     ProcessTree.Kill(editor);
                     return "startup-timeout";
                 }
 
-                if (seenHeartbeat && now - heartbeat > staleSeconds)
+                if (seenHeartbeat && silence > staleSeconds)
                 {
-                    log.Line("heartbeat is " + (now - heartbeat) + "s old, more than " + staleSeconds + "s -> kill " + editor.Id);
+                    log.Line("heartbeat is " + silence + "s old, more than " + staleSeconds + "s -> kill " + editor.Id);
                     ProcessTree.Kill(editor);
                     return "stale";
                 }

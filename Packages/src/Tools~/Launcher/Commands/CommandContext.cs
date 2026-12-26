@@ -50,6 +50,11 @@ namespace UniMutation.Launcher.Commands
         public StopRequest Stop { get; }
 
         /// <summary>
+        /// Tells the time in whole Unix seconds.
+        /// </summary>
+        public Func<long> UnixSeconds { get; } = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        /// <summary>
         /// How the user starts this launcher, for the commands it suggests.
         /// </summary>
         public string Entry { get; }
