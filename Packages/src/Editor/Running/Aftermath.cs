@@ -29,6 +29,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// Has the next one collect in any case, however long the last collection took.
+        /// </summary>
+        public void EndRest()
+        {
+            restsUntil = 0;
+        }
+
+        /// <summary>
         /// Starts it or goes on with it, once per update. Returns whether it is over, and the next call then starts anew.
         /// </summary>
         /// <param name="patience">How many seconds the tasks that still run may take to end. Only with 0 it can rest, and is over at once then.

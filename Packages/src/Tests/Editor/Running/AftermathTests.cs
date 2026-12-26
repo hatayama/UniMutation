@@ -91,6 +91,21 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(collections, Is.EqualTo(new[] { 100.0, 102.0 }));
         }
 
+        /// <summary>
+        /// Before a mutant runs a second time nothing may be left behind either, and nobody has to wait for that.
+        /// </summary>
+        [Test]
+        public void EndRest_AfterASlowCollection_CollectsAtOnce()
+        {
+            CollectSlowlyAt100();
+
+            aftermath.EndRest();
+            bool[] isOver = new[] { 101.0, 102.0, 102.0 }.Select(now => IsOverAt(now, 0)).ToArray();
+
+            Assert.That(isOver, Is.EqualTo(new[] { false, true, true }));
+            Assert.That(collections, Is.EqualTo(new[] { 100.0, 101.0 }));
+        }
+
         // It takes a second, and it is over with the next update.
         private void CollectSlowlyAt100()
         {

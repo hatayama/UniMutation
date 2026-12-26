@@ -12,7 +12,8 @@ namespace UniMutation.E2E.Tests
 
         /// <summary>
         /// A whole run on the extended sample with every mutator type puts the sample back, writes every report, and
-        /// gives each mutant the outcome in expected-outcomes-extended.tsv.
+        /// gives each mutant the outcome in expected-outcomes-extended.tsv. One of them survives although its test fails the
+        /// first time, by an error of a job that an earlier mutant has started.
         /// </summary>
         [TestMethod]
         public void Run_AllMutators_MatchesTheExpectedOutcomes()

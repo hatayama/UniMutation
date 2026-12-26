@@ -5,6 +5,8 @@ namespace UniMutation.Editor.Tests.Running
 {
     public class RunFailuresTests
     {
+        private const string LoggedError = "Unhandled log message: '[Error] no'. Use UnityEngine.TestTools.LogAssert.Expect";
+
         private static readonly FailureSource Source = new FailureSource(new[] { "Game.Shop" }, new[] { "Game.ShopTests" });
 
         /// <summary>
@@ -79,6 +81,69 @@ namespace UniMutation.Editor.Tests.Running
             failures.Clear();
 
             Assert.That(failures.FailedByCheck, Is.Empty);
+        }
+
+        /// <summary>
+        /// A single error that was logged for another reason can fail a test, whose message says so, also when it came in a setup or a
+        /// teardown.
+        /// </summary>
+        [TestCase("Failed", "")]
+        [TestCase("Failed(Parent)", "OneTimeSetUp: ")]
+        [TestCase("Failed", "SetUp : ")]
+        [TestCase("Failed", "BeforeTest : ")]
+        [TestCase("Failed", "TearDown : ")]
+        [TestCase("Failed", "AfterTest : ")]
+        public void CanBeOfAnotherMutant_LoggedErrors_IsTrue(string resultState, string prefix)
+        {
+            RunFailures failures = new RunFailures(Source);
+
+            failures.Add("T.A", resultState, prefix + LoggedError, null);
+            failures.Add("T.B", "Failed", LoggedError, null);
+
+            Assert.That(failures.CanBeOfAnotherMutant, Is.True);
+        }
+
+        /// <summary>
+        /// One error hardly ever fails more than one test, so it is the mutant when many failed. The tests of a fixture whose one-time setup
+        /// failed are different: one error stops them all.
+        /// </summary>
+        [TestCase("Failed", "", 3, true)]
+        [TestCase("Failed", "", 4, false)]
+        [TestCase("Failed", "SetUp : ", 4, false)]
+        [TestCase("Failed(Parent)", "OneTimeSetUp: ", 100, true)]
+        public void CanBeOfAnotherMutant_ManyTests_DependsOnWhereTheErrorCame(string resultState, string prefix, int count, bool expected)
+        {
+            RunFailures failures = new RunFailures(Source);
+
+            for (int i = 0; i < count; i++)
+            {
+                failures.Add("T.A" + i, resultState, prefix + LoggedError, null);
+            }
+
+            Assert.That(failures.CanBeOfAnotherMutant, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// One test that failed for anything else is enough to know that it was the mutant.
+        /// </summary>
+        [TestCase("Failed", "Expected: \"Unhandled log message: no\"")]
+        [TestCase("Failed:Error", "System.Exception : no")]
+        [TestCase("Failed(Parent)", "OneTimeSetUp: Expected: 1")]
+        [TestCase("Failed", null)]
+        public void CanBeOfAnotherMutant_AnotherFailure_IsFalse(string resultState, string message)
+        {
+            RunFailures failures = new RunFailures(Source);
+            Assert.That(failures.CanBeOfAnotherMutant, Is.False, "without any failure");
+
+            failures.Add("T.A", resultState, message, null);
+            failures.Add("T.B", "Failed", LoggedError, null);
+
+            Assert.That(failures.CanBeOfAnotherMutant, Is.False);
+
+            failures.Clear();
+            failures.Add("T.B", "Failed", LoggedError, null);
+
+            Assert.That(failures.CanBeOfAnotherMutant, Is.True, "in the next run");
         }
     }
 }

@@ -457,7 +457,7 @@ Each mutant ends with one of these statuses. The score is
 
 | Status | Meaning |
 |---|---|
-| Killed | At least one test failed. |
+| Killed | At least one test failed. When only a few did, and only because an error was logged, the tests run once more with the mutant, and the second result counts: an earlier mutant can have left something behind that logs an error later, such as a task that nobody waits for. |
 | Survived | Every test that runs the code passed. A test is missing, or an assertion is too weak. |
 | NoCoverage | No test runs the code, so the mutant was not run; it counts as not detected. This includes code that only runs before the first test, while the Editor loads or to list test cases. |
 | Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |

@@ -14,7 +14,10 @@ namespace UniMutation.Editor.Running
     {
         private const string UncaughtException = "Failed:Error";
         private const string UnexpectedLog = "Unhandled log message:";
-        private const string TearDown = "TearDown : ";
+
+        // What the test framework puts in front of the message when a test failed in one of these.
+        private static readonly string[] Places = { "OneTimeSetUp: ", "SetUp : ", "BeforeTest : ", "TearDown : ", "AfterTest : " };
+
         private static readonly string EndedWait = typeof(ThreadInterruptedException).FullName;
 
         // What can stand behind the name of a type in a stack trace: a member, a nested type or type arguments.
@@ -43,6 +46,15 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// Whether a test failed because an error was logged that it did not expect, given the message from the test framework, which can
+        /// be null.
+        /// </summary>
+        public static bool IsLoggedError(string message)
+        {
+            return StartsWith(message ?? "", UnexpectedLog);
+        }
+
+        /// <summary>
         /// Whether a check failed, given the result state, the message and the stack trace from the test framework; the last two
         /// can be null. An exception that the test itself threw counts as a check, and so does one that cannot be traced to the
         /// targets: the test is then not reported as one that checks nothing.
@@ -50,7 +62,7 @@ namespace UniMutation.Editor.Running
         public bool IsCheck(string resultState, string message, string stackTrace)
         {
             // The log guard turns the stack traces of logs off, so nothing tells who logged. Tests hardly ever log errors to check.
-            if (StartsWith(message ?? "", UnexpectedLog))
+            if (IsLoggedError(message))
             {
                 return false;
             }
@@ -85,11 +97,10 @@ namespace UniMutation.Editor.Running
             return true;
         }
 
-        // Also when the message comes from a teardown, which the test framework puts in front.
         private static bool StartsWith(string message, string text)
         {
-            int start = message.StartsWith(TearDown, StringComparison.Ordinal) ? TearDown.Length : 0;
-            return string.CompareOrdinal(message, start, text, 0, text.Length) == 0;
+            string place = Places.FirstOrDefault(name => message.StartsWith(name, StringComparison.Ordinal)) ?? "";
+            return string.CompareOrdinal(message, place.Length, text, 0, text.Length) == 0;
         }
 
         // "  at A.B.Method (System.Int32 x) [0x00000] in A.cs:1" gives "A.B.Method".
