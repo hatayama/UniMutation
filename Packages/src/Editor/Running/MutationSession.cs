@@ -34,6 +34,10 @@ namespace UniMutation.Editor.Running
         private const double AfterWaitSeconds = 1;
         // Tests that failed without a mutant only run again when what has failed them had this many seconds to end.
         private const double SecondChancePatience = 1;
+        // An error that an earlier mutant left behind can stop the test framework, and the new Editor that goes on then takes long to start.
+        // But with much memory in use, a clean-up before each mutant would take as long as the tests. A search does not rest, because it
+        // only cleans up before a round, which has many tests.
+        private const double RestBetweenMutants = 9;
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -65,6 +69,8 @@ namespace UniMutation.Editor.Running
         private SearchRun search;
         private TestSelection selection;
         private bool running;
+        // Whether the tests of the next mutant have already run with it, without a result that counts.
+        private bool runsAgain;
         private bool exiting;
         private string runGuid = "";
         private Stopwatch runClock = new Stopwatch();
@@ -95,7 +101,8 @@ namespace UniMutation.Editor.Running
             Stopwatch clock = Stopwatch.StartNew();
             heartbeat = new Heartbeat(paths.HeartbeatPath, () => clock.Elapsed.TotalSeconds);
             idleWatch = new IdleWatch(switchAccess.ExchangeReached, reachSize, () => clock.Elapsed.TotalSeconds);
-            aftermath = new Aftermath(() => clock.Elapsed.TotalSeconds, new Garbage().Collect);
+            aftermath = new Aftermath(
+                () => clock.Elapsed.TotalSeconds, new Garbage().Collect, state.findUselessTests ? 0 : RestBetweenMutants);
         }
 
         /// <summary>
@@ -187,16 +194,19 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            if (search == null)
+            bool runsFailedAgain = search != null && search.RunsFailedAgain;
+            if (!aftermath.IsOver(runsFailedAgain ? SecondChancePatience : 0))
             {
-                StartNextMutant();
                 return;
             }
 
-            if (aftermath.IsOver(search.RunsFailedAgain ? SecondChancePatience : 0))
+            if (search != null)
             {
                 StartNextRound();
+                return;
             }
+
+            StartNextMutant();
         }
 
         private void StartBaseline()
@@ -403,12 +413,18 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            // Something that an earlier mutant left behind, such as a task that throws later, stops the framework too. The
-            // mutant stays the next one in the plan, and the new Editor runs it first.
-            Debug.Log(LogPrefix + "mutant " + state.currentId + " has no result after other mutants; running it again (" + detail + ")");
+            // Something that an earlier mutant left behind, such as a task that throws later, stops the framework too. The new Editor runs
+            // the mutant first.
+            LeaveInPlan("has no result after other mutants; running it again (" + detail + ")");
+            GoOnInNewEditor("the test framework stopped");
+        }
+
+        // The mutant that has run stays the next one, because the run says nothing about it.
+        private void LeaveInPlan(string reason)
+        {
+            Debug.Log(LogPrefix + "mutant " + state.currentId + " " + reason);
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths, state);
-            GoOnInNewEditor("the test framework stopped");
         }
 
         // The handlers of the project, those of the update and those of the tick, run between two of these each.
@@ -643,7 +659,24 @@ namespace UniMutation.Editor.Running
             OutcomeClassification classification = OutcomeClassifier.Classify(
                 HasFloodedLog, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count);
             string detail = classification.Outcome == RunnerOutcome.LogFlood ? LogFloodDetail() : classification.Detail;
-            RecordAndAdvance(EndMutant(classification.Outcome, tests.Count, passed, classification.GuardKind, detail));
+            MutantResultData ended = EndMutant(classification.Outcome, tests.Count, passed, classification.GuardKind, detail);
+            if (classification.Outcome == RunnerOutcome.Killed && failures.CanBeOfAnotherMutant && !runsAgain)
+            {
+                RunAgain();
+                return;
+            }
+
+            RecordAndAdvance(ended);
+        }
+
+        // Something that an earlier mutant left behind, such as a task that has failed only now, can have logged the errors. It hardly ever
+        // does so twice in a row, so what the tests do the second time counts.
+        private void RunAgain()
+        {
+            LeaveInPlan("failed tests only because errors were logged; running it again");
+            runsAgain = true;
+            aftermath.EndRest();
+            running = false;
         }
 
         private void FinishRound()
@@ -817,6 +850,7 @@ namespace UniMutation.Editor.Running
             state.currentId = SessionState.NothingRunning;
             state.currentCancelReason = "";
             SessionStore.Save(paths, state);
+            runsAgain = false;
             // The next mutant starts on a later update, once the test framework has cleaned this run up.
             running = false;
         }

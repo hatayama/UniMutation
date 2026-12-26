@@ -60,6 +60,7 @@ namespace UniMutation.Editor.Tests.Running
         /// </summary>
         [TestCase("Unhandled log message: '[Error] no'. Use UnityEngine.TestTools.LogAssert.Expect", false)]
         [TestCase("TearDown : Unhandled log message: '[Assert] no'. Use UnityEngine.TestTools.LogAssert.Expect", false)]
+        [TestCase("AfterTest : Unhandled log message: '[Assert] no'. Use UnityEngine.TestTools.LogAssert.Expect", false)]
         [TestCase("Expected log did not appear: [Error] no", true)]
         public void IsCheck_Log(string message, bool expected)
         {

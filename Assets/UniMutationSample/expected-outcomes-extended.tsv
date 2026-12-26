@@ -1,4 +1,11 @@
 relativePath	startLine	startColumn	mutatorName	replacement	catalogStatus	outcome
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	12	9	Block	{}	Pending	Survived
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	13	17	Equality	count < 0	Pending	Survived
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	13	17	Equality	count >= 0	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	13	17	Boolean	!(count > 0)	Pending	Killed
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	14	13	Block	{}	Pending	NoCoverage
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	15	17	Statement	;	Pending	NoCoverage
+Assets/UniMutationSample/ExtendedTarget/SampleJobs.cs	19	47	Arithmetic	number - 0	Pending	Survived
 Assets/UniMutationSample/ExtendedTarget/SampleText.cs	12	59	Bitwise	flags | mask	Pending	Killed
 Assets/UniMutationSample/ExtendedTarget/SampleText.cs	15	9	Block	{}	Pending	Killed
 Assets/UniMutationSample/ExtendedTarget/SampleText.cs	16	13	Assignment	total -= step	Pending	Killed

@@ -59,6 +59,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An error of that kind no longer makes a search for useless tests start a new Editor, nor record a mutant as a runtime error that
   has nothing to do with it. It does so only when the tests that failed without a mutant fail again when they run once more. The
   search also has most of these errors come between two rounds, while no test runs.
+- A mutant no longer counts as killed because of an error that an earlier one left behind, such as one that a background task logs
+  only after its own test has ended. When only a few tests failed with a mutant, and only because an error was logged, its tests run
+  once more, and the second result counts. Such an error could also stop the test framework, and a new Editor had to go on. That
+  happens less often now, because a run has many of these errors come between two mutants.
 - A run no longer ends when Unity crashes before the run has started. The launcher starts Unity again, and gives up after three
   crashes in a row. `dry-run` does the same, and it also waits for a moment when another Editor still has the project open, as
   one does that is just closing. When it gives up, it tells the exit code of Unity.
