@@ -164,6 +164,9 @@ A watchdog launches the Editor and relaunches it when a mutant freezes it, crash
 much memory. The run continues where it stopped, and the mutant that brought the Editor down is
 recorded with the reason.
 
+When the computer goes to sleep, for example because you close a laptop, the time asleep does not count for `--stale-seconds` and
+`--startup-seconds`.
+
 A mutant can also leave a test waiting on the main thread for something that only the main thread can do. `Assert.ThrowsAsync`,
 for example, waits for the task there, and without the exception the task goes on until its first `await` and needs the main
 thread for the rest. The Editor would freeze for good. So a test that waits for longer than `--run-seconds` allows is woken with

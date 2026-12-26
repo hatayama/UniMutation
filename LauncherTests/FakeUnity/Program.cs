@@ -132,6 +132,9 @@ namespace FakeUnity
                     AskForMoreTime(session, 60);
                     Thread.Sleep(8000);
                     return FinishDone(session);
+                case "slow-start":
+                    Thread.Sleep(5000);
+                    return FinishDone(session);
                 case "stale-slow-test":
                     if (count == 1)
                     {
