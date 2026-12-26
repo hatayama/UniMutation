@@ -60,6 +60,24 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The first mutant can freeze the Editor right after the tests have run without mutants. The watchdog would then wait ten minutes
+        /// for nothing. While they run, the file is not written for each of them.
+        /// </summary>
+        [Test]
+        public void StepStarts_AfterUnmeasuredWork_IsWrittenAtOnce()
+        {
+            Heartbeat heartbeat = new Heartbeat(path, () => seconds);
+            heartbeat.StepStarts(Heartbeat.Unmeasured);
+            File.Delete(path);
+
+            heartbeat.StepStarts(Heartbeat.Unmeasured);
+            Assert.That(File.Exists(path), Is.False);
+
+            heartbeat.StepStarts(1);
+            Assert.That(File.ReadAllText(path), Is.EqualTo("1"));
+        }
+
+        /// <summary>
         /// Before the first step no mutant is on that could freeze the Editor, which can still be busy with its own start.
         /// </summary>
         [Test]
