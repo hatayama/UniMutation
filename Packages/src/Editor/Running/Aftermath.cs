@@ -11,22 +11,28 @@ namespace UniMutation.Editor.Running
     {
         private readonly Func<double> seconds;
         private readonly Action collect;
+        private readonly double rest;
         private double startedAt;
+        private double restsUntil;
         private bool isStarted;
         private bool hasCollected;
 
         /// <param name="seconds">Tells the time.</param>
         /// <param name="collect">Finds what nothing uses any more, and has it cleaned up.</param>
-        public Aftermath(Func<double> seconds, Action collect)
+        /// <param name="rest">After a collection, none is made for this many times as long as it took. With 9, they take a tenth of the time
+        /// at most, however much memory is in use.</param>
+        public Aftermath(Func<double> seconds, Action collect, double rest)
         {
             this.seconds = seconds;
             this.collect = collect;
+            this.rest = rest;
         }
 
         /// <summary>
         /// Starts it or goes on with it, once per update. Returns whether it is over, and the next call then starts anew.
         /// </summary>
-        /// <param name="patience">How many seconds the tasks that still run may take to end.</param>
+        /// <param name="patience">How many seconds the tasks that still run may take to end. Only with 0 it can rest, and is over at once then.
+        /// </param>
         public bool IsOver(double patience)
         {
             // Some errors are passed on to the main thread, which logs them only before the next update.
@@ -37,11 +43,19 @@ namespace UniMutation.Editor.Running
                 return true;
             }
 
-            startedAt = isStarted ? startedAt : seconds();
+            double now = seconds();
+            if (!isStarted && patience <= 0 && now < restsUntil)
+            {
+                return true;
+            }
+
+            startedAt = isStarted ? startedAt : now;
             isStarted = true;
-            if (seconds() - startedAt >= patience)
+            if (now - startedAt >= patience)
             {
                 collect();
+                double end = seconds();
+                restsUntil = end + rest * (end - now);
                 hasCollected = true;
             }
 

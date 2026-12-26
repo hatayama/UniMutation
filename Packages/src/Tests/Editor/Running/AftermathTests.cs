@@ -8,6 +8,7 @@ namespace UniMutation.Editor.Tests.Running
     public class AftermathTests
     {
         private double seconds;
+        private double secondsOfCollection;
         private List<double> collections;
         private Aftermath aftermath;
 
@@ -15,8 +16,9 @@ namespace UniMutation.Editor.Tests.Running
         public void SetUp()
         {
             seconds = 100;
+            secondsOfCollection = 0;
             collections = new List<double>();
-            aftermath = new Aftermath(() => seconds, () => collections.Add(seconds));
+            aftermath = new Aftermath(() => seconds, Collect, 4);
         }
 
         /// <summary>
@@ -61,10 +63,52 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(collections, Is.EqualTo(new[] { 101.0, 301.0 }));
         }
 
+        /// <summary>
+        /// After a collection that took a second, none is made for four, because it rests for four times as long as one takes.
+        /// </summary>
+        [Test]
+        public void IsOver_AfterASlowCollection_CollectsAgainOnlyLater()
+        {
+            CollectSlowlyAt100();
+
+            bool[] isOver = new[] { 101, 104.5, 105, 106 }.Select(now => IsOverAt(now, 0)).ToArray();
+
+            Assert.That(isOver, Is.EqualTo(new[] { true, true, false, true }));
+            Assert.That(collections, Is.EqualTo(new[] { 100.0, 105.0 }));
+        }
+
+        /// <summary>
+        /// With patience nothing may be left behind, however long the last collection took.
+        /// </summary>
+        [Test]
+        public void IsOver_WithPatienceAfterASlowCollection_CollectsAgain()
+        {
+            CollectSlowlyAt100();
+
+            bool[] isOver = new[] { 101.0, 102.0, 103.0 }.Select(now => IsOverAt(now, 1)).ToArray();
+
+            Assert.That(isOver, Is.EqualTo(new[] { false, false, true }));
+            Assert.That(collections, Is.EqualTo(new[] { 100.0, 102.0 }));
+        }
+
+        // It takes a second, and it is over with the next update.
+        private void CollectSlowlyAt100()
+        {
+            secondsOfCollection = 1;
+            IsOverAt(100, 0);
+            IsOverAt(101, 0);
+        }
+
         private bool IsOverAt(double now, double patience)
         {
             seconds = now;
             return aftermath.IsOver(patience);
+        }
+
+        private void Collect()
+        {
+            collections.Add(seconds);
+            seconds += secondsOfCollection;
         }
     }
 }

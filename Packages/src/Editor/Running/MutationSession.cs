@@ -34,6 +34,10 @@ namespace UniMutation.Editor.Running
         private const double AfterWaitSeconds = 1;
         // Tests that failed without a mutant only run again when what has failed them had this many seconds to end.
         private const double SecondChancePatience = 1;
+        // An error that an earlier mutant left behind can stop the test framework, and the new Editor that goes on then takes long to start.
+        // But with much memory in use, a clean-up before each mutant would take as long as the tests. A search does not rest, because it
+        // only cleans up before a round, which has many tests.
+        private const double RestBetweenMutants = 9;
 
         private readonly SessionState state;
         private readonly SessionPaths paths;
@@ -95,7 +99,8 @@ namespace UniMutation.Editor.Running
             Stopwatch clock = Stopwatch.StartNew();
             heartbeat = new Heartbeat(paths.HeartbeatPath, () => clock.Elapsed.TotalSeconds);
             idleWatch = new IdleWatch(switchAccess.ExchangeReached, reachSize, () => clock.Elapsed.TotalSeconds);
-            aftermath = new Aftermath(() => clock.Elapsed.TotalSeconds, new Garbage().Collect);
+            aftermath = new Aftermath(
+                () => clock.Elapsed.TotalSeconds, new Garbage().Collect, state.findUselessTests ? 0 : RestBetweenMutants);
         }
 
         /// <summary>
@@ -187,16 +192,19 @@ namespace UniMutation.Editor.Running
                 return;
             }
 
-            if (search == null)
+            bool runsFailedAgain = search != null && search.RunsFailedAgain;
+            if (!aftermath.IsOver(runsFailedAgain ? SecondChancePatience : 0))
             {
-                StartNextMutant();
                 return;
             }
 
-            if (aftermath.IsOver(search.RunsFailedAgain ? SecondChancePatience : 0))
+            if (search != null)
             {
                 StartNextRound();
+                return;
             }
+
+            StartNextMutant();
         }
 
         private void StartBaseline()
