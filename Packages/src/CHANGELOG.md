@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A test that did not run with any of the mutants it reaches is no longer listed as one that detected no mutant. A setup had
   failed with each of them, or they had been stopped with other tests, so nothing was known about it. `summary.md` lists such
   tests apart.
+- A run keeps macOS and Windows from going to sleep by themselves because nobody uses the computer. Closing a laptop still sends it
+  to sleep.
 - The list of the tests that run no mutated code in `summary.md` has one line for a fixture with nothing but such tests. It had
   a line for every test, which made it longer than all the other lists when a run had more tests than those of the target.
 
@@ -91,9 +93,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   own, which goes by the longest such time without mutants.
 - When one test uses up the time that the tests of a mutant have together, the test that starts right after it no longer counts as
   the one that detected the mutant.
-- The watchdog no longer stops the Editor because the computer has slept, as a laptop does when you close it. The mutant that was
-  running counted as a timeout, and so as detected, and a run could end because an Editor that had just been launched seemed not to
-  start. The time asleep no longer counts for `--stale-seconds` and `--startup-seconds`.
+- A run gets over a sleep of the computer, as when you close a laptop. The watchdog took the Editor for a frozen one afterwards and
+  stopped it, and the mutant that was running counted as a timeout, and so as detected. The time asleep no longer counts for
+  `--stale-seconds` and `--startup-seconds`, and what was running runs again, because its tests can seem to hang or fail for that
+  reason alone. A run also ended when Unity did not get over a sleep while it was starting. Now it is launched again.
 
 ## [0.6.0] - 2026-12-24
 
