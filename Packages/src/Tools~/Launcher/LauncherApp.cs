@@ -17,6 +17,7 @@ namespace UniMutation.Launcher
             {
                 LauncherOptions options = LauncherOptions.Parse(args);
                 context = CommandContext.Create(options, output, errors, stop);
+                using StayAwake awake = StayAwake.Begin();
                 switch (options.Command)
                 {
                     case "run":
