@@ -19,6 +19,9 @@ namespace UniMutation.Launcher
         /// <summary>When the computer woke up last, or the start when it has not slept since.</summary>
         public long Latest { get; private set; }
 
+        /// <summary>Whether the computer has slept since the start.</summary>
+        public bool HasSlept { get; private set; }
+
         /// <summary>
         /// Has to be called at each look at the Editor, with the time. Returns how many seconds the computer has slept since the last
         /// look, or 0. It has slept when the look comes much later than planned.
@@ -33,6 +36,7 @@ namespace UniMutation.Launcher
             }
 
             Latest = now;
+            HasSlept = true;
             return pause;
         }
     }

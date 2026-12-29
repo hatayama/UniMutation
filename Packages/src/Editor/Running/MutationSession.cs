@@ -53,6 +53,7 @@ namespace UniMutation.Editor.Running
         private readonly int reachSize;
         private readonly IdleWatch idleWatch;
         private readonly Aftermath aftermath;
+        private readonly Standstill standstill = Standstill.Watch();
         private readonly FailureSource failureSource;
         private readonly RunFailures failures;
         // By the id of each test, its name in the results. When a test starts, the framework numbers the ones that share a name.
@@ -74,6 +75,8 @@ namespace UniMutation.Editor.Running
         private bool exiting;
         private string runGuid = "";
         private Stopwatch runClock = new Stopwatch();
+        // Since the first try to cancel the run.
+        private Stopwatch cancelClock = new Stopwatch();
         private RunDeadline runDeadline;
         private double runLimitSeconds = double.PositiveInfinity;
         // What the tests of the mutant have left. A round has none, as each of its tests has a result, and so a limit, of its own.
@@ -303,6 +306,7 @@ namespace UniMutation.Editor.Running
             }
 
             Debug.Log(LogPrefix + NameOf(id, testNames.Length) + " started");
+            standstill.RunStarts();
             // In a round the mutants are switched on test by test.
             switchAccess.SetActiveId(id == SessionState.Round ? SearchRound.NoMutant : id);
             switchAccess.SetGuardsEnabled(true);
@@ -394,6 +398,13 @@ namespace UniMutation.Editor.Running
             }
 
             string detail = "the test framework stopped before it had the results of the tests: " + message;
+            if (standstill.RunEnds())
+            {
+                DropRun();
+                GoOnInNewEditor("the test framework stopped (" + detail + ")");
+                return;
+            }
+
             if (state.currentId == SessionState.Baseline)
             {
                 throw new FatalSessionException("baseline failed: " + detail);
@@ -419,10 +430,30 @@ namespace UniMutation.Editor.Running
             GoOnInNewEditor("the test framework stopped");
         }
 
-        // The mutant that has run stays the next one, because the run says nothing about it.
+        // Nothing of the run that has ended counts, because the Editor stood still meanwhile. The same tests run again on a later update.
+        private void DropRun()
+        {
+            const string Reason = "ran while the Editor stood still, as when the computer sleeps; running it again";
+            switchAccess.SetActiveId(SearchRound.NoMutant);
+            waitGuard.Off();
+            // Not the recorder, because what the tests have reached still counts: some code only runs once in each Editor.
+            turns = null;
+            if (state.currentId == SessionState.Round)
+            {
+                Debug.Log(LogPrefix + "round " + started + " " + Reason);
+                search.Drop();
+                SaveRound();
+                return;
+            }
+
+            LeaveInPlan(Reason);
+            running = false;
+        }
+
+        // What has run stays the next one, because the run says nothing about it.
         private void LeaveInPlan(string reason)
         {
-            Debug.Log(LogPrefix + "mutant " + state.currentId + " " + reason);
+            Debug.Log(LogPrefix + NameOf(state.currentId, 0) + " " + reason);
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths, state);
         }
@@ -462,7 +493,7 @@ namespace UniMutation.Editor.Running
             {
                 // In a search, a setup that every test shares would make each of them meet its mutants, which takes as long as all
                 // the tests every time and tells nothing about a single one.
-                recorder = new ReachRecorder(reachSize, !state.findUselessTests);
+                recorder = recorder ?? new ReachRecorder(reachSize, !state.findUselessTests);
                 if (state.findUselessTests)
                 {
                     recorder.RanWithoutTests(reachedIdle);
@@ -624,6 +655,12 @@ namespace UniMutation.Editor.Running
             // A cancelled run may still report; its mutant is already recorded.
             if (!running)
             {
+                return;
+            }
+
+            if (standstill.RunEnds())
+            {
+                DropRun();
                 return;
             }
 
@@ -796,10 +833,17 @@ namespace UniMutation.Editor.Running
                 // next Editor records this reason instead of the kill.
                 state.currentCancelReason = reason;
                 SessionStore.Save(paths, state);
+                cancelClock = Stopwatch.StartNew();
             }
 
             if (TestRunnerApi.CancelTestRun(runGuid))
             {
+                if (standstill.RunEnds())
+                {
+                    DropRun();
+                    return;
+                }
+
                 bool flood = reason == SessionState.CancelLogFlood;
                 string outcome = flood ? RunnerOutcome.LogFlood : RunnerOutcome.TimeoutRunDeadline;
                 if (state.currentId == SessionState.Round)
@@ -815,7 +859,8 @@ namespace UniMutation.Editor.Running
             }
 
             // False means the run has not started yet or is already being cancelled; the next update tries again.
-            if (runClock.Elapsed.TotalSeconds > runLimitSeconds + state.runSeconds)
+            // Not by the time of the run, which on Windows is over by hours when the computer has slept.
+            if (cancelClock.Elapsed.TotalSeconds > state.runSeconds)
             {
                 throw new FatalSessionException("CancelTestRun kept returning false for " + NameOf(state.currentId, 0));
             }

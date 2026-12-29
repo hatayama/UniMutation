@@ -50,6 +50,25 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// When the tests run without mutants once more, only the last time counts. The computer can have slept the first time, and a mutant
+        /// that hangs would have as long as that.
+        /// </summary>
+        [Test]
+        public void RunWithoutMutantsAgain_OnlyTheLastOneCounts()
+        {
+            GuardDeadline deadline = new GuardDeadline(Guard);
+            deadline.RunStarted(0, true);
+            deadline.TestStarted("A", 5000);
+            deadline.TestFinished(9000);
+            deadline.RunStarted(9000, true);
+            deadline.TestStarted("A", 9003);
+            deadline.TestFinished(9005);
+
+            Assert.That(deadline.RunStarted(9100, false), Is.EqualTo(9113));
+            Assert.That(deadline.TestStarted("A", 9100), Is.EqualTo(9112));
+        }
+
+        /// <summary>
         /// Only the run without mutants is measured. A mutant that is slow must not give the next ones more time.
         /// </summary>
         [Test]

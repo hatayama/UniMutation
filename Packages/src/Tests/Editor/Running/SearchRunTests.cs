@@ -212,6 +212,34 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// Nothing of a dropped round is kept, whether it had mutants or not, and the next one has the same tests with the same mutants.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Drop_NextRoundIsTheSame(bool hasMutants)
+        {
+            SessionState state = State();
+            SearchRun run = Run(state);
+            if (!hasMutants)
+            {
+                Fail(run, run.StartRoundOrNull());
+            }
+
+            string[] names = run.StartRoundOrNull();
+            List<int> active = names.Select(name => Pass(run, name)).ToList();
+            run.TestFinished(Failed(names[0]), "Entry", null);
+            run.Drop();
+
+            Assert.That((run.ActiveId, run.Running, run.NeedsNewEditor), Is.EqualTo((SearchRound.NoMutant, (RunningMutant)null, false)));
+            Assert.That(state.results, Is.Empty);
+            Assert.That(state.tests.Select(test => test.tried), Is.All.EqualTo(0));
+            string[] again = run.StartRoundOrNull();
+            Assert.That(again, Is.EqualTo(names));
+            Assert.That(again.Select(name => Pass(run, name)), Is.EqualTo(active));
+            Assert.That(active.Any(id => id != SearchRound.NoMutant), Is.EqualTo(hasMutants));
+        }
+
+        /// <summary>
         /// When no mutant has been on yet, none is to blame. The same would happen to the next round, so another Editor has to go on.
         /// </summary>
         [Test]

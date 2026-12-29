@@ -135,6 +135,15 @@ namespace FakeUnity
                 case "slow-start":
                     Thread.Sleep(5000);
                     return FinishDone(session);
+                case "gives-up-at-start":
+                    if (count == 1)
+                    {
+                        // As when a part of Unity has not answered it for too long.
+                        Thread.Sleep(5000);
+                        return 199;
+                    }
+
+                    return FinishDone(session);
                 case "stale-slow-test":
                     if (count == 1)
                     {

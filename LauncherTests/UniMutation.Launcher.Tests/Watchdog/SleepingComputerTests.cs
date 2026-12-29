@@ -47,6 +47,24 @@ namespace UniMutation.Launcher.Tests.Watchdog
             fixture.FakeLaunches.ShouldBe(2);
         }
 
+        /// <summary>
+        /// An Editor that has not started the run says nothing when the computer slept meanwhile, so another one is launched. That one says
+        /// how the run goes on, because the computer has not slept again.
+        /// </summary>
+        [TestMethod]
+        [DataRow("gives-up-at-start", 0)]
+        // It ends before the watchdog has looked at the time.
+        [DataRow("no-heartbeat", 6)]
+        public void Run_EditorDoesNotStartInTheSleep_LaunchesAnotherOne(string fakeCase, int expectedCode)
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+
+            int code = RunWithASleep(fixture, fakeCase);
+
+            code.ShouldBe(expectedCode);
+            fixture.FakeLaunches.ShouldBe(2);
+        }
+
         private static int RunWithASleep(LauncherFixture fixture, string fakeCase)
         {
             fixture.SetEnvironment("FAKE_UNITY_CASE", fakeCase);

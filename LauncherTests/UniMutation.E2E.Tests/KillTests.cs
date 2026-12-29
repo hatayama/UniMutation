@@ -1,11 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -17,8 +13,6 @@ namespace UniMutation.E2E.Tests
         // The state's currentId while the runner tests the code without mutants.
         private const int WithoutMutants = -1;
         private const string SlowVariable = "UNIMUTATION_SAMPLE_SLOW";
-
-        private static readonly Regex AttemptLine = new Regex(@"attempt \d+: pid (\d+),", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// A run killed at once in the middle, entry script, launcher and Editor together as a power cut would, leaves the
@@ -59,7 +53,7 @@ namespace UniMutation.E2E.Tests
                 }
 
                 // Windows offers no public API for a process's children, so the Editor's pid comes from the watchdog's log.
-                int editor = LastEditorPid(output);
+                int editor = RunInProgress.LastEditorPid(output);
                 run.Kill();
                 DateTime killDeadline = DateTime.UtcNow.AddSeconds(30);
                 while (IsRunning(editor) && DateTime.UtcNow < killDeadline)
@@ -117,21 +111,21 @@ namespace UniMutation.E2E.Tests
                 args.AddRange(E2EEnvironment.ExtraArguments());
                 using EntryProcess run = Entry.Start(args);
                 DateTime deadline = DateTime.UtcNow.AddSeconds(300);
-                while (ReadState(project, "currentId") != WithoutMutants && DateTime.UtcNow < deadline && !run.HasExited)
+                while (RunInProgress.ReadState(project, "currentId") != WithoutMutants && DateTime.UtcNow < deadline && !run.HasExited)
                 {
                     Thread.Sleep(100);
                 }
 
-                if (ReadState(project, "currentId") != WithoutMutants)
+                if (RunInProgress.ReadState(project, "currentId") != WithoutMutants)
                 {
                     run.Kill();
                     Assert.Fail("the run was not seen testing the code without mutants:\n" + run.Output());
                 }
 
-                int editor = LastEditorPid(output);
+                int editor = RunInProgress.LastEditorPid(output);
                 run.Kill();
                 WaitForTheEnd(editor);
-                Assert.AreEqual(WithoutMutants, ReadState(project, "currentId"), "the tests without mutants were over when the run was killed");
+                Assert.AreEqual(WithoutMutants, RunInProgress.ReadState(project, "currentId"), "the tests without mutants were over when the run was killed");
 
                 List<string> resume = new List<string> { "resume", "--unity", unity, "--project", project, "--stale-seconds", "20" };
                 resume.AddRange(E2EEnvironment.ExtraArguments());
@@ -179,21 +173,21 @@ namespace UniMutation.E2E.Tests
                 args.AddRange(E2EEnvironment.ExtraArguments());
                 using EntryProcess run = Entry.Start(args);
                 DateTime deadline = DateTime.UtcNow.AddSeconds(300);
-                while (ReadState(project, "currentId") < 0 && DateTime.UtcNow < deadline && !run.HasExited)
+                while (RunInProgress.ReadState(project, "currentId") < 0 && DateTime.UtcNow < deadline && !run.HasExited)
                 {
                     Thread.Sleep(100);
                 }
 
-                if (ReadState(project, "currentId") < 0)
+                if (RunInProgress.ReadState(project, "currentId") < 0)
                 {
                     run.Kill();
                     Assert.Fail("the run was not seen running a mutant:\n" + run.Output());
                 }
 
-                int editor = LastEditorPid(output);
+                int editor = RunInProgress.LastEditorPid(output);
                 Stop(run);
                 WaitForTheEnd(editor);
-                Assert.IsTrue(ReadState(project, "currentId") >= 0, "no mutant was on when the run was stopped");
+                Assert.IsTrue(RunInProgress.ReadState(project, "currentId") >= 0, "no mutant was on when the run was stopped");
 
                 List<string> resume = new List<string> { "resume", "--unity", unity, "--project", project, "--stale-seconds", "20" };
                 resume.AddRange(E2EEnvironment.ExtraArguments());
@@ -256,18 +250,18 @@ namespace UniMutation.E2E.Tests
                 args.AddRange(E2EEnvironment.ExtraArguments());
                 using EntryProcess run = Entry.Start(args);
                 DateTime deadline = DateTime.UtcNow.AddSeconds(300);
-                while (EditorPids(output).Count == 0 && DateTime.UtcNow < deadline && !run.HasExited)
+                while (RunInProgress.EditorPids(output).Count == 0 && DateTime.UtcNow < deadline && !run.HasExited)
                 {
                     Thread.Sleep(100);
                 }
 
-                if (EditorPids(output).Count == 0)
+                if (RunInProgress.EditorPids(output).Count == 0)
                 {
                     run.Kill();
                     Assert.Fail("the run did not launch an Editor:\n" + run.Output());
                 }
 
-                KillAlone(EditorPids(output)[0]);
+                KillAlone(RunInProgress.EditorPids(output)[0]);
                 if (!run.WaitForExit(TimeSpan.FromMinutes(10)))
                 {
                     run.Kill();
@@ -276,7 +270,7 @@ namespace UniMutation.E2E.Tests
 
                 Assert.AreEqual(0, run.ExitCode, "the run exited " + run.ExitCode + ":\n" + run.Output());
                 // It can be launched more than once more, because a killed Editor may take a moment to let go of the project.
-                Assert.AreNotEqual(1, EditorPids(output).Count, "no other Editor was launched");
+                Assert.AreNotEqual(1, RunInProgress.EditorPids(output).Count, "no other Editor was launched");
                 Assert.IsTrue(SampleFiles.HasMutantSwitch(project), "the sample was not prepared");
 
                 EntryResult restore = Entry.Run(new[] { "restore", "--unity", unity, "--project", project }, TimeSpan.FromMinutes(5));
@@ -292,24 +286,7 @@ namespace UniMutation.E2E.Tests
         // -1 until the runner has written its state, which it rewrites after every mutant.
         private static int NextIndex(string project)
         {
-            return ReadState(project, "nextIndex");
-        }
-
-        // A number of the runner's state, or int.MinValue while there is none to read.
-        private static int ReadState(string project, string name)
-        {
-            string state = Path.Combine(SampleFiles.Session(project), "state.json");
-            try
-            {
-                using FileStream stream = new FileStream(state, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using JsonDocument document = JsonDocument.Parse(stream);
-                return document.RootElement.GetProperty(name).GetInt32();
-            }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException
-                || exception is JsonException || exception is KeyNotFoundException)
-            {
-                return name == "nextIndex" ? -1 : int.MinValue;
-            }
+            return RunInProgress.ReadState(project, "nextIndex");
         }
 
         private static void WaitForTheEnd(int editor)
@@ -322,28 +299,6 @@ namespace UniMutation.E2E.Tests
 
             // Resuming or restoring while the Editor still runs would race with it.
             Assert.IsFalse(IsRunning(editor), "the Editor " + editor + " is still alive after the kill");
-        }
-
-        private static int LastEditorPid(string output)
-        {
-            List<int> editors = EditorPids(output);
-            Assert.AreNotEqual(0, editors.Count, "no Editor launch in the watchdog's log in " + output);
-            return editors[editors.Count - 1];
-        }
-
-        // The Editors that the watchdog has launched, in order.
-        private static List<int> EditorPids(string output)
-        {
-            string log = Path.Combine(output, "watchdog.log");
-            if (!File.Exists(log))
-            {
-                return new List<int>();
-            }
-
-            // The watchdog appends to its log while this reads it; on Windows a plain read would lock it out.
-            using FileStream stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using StreamReader reader = new StreamReader(stream);
-            return AttemptLine.Matches(reader.ReadToEnd()).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
         }
 
         // Without the processes it started, as when it crashes.

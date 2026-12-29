@@ -122,6 +122,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// Ends a round whose results say nothing. Its tests run again in a later one.
+        /// </summary>
+        public void Drop()
+        {
+            EndRound();
+        }
+
+        /// <summary>
         /// Ends a round that had to be stopped. The mutant that is on is recorded with <paramref name="outcome"/>, the tests that have ended keep
         /// their results, and those that were still to come run in a later round.
         /// </summary>
@@ -162,6 +170,11 @@ namespace UniMutation.Editor.Running
             SearchProgress.Add(state, search.Record(round, ended));
             SearchProgress.AddFailedWithoutMutants(state, search.FailedWithoutMutants, search.IsEditorBroken);
             NeedsNewEditor = search.IsEditorBroken;
+            EndRound();
+        }
+
+        private void EndRound()
+        {
             round = null;
             run = null;
             results = null;
