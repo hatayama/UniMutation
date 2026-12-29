@@ -14,8 +14,9 @@ namespace UniMutation.Launcher
     /// <remarks>
     /// Exit codes: 0 the runner wrote its done marker, or the target was prepared and the settings stop there; 2 three
     /// launches in a row made no progress; 4 the runner stopped with a fatal error; 6 the Editor did not start the
-    /// runner, three times in a row when it crashed or mutants had already run; 7 the project's files could not be restored;
-    /// 130 it was asked to stop. On 2, 4 and 6 the project's files are restored first, and on 130 when the session cannot go on.
+    /// runner, three times in a row when it crashed or mutants had already run, not counting the times when the computer
+    /// slept meanwhile; 7 the project's files could not be restored; 130 it was asked to stop. On 2, 4 and 6 the project's
+    /// files are restored first, and on 130 when the session cannot go on.
     /// </remarks>
     internal sealed class Watchdog
     {
@@ -91,6 +92,7 @@ namespace UniMutation.Launcher
                 }
 
                 long startedAt = unixSeconds();
+                WakeTime wake = new WakeTime(startedAt);
                 Process? editor = Launch(attemptLog);
                 if (editor == null)
                 {
@@ -107,9 +109,11 @@ namespace UniMutation.Launcher
                 using (editor)
                 {
                     log.Line("attempt " + attempt + ": pid " + editor.Id + ", results " + before);
-                    reason = Watch(editor, startedAt, out seenHeartbeat);
+                    reason = Watch(editor, startedAt, wake, out seenHeartbeat);
                     editor.WaitForExit();
                     code = editor.ExitCode;
+                    // It can have ended right after the computer woke up.
+                    LookAtTheTime(wake);
                 }
 
                 // An Editor that writes its heartbeat and ends within one poll is gone before the loop has looked.
@@ -186,6 +190,14 @@ namespace UniMutation.Launcher
 
                 // Every launch after the preparing one writes a heartbeat before it runs anything, so none means it never started.
                 log.Line("the runner did not start");
+                if (wake.HasSlept && !IsHalfPrepared(after))
+                {
+                    // Unity gives up when a part of it has not answered for too long, and a sleep can look like that.
+                    log.Line("the computer slept meanwhile -> launch again");
+                    lockRetried = false;
+                    continue;
+                }
+
                 noProgress++;
                 // Unity aborts, which looks like a crash, when the project is open in another Editor. That one stays open however often
                 // this one is launched.
@@ -217,9 +229,31 @@ namespace UniMutation.Launcher
             }
 
             // An Editor that cannot compile the project ends with a code of its own, and would do so again. A crash can be over with
-            // the next launch, but one in the middle of the preparation leaves files half changed, which the next Editor refuses.
-            bool halfPrepared = recorded < 0 && File.Exists(session.ManifestPath);
-            return crashed && !halfPrepared;
+            // the next launch.
+            return crashed && !IsHalfPrepared(recorded);
+        }
+
+        /// <summary>
+        /// Whether an Editor has ended in the middle of the preparation. That leaves files half changed, which the next Editor refuses.
+        /// </summary>
+        private bool IsHalfPrepared(int recorded)
+        {
+            return recorded < 0 && File.Exists(session.ManifestPath);
+        }
+
+        /// <summary>
+        /// Returns the time now. Has to be called at each look at the Editor.
+        /// </summary>
+        private long LookAtTheTime(WakeTime wake)
+        {
+            long now = unixSeconds();
+            long slept = wake.Look(now);
+            if (slept > 0)
+            {
+                log.Line("nothing ran for " + slept + "s, as when the computer sleeps; the time limits start again");
+            }
+
+            return now;
         }
 
         private string AttemptLogPath(int attempt)
@@ -251,11 +285,10 @@ namespace UniMutation.Launcher
         /// <summary>
         /// Polls the Editor until it ends or is killed, and returns why it ended: exited, startup-timeout, stale, memory or stopped.
         /// </summary>
-        private string Watch(Process editor, long startedAt, out bool seenHeartbeat)
+        private string Watch(Process editor, long startedAt, WakeTime wake, out bool seenHeartbeat)
         {
             seenHeartbeat = false;
             long doneAt = 0;
-            WakeTime wake = new WakeTime(startedAt);
             while (!WaitForExit(editor))
             {
                 if (stop.IsRequested)
@@ -264,13 +297,7 @@ namespace UniMutation.Launcher
                     return "stopped";
                 }
 
-                long now = unixSeconds();
-                long slept = wake.Look(now);
-                if (slept > 0)
-                {
-                    log.Line("nothing ran for " + slept + "s, as when the computer sleeps; the time limits start again");
-                }
-
+                long now = LookAtTheTime(wake);
                 if (File.Exists(session.DonePath))
                 {
                     doneAt = doneAt == 0 ? now : doneAt;

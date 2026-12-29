@@ -19,6 +19,7 @@ namespace UniMutation.Launcher.Tests
 
             slept.ShouldBe(new long[] { 0, 0, 0, 0 });
             wake.Latest.ShouldBe(100);
+            wake.HasSlept.ShouldBeFalse();
         }
 
         /// <summary>
@@ -34,6 +35,7 @@ namespace UniMutation.Launcher.Tests
             wake.Latest.ShouldBe(702);
             wake.Look(704).ShouldBe(0);
             wake.Latest.ShouldBe(702);
+            wake.HasSlept.ShouldBeTrue();
             wake.Look(1704).ShouldBe(1000);
             wake.Latest.ShouldBe(1704);
         }
