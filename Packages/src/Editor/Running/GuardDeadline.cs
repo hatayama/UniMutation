@@ -37,9 +37,15 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public long LongestWithoutMutant { get; private set; }
 
-        /// <param name="withoutMutant">The run measures how long everything takes.</param>
+        /// <param name="withoutMutant">The run measures how long everything takes. What an earlier one has measured no longer counts.</param>
         public long RunStarted(long now, bool withoutMutant)
         {
+            if (withoutMutant)
+            {
+                longestOfTest.Clear();
+                longestBetweenTests = 0;
+            }
+
             hasNoMutant = withoutMutant;
             since = now;
             return BetweenTests(now);
