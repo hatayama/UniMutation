@@ -64,6 +64,44 @@ static class Untouched
         }
 
         /// <summary>
+        /// In a source that changed, only the mutants of the members whose code changed are to run. The others stay in the list and
+        /// say why they do not run, and a loop outside the changed members still has its guard, since a mutant can make it run
+        /// forever.
+        /// </summary>
+        [TestMethod]
+        public void Generate_SinceWithOneMemberChanged_RunsOnlyItsMutants()
+        {
+            PrepareRequest request = Request();
+            string path = request.Targets[0].SourceFiles.Single(source => source.EndsWith("Untouched.cs"));
+            File.WriteAllText(path, Untouched.TrimEnd('}') + "\n    // new\n    public static int New(int a) { return a * 2; }\n}");
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Single(mutant => mutant.Status == "Pending").OriginalText.ShouldBe("a * 2");
+            result.Mutants.Where(mutant => mutant.Status != "Pending").Select(mutant => mutant.Status + ": " + mutant.StatusReason).Distinct()
+                .ShouldBe(new[] { "Ignored: not changed since the revision" });
+            result.Mutants.Count.ShouldBeGreaterThan(2);
+            result.ChangedFiles.ShouldBe(new[] { "Assets/Target/Untouched.cs" });
+            result.ModifiedFiles.ShouldHaveSingleItem().NewText.ShouldContain("MutantSwitch.LoopTick()");
+        }
+
+        /// <summary>
+        /// A source in which only comments changed has nothing to run, and stays as it is.
+        /// </summary>
+        [TestMethod]
+        public void Generate_SinceWithOnlyACommentChanged_HasNothingToRun()
+        {
+            PrepareRequest request = Request();
+            File.AppendAllText(request.Targets[0].SourceFiles[0], "// new");
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.ShouldAllBe(mutant => mutant.Status == "Ignored");
+            result.ModifiedFiles.ShouldBeEmpty();
+            result.ChangedFiles.ShouldBe(new[] { ChangedPath });
+        }
+
+        /// <summary>
         /// With a revision and nothing changed since it, there are no mutants, instead of those of every source.
         /// </summary>
         [TestMethod]

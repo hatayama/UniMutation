@@ -35,7 +35,7 @@ namespace UniMutation.Worker.Reporting
             bool onlyChanges = input.Since.Length > 0;
             if (onlyChanges)
             {
-                builder.Append("- Only the files changed since: ").Append(InlineCode(input.Since)).Append('\n');
+                builder.Append("- Only what changed since: ").Append(InlineCode(input.Since)).Append('\n');
             }
 
             if (input.Exclude.Length > 0)

@@ -21,6 +21,9 @@ namespace UniMutation.Worker.Generation
         /// <summary>The status reason of a mutant ignored because its code runs once, during type initialization.</summary>
         public const string StaticReason = "static context: evaluated once";
 
+        /// <summary>The status reason of a mutant that does not run because its code did not change since the request's revision.</summary>
+        public const string NotChangedReason = "not changed since the revision";
+
         /// <summary>
         /// Builds the record for <paramref name="mutant"/>. Its position is taken from the original source, 1-based,
         /// with the end exclusive.

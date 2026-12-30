@@ -17,7 +17,7 @@ namespace UniMutation.Worker.Protocol
         public string[] MutatorTypes { get; set; } = Array.Empty<string>();
 
         /// <summary>
-        /// A git revision, to mutate only the sources changed since the current branch left it, or "" to mutate all.
+        /// A git revision, to mutate only what changed since the current branch left it, or "" to mutate all.
         /// </summary>
         public string Since { get; set; } = "";
 

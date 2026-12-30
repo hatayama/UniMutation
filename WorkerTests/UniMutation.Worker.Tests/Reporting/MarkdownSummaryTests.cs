@@ -397,7 +397,7 @@ namespace UniMutation.Worker.Tests.Reporting
 
             string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
 
-            summary.ShouldContain("- Only the files changed since: `origin/main`\n");
+            summary.ShouldContain("- Only what changed since: `origin/main`\n");
             Section(summary, "## Changed files").ShouldBe("- `Assets/A.cs`\n- `Assets/B.cs`");
             summary.ShouldNotContain("## Tests that detected no mutant");
             summary.ShouldNotContain("## Tests that run no mutated code");
