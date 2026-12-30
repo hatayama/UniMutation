@@ -132,8 +132,8 @@ public class MutantPlacerTests : TestBase
     }
 
     [TestMethod]
-    [DataRow("void TestClass(){ void LocalFunction() => Value-='a';}", "void TestClass(){ void LocalFunction() {Value-='a';};}}")]
-    [DataRow("void TestClass(){ int LocalFunction() => 4;}", "void TestClass(){ int LocalFunction() {return 4;};}")]
+    [DataRow("void TestClass(){ void LocalFunction() => Value-='a';}", "void TestClass(){ void LocalFunction() {Value-='a';}}}")]
+    [DataRow("void TestClass(){ int LocalFunction() => 4;}", "void TestClass(){ int LocalFunction() {return 4;}}")]
     public void ShouldConvertExpressionBodyBackLocalFunctionAndForth(string original, string injected)
     {
         var source = $"class Test {{{original}}}";

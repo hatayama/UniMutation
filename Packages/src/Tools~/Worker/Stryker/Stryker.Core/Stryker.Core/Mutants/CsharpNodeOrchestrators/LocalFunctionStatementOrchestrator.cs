@@ -25,6 +25,14 @@ internal class LocalFunctionStatementOrchestrator : BaseFunctionOrchestrator<Loc
     }
 
     protected override LocalFunctionStatementSyntax SwitchToThisBodies(LocalFunctionStatementSyntax node, BlockSyntax blockBody,
-        ExpressionSyntax expressionBody) => node.WithBody(blockBody).WithExpressionBody(expressionBody is null ? null : SyntaxFactory.ArrowExpressionClause(expressionBody));
+        ExpressionSyntax expressionBody)
+    {
+        if (expressionBody is null)
+        {
+            // unlike a member, a local function is followed by statements, so a semicolon that stays is read as an empty one
+            return node.WithBody(blockBody).WithExpressionBody(null).WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.None));
+        }
 
+        return node.WithBody(null).WithExpressionBody(SyntaxFactory.ArrowExpressionClause(expressionBody)).WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken));
+    }
 }

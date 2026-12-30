@@ -98,6 +98,10 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     that gets a getter with a body has no semicolon token, as a method that gets a body has none. Upstream leaves a
     missing one, which the parser does not make from the text, for the same reason as change 9.
 
+14. `Stryker.Core/Stryker.Core/Mutants/CsharpNodeOrchestrators/LocalFunctionStatementOrchestrator.cs`: a local function
+    that gets a body in braces has no semicolon token, for the same reason as change 13. Upstream leaves the one of the
+    expression, which the parser reads as an empty statement after the function.
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.
@@ -143,6 +147,9 @@ After the changes below, 448 test cases remain (447 run; 1 is ignored upstream).
   expected no mutant there only because of the `MathMutator` check fixed in change 10.
 - `CsharpMutantOrchestratorTests.ShouldMutateChainedMutations`: the expected output has the replacement
   `value != null || !flag1` of mutant 5 in parentheses, which change 12 adds because it sits under `&&`.
+- `CsharpMutantOrchestratorTests.ShouldMutateExpressionBodiedLocalFunction` and
+  `MutantPlacerTests.ShouldConvertExpressionBodyBackLocalFunctionAndForth`: the expected output has no semicolon after the
+  body of the local function, which change 14 drops.
 
 ### Tests not ported
 
