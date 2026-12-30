@@ -9,12 +9,13 @@ namespace UniMutation.Worker.Generation
     internal sealed class GenerationResult
     {
         public GenerationResult(IReadOnlyList<MutantRecord> mutants, IReadOnlyList<ModifiedFile> modifiedFiles,
-            IReadOnlyList<GeneratedSwitch> switches, IReadOnlyList<string> changedFiles)
+            IReadOnlyList<GeneratedSwitch> switches, IReadOnlyList<string> changedFiles, MissedRecord missed)
         {
             Mutants = mutants;
             ModifiedFiles = modifiedFiles;
             Switches = switches;
             ChangedFiles = changedFiles;
+            Missed = missed;
         }
 
         /// <summary>Mutants in id order.</summary>
@@ -31,5 +32,8 @@ namespace UniMutation.Worker.Generation
         /// Empty without a revision.
         /// </summary>
         public IReadOnlyList<string> ChangedFiles { get; }
+
+        /// <summary>What became of the mutants of the request's earlier report. All zero without one.</summary>
+        public MissedRecord Missed { get; }
     }
 }

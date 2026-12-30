@@ -28,6 +28,11 @@ namespace UniMutation.Editor.Protocol
         /// </summary>
         public string exclude;
 
+        /// <summary>
+        /// The folder of an earlier report, to run only the mutants that no test detected there, or "" to run all.
+        /// </summary>
+        public string onlyMissed;
+
         /// <summary>True to only list the mutants without changing any file.</summary>
         public bool dryRun;
 

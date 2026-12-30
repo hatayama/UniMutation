@@ -52,8 +52,8 @@ namespace UniMutation.Editor.Preparation
         /// <summary>
         /// Mutates the target for a run: the worker rewrites the sources and adds the switch, and the session state is
         /// saved with the mutants to run. The mutated code is compiled only when the Editor is launched again.
-        /// Returns that state. When the run is limited to the changes since a revision and these have no mutant to run,
-        /// its plan is empty, no source is changed and the state is not saved, since there is nothing to launch again for.
+        /// Returns that state. When the run is limited, to the changes since a revision or to what an earlier run missed,
+        /// and there is no mutant to run, its plan is empty, no source is changed and the state is not saved, since there is nothing to launch again for.
         /// </summary>
         /// <exception cref="PrepareFailedException">The target or tests are wrong, the worker failed, or the whole target
         /// has no mutant to run.</exception>
@@ -68,7 +68,8 @@ namespace UniMutation.Editor.Preparation
             File.WriteAllText(paths.PrepareRequestPath, JsonUtility.ToJson(request, true));
             WorkerProcessResult result = worker.Prepare(paths.PrepareRequestPath, paths.PrepareResponsePath);
             bool noMutants = result.ExitCode == NoMutantsExitCode;
-            if (noMutants && options.Since.Length == 0)
+            bool isLimited = options.Since.Length > 0 || options.OnlyMissed.Length > 0;
+            if (noMutants && !isLimited)
             {
                 throw new PrepareFailedException("no mutants to run in " + string.Join(", ", options.RequireTargets()));
             }
@@ -100,6 +101,8 @@ namespace UniMutation.Editor.Preparation
                 findUselessTests = options.FindUselessTests,
                 since = options.Since,
                 changedFiles = response.changedFiles,
+                onlyMissed = options.OnlyMissed,
+                missed = response.missed,
                 exclude = options.Exclude,
                 switches = response.switches,
                 plan = plan,
@@ -123,6 +126,7 @@ namespace UniMutation.Editor.Preparation
                     .ToArray(),
                 mutatorTypes = options.Mutators.ToArray(),
                 since = options.Since,
+                onlyMissed = options.OnlyMissed,
                 exclude = options.Exclude,
                 dryRun = dryRun,
                 sessionDirectory = paths.SessionDirectory,

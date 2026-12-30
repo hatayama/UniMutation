@@ -28,6 +28,12 @@ namespace UniMutation.Worker.Protocol
         /// <summary>The regular expression for the sources that were not mutated, or "" when none were left out.</summary>
         public string Exclude { get; set; } = "";
 
+        /// <summary>The folder of the earlier report whose missed mutants the run was limited to, or "" when it was not.</summary>
+        public string OnlyMissed { get; set; } = "";
+
+        /// <summary>What became of the mutants of that report.</summary>
+        public MissedRecord Missed { get; set; } = new MissedRecord();
+
         /// <summary>The run only looked for tests that never fail, and stopped using a test once it had failed.</summary>
         public bool FindUselessTests { get; set; }
 

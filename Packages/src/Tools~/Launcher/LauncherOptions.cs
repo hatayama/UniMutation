@@ -31,6 +31,8 @@ namespace UniMutation.Launcher
 
         public string? Since { get; private set; }
 
+        public string? OnlyMissed { get; private set; }
+
         public string? Exclude { get; private set; }
 
         public string? TestFilter { get; private set; }
@@ -91,6 +93,17 @@ namespace UniMutation.Launcher
             if (options.FindUselessTests && options.Since != null)
             {
                 throw new UsageException("--find-useless-tests needs the whole target, so it cannot be used with --since");
+            }
+
+            if (options.FindUselessTests && options.OnlyMissed != null)
+            {
+                throw new UsageException("--find-useless-tests needs the whole target, so it cannot be used with --only-missed");
+            }
+
+            // Every missed mutant in a file that did not change would count as not found.
+            if (options.Since != null && options.OnlyMissed != null)
+            {
+                throw new UsageException("--only-missed cannot be used with --since");
             }
 
             return options;
@@ -167,6 +180,14 @@ namespace UniMutation.Launcher
                     }
 
                     Since = value;
+                    break;
+                case "--only-missed":
+                    if (value.Length == 0)
+                    {
+                        throw new UsageException("--only-missed needs the output folder of an earlier run");
+                    }
+
+                    OnlyMissed = value;
                     break;
                 // The Editor checks the expressions, as they are for its own regular expression engine.
                 case "--exclude":

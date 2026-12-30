@@ -174,6 +174,19 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
+        /// -uniMutationOnlyMissed gives the folder of the earlier report, which has to be absolute as the Editor does not run in the
+        /// user's folder; without it there is none.
+        /// </summary>
+        [Test]
+        public void Parse_OnlyMissed_IsTheFolderOrEmpty()
+        {
+            Assert.That(CommandLineOptions.Parse(new[] { "-uniMutationOnlyMissed", Output }).OnlyMissed, Is.EqualTo(Output));
+            Assert.That(CommandLineOptions.Parse(new[] { "-batchmode" }).OnlyMissed, Is.Empty);
+            ArgumentException error = Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(new[] { "-uniMutationOnlyMissed", "reports/run" }));
+            Assert.That(error.Message, Is.EqualTo("--only-missed must be an absolute path: 'reports/run'."));
+        }
+
+        /// <summary>
         /// -uniMutationExclude gives the regular expression for the files that are not mutated; without it there is none.
         /// </summary>
         [Test]

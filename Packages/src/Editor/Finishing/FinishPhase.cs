@@ -30,6 +30,8 @@ namespace UniMutation.Editor.Finishing
                 testFilters = state.testFilters,
                 since = state.since,
                 changedFiles = state.changedFiles,
+                onlyMissed = state.onlyMissed,
+                missed = state.missed,
                 exclude = state.exclude,
                 findUselessTests = state.findUselessTests,
                 triedLimit = state.findUselessTests ? UselessTestSearch.EnoughMutants : 0,

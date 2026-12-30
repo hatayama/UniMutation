@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `--only-missed <REPORT_FOLDER>` runs only the mutants that no test detected in an earlier run, to show whether new tests detect
+  them. It finds them again when the code around them has changed, and lists those it does not find.
+
 ### Fixed
 
 - A local function written as an expression that assigns, such as `void Note(bool value) => seen |= value;`, or that declares a

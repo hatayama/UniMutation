@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,7 +9,7 @@ namespace UniMutation.Worker.Reporting
 {
     /// <summary>
     /// Writes the mutants as a tab-separated table with a fixed set of 12 columns, one mutant per line, for scripts
-    /// that compare runs by column number.
+    /// that compare runs by column number, and reads such a table of an earlier run.
     /// </summary>
     internal static class OutcomesTsv
     {
@@ -39,6 +40,43 @@ namespace UniMutation.Worker.Reporting
                 mutant.Reported.Status,
                 mutant.Reported.StatusReason,
                 mutant.Reported.KilledBy.Count.ToString())));
+        }
+
+        /// <summary>
+        /// Reads the mutants of <paramref name="text"/>, a table as <see cref="FormatOutcomes"/> writes it, with where they were,
+        /// what they changed and the status the report showed. Returns null when it is no such table.
+        /// </summary>
+        public static IReadOnlyList<ReportedMutant>? ParseOrNull(string text)
+        {
+            string[][] rows = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('\t')).ToArray();
+            if (rows.Length == 0 || !rows[0].SequenceEqual(Header) || rows.Any(row => row.Length != Header.Length))
+            {
+                return null;
+            }
+
+            List<ReportedMutant> mutants = new List<ReportedMutant>();
+            foreach (string[] row in rows.Skip(1))
+            {
+                if (!int.TryParse(row[0], out int id) || !int.TryParse(row[2], out int line) || !int.TryParse(row[3], out int column))
+                {
+                    return null;
+                }
+
+                MutantRecord mutant = new MutantRecord
+                {
+                    Id = id,
+                    RelativePath = Unescape(row[1]),
+                    StartLine = line,
+                    StartColumn = column,
+                    MutatorName = Unescape(row[4]),
+                    OriginalText = Unescape(row[5]),
+                    Replacement = Unescape(row[6]),
+                    Status = Unescape(row[7]),
+                };
+                mutants.Add(new ReportedMutant(mutant, null, new ReportedStatus(Unescape(row[9]), Unescape(row[10]), Array.Empty<string>())));
+            }
+
+            return mutants;
         }
 
         private static string[] Row(MutantRecord mutant, string outcome, string reportStatus, string statusReason, string killedByCount)
@@ -72,6 +110,32 @@ namespace UniMutation.Worker.Reporting
         private static string Escape(string value)
         {
             return value.Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\n", "\\n").Replace("\r", "\\r");
+        }
+
+        // One character after the other: replacing the escapes in turn would take an escaped backslash in front of an n for a
+        // line break.
+        private static string Unescape(string value)
+        {
+            StringBuilder builder = new StringBuilder(value.Length);
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (value[i] != '\\' || i + 1 == value.Length)
+                {
+                    builder.Append(value[i]);
+                    continue;
+                }
+
+                i++;
+                builder.Append(value[i] switch
+                {
+                    't' => '\t',
+                    'n' => '\n',
+                    'r' => '\r',
+                    _ => value[i],
+                });
+            }
+
+            return builder.ToString();
         }
     }
 }

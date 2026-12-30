@@ -14,6 +14,8 @@ namespace UniMutation.Launcher.Commands
     {
         public const string ExecuteMethod = "UniMutation.Editor.UniMutationCommand.Run";
 
+        private const string OutcomesFileName = "outcomes.tsv";
+
         // A closing Editor that is still there after this long is left to the watchdog's project lock retry.
         private static readonly TimeSpan WaitForPidLimit = TimeSpan.FromSeconds(120);
 
@@ -119,6 +121,26 @@ namespace UniMutation.Launcher.Commands
         public string DefaultOutput()
         {
             return Path.Combine(ProjectRoot, "Library", "UniMutation", "reports", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        }
+
+        /// <summary>
+        /// The absolute path of the earlier report whose missed mutants are to run, relative to the current folder when given
+        /// relative, or null when the option is not given. Refuses a folder without a report, before an Editor is launched for it.
+        /// </summary>
+        public string? EarlierReport()
+        {
+            if (Options.OnlyMissed == null)
+            {
+                return null;
+            }
+
+            string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Options.OnlyMissed));
+            if (!File.Exists(Path.Combine(folder, OutcomesFileName)))
+            {
+                throw new UsageException("--only-missed needs the output folder of a finished run, with its " + OutcomesFileName + ": " + folder);
+            }
+
+            return folder;
         }
 
         /// <summary>

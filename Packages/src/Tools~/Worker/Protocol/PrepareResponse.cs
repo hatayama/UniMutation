@@ -22,5 +22,8 @@ namespace UniMutation.Worker.Protocol
         /// The sources changed since the request's revision, relative to the project with '/'. Empty without a revision.
         /// </summary>
         public string[] ChangedFiles { get; set; } = Array.Empty<string>();
+
+        /// <summary>What became of the mutants of the request's earlier report. All zero without one.</summary>
+        public MissedRecord Missed { get; set; } = new MissedRecord();
     }
 }

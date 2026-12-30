@@ -131,8 +131,8 @@ namespace UniMutation.Editor
                 return;
             }
 
-            // Only a run on the changes since a revision comes here. It finishes as a run with no mutants instead of failing:
-            // in CI most branches leave the target alone, and that is no reason for the check to fail.
+            // Only a run on the changes since a revision, or on what an earlier run missed, comes here. It finishes as a run with no
+            // mutants instead of failing: in CI most branches leave the target alone, and that is no reason for the check to fail.
             Heartbeat heartbeat = new Heartbeat(paths.HeartbeatPath, () => EditorApplication.timeSinceStartup);
             FinishPhase.Run(prepared, paths, WorkerClient.FromCommandFile(paths.WorkerCommandPath), heartbeat);
             EditorApplication.Exit(RunnerExitCodes.Success);

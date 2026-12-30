@@ -64,6 +64,12 @@ namespace UniMutation.Editor.Session
         /// <summary>The regular expression for the sources that are not mutated, or "" when none are left out.</summary>
         public string exclude = "";
 
+        /// <summary>The folder of the earlier report whose missed mutants the run is limited to, or "" when it is not.</summary>
+        public string onlyMissed = "";
+
+        /// <summary>What became of the mutants of that report.</summary>
+        public MissedData missed = new MissedData();
+
         /// <summary>The generated switches: one for every target with a mutant to run.</summary>
         public SwitchData[] switches = Array.Empty<SwitchData>();
 

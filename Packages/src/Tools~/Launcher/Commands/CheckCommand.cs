@@ -15,6 +15,7 @@ namespace UniMutation.Launcher.Commands
                 return context.RefuseExistingSession();
             }
 
+            context.EarlierReport();
             context.PrepareOutput(false);
             context.Out.WriteLine("uni-mutation: ready");
             return ExitCodes.Done;
