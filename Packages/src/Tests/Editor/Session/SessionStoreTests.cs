@@ -55,6 +55,7 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.missed.cannotRun, Is.EqualTo(1));
             Assert.That(loaded.missed.notFound.Single().originalText, Is.EqualTo("a + b"));
             Assert.That(loaded.exclude, Is.EqualTo("/Generated/"));
+            Assert.That(loaded.excludeCode, Is.EqualTo("^Log"));
             Assert.That(loaded.switches.Single().assemblyName, Is.EqualTo("Core"));
             Assert.That(loaded.switches.Single().typeName, Is.EqualTo("UniMutation.Generated.MutantSwitch"));
             Assert.That(loaded.plan, Is.EqualTo(new[] { 2, 5, 9 }));
@@ -257,6 +258,7 @@ namespace UniMutation.Editor.Tests.Session
                 onlyMissed = "/p/reports/1",
                 missed = new MissedData { earlier = 3, cannotRun = 1, notFound = new[] { new MutantRecordData { originalText = "a + b" } } },
                 exclude = "/Generated/",
+                excludeCode = "^Log",
                 switches = new[] { new SwitchData { assemblyName = "Core", typeName = "UniMutation.Generated.MutantSwitch" } },
                 plan = new List<int> { 2, 5, 9 },
                 nextIndex = 1,

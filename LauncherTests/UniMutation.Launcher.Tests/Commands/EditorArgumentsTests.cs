@@ -110,20 +110,22 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
-        /// --exclude reaches the Editor of a run and of a dry run as one argument, whatever characters the regular expression
-        /// has, and without it the Editor gets none.
+        /// --exclude and --exclude-code reach the Editor of a run and of a dry run as one argument each, whatever characters the
+        /// regular expression has, and without them the Editor gets none.
         /// </summary>
         [TestMethod]
-        [DataRow("run")]
-        [DataRow("dry-run")]
-        public void Exclude_IsPassedToTheEditor(string command)
+        [DataRow("run", "--exclude", "-uniMutationExclude")]
+        [DataRow("dry-run", "--exclude", "-uniMutationExclude")]
+        [DataRow("run", "--exclude-code", "-uniMutationExcludeCode")]
+        [DataRow("dry-run", "--exclude-code", "-uniMutationExcludeCode")]
+        public void Exclude_IsPassedToTheEditor(string command, string option, string editorOption)
         {
             const string Exclude = @"/Generated Code/|\.g\.cs$";
-            string[] with = EditorArguments(command, "--exclude", Exclude);
+            string[] with = EditorArguments(command, option, Exclude);
             string[] without = EditorArguments(command);
 
-            with[Array.IndexOf(with, "-uniMutationExclude") + 1].ShouldBe(Exclude);
-            without.ShouldNotContain("-uniMutationExclude");
+            with[Array.IndexOf(with, editorOption) + 1].ShouldBe(Exclude);
+            without.ShouldNotContain(editorOption);
         }
 
         /// <summary>

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `--only-missed <REPORT_FOLDER>` runs only the mutants that no test detected in an earlier run, to show whether new tests detect
   them. It finds them again when the code around them has changed, and lists those it does not find.
+- `--exclude-code <REGEX>` leaves out the statements that match, such as calls of a logger, for which no tests are wanted.
 
 ### Changed
 

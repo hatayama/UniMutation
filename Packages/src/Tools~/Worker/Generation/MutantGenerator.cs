@@ -18,7 +18,7 @@ namespace UniMutation.Worker.Generation
     /// Entry point of mutant generation: from the sources of the target assemblies to the mutants and the rewritten sources
     /// that compile with the switches, with guards in place. A request with a revision gets mutants only in the sources
     /// changed since it, of which only those in the changed members are to run, and one with an expression to exclude gets none
-    /// in the sources that match. One with an earlier report gets all the mutants of the files where that run missed some, but
+    /// in the sources that match. With an expression for code, the mutants of the statements that match are not to run. One with an earlier report gets all the mutants of the files where that run missed some, but
     /// only the missed ones are to run. It only reads files; writing them is the caller's job.
     /// </summary>
     internal static class MutantGenerator
@@ -26,7 +26,7 @@ namespace UniMutation.Worker.Generation
         private const int ReportedErrorCount = 20;
 
         /// <exception cref="InvalidRequestException">The request names missing files, has bad settings or a revision git cannot
-        /// compare with, excludes sources with an expression that none matches, names a folder without a report, or a switch file
+        /// compare with, excludes sources or code with an expression that none matches, names a folder without a report, or a switch file
         /// is left over.</exception>
         /// <exception cref="ArgumentException">A mutator type is not supported.</exception>
         /// <exception cref="OriginalDoesNotCompileException">The sources do not compile before mutation.</exception>
@@ -36,13 +36,19 @@ namespace UniMutation.Worker.Generation
         {
             Validate(request);
             IReadOnlySet<string> excluded = Excluded(request);
+            ExcludedCode? excludedCode = request.ExcludeCode.Length == 0 ? null : new ExcludedCode(request.ExcludeCode);
             MissedMutants? missed = request.OnlyMissed.Length == 0 ? null : MissedMutants.Read(request.OnlyMissed);
             // One provider for all the targets: a run switches mutants by id, whatever assembly they are in.
             BasicIdProvider ids = new BasicIdProvider();
             List<GenerationResult> results = request.Targets
-                .Select((target, index) => GenerateTarget(request, target, excluded, missed, new SwitchSource(index + 1), ids))
+                .Select((target, index) => GenerateTarget(request, target, excluded, excludedCode, missed, new SwitchSource(index + 1), ids))
                 .ToList();
             List<MutantRecord> mutants = results.SelectMany(result => result.Mutants).ToList();
+            if (excludedCode != null && !mutants.Any(mutant => mutant.StatusReason == ExcludedCode.Reason))
+            {
+                RequireMatch(request, excludedCode);
+            }
+
             return new GenerationResult(
                 mutants,
                 results.SelectMany(result => result.ModifiedFiles).ToList(),
@@ -54,13 +60,11 @@ namespace UniMutation.Worker.Generation
         // The other targets take part as the assemblies they were compiled to. Mutating one changes no declaration, so this
         // one also compiles against its mutated code.
         private static GenerationResult GenerateTarget(
-            PrepareRequest request, PrepareTarget target, IReadOnlySet<string> excluded, MissedMutants? missed, SwitchSource switchSource,
-            IProvideId ids)
+            PrepareRequest request, PrepareTarget target, IReadOnlySet<string> excluded, ExcludedCode? excludedCode, MissedMutants? missed,
+            SwitchSource switchSource, IProvideId ids)
         {
-            LanguageVersion languageVersion = ValidateTarget(target);
             CsharpMutantOrchestrator orchestrator = StrykerEngine.CreateOrchestrator(request.MutatorTypes, switchSource, ids);
-            CSharpParseOptions parseOptions = new CSharpParseOptions(
-                languageVersion, DocumentationMode.Parse, SourceCodeKind.Regular, target.Defines);
+            CSharpParseOptions parseOptions = ParseOptions(target);
 
             // Ordinal order makes the mutant ids the same on every run, whatever order the editor lists the files in.
             List<string> sourcePaths = target.SourceFiles.OrderBy(path => path, StringComparer.Ordinal).ToList();
@@ -132,6 +136,15 @@ namespace UniMutation.Worker.Generation
                 MutantRecords.Ignore(records, inChanged, MutantRecords.NotChangedReason);
             }
 
+            if (excludedCode != null)
+            {
+                IReadOnlySet<int> kept = orchestrator.Mutants
+                    .Where(mutant => !excludedCode.Holds(mutant.Mutation.OriginalNode))
+                    .Select(mutant => mutant.Id)
+                    .ToHashSet();
+                MutantRecords.Ignore(records, kept, ExcludedCode.Reason);
+            }
+
             List<string> changedFiles = changed.Select(source => ProjectPath.Relative(request.ProjectRoot, source.Path)).ToList();
             // Only mutants that are actually switched in the source get guards; the others never run.
             IReadOnlySet<int> pending = records
@@ -191,6 +204,28 @@ namespace UniMutation.Worker.Generation
                 new MissedRecord());
         }
 
+        private static CSharpParseOptions ParseOptions(PrepareTarget target)
+        {
+            return new CSharpParseOptions(ValidateTarget(target), DocumentationMode.Parse, SourceCodeKind.Regular, target.Defines);
+        }
+
+        // Most likely a typo, and the code it was meant for would be mutated without a word. Code that matches but has no mutant to
+        // run, such as when nothing in it changed since the revision, is no reason to stop.
+        private static void RequireMatch(PrepareRequest request, ExcludedCode excludedCode)
+        {
+            bool matches = request.Targets.Any(target => target.SourceFiles.Any(path => excludedCode.MatchesAnyIn(
+                CSharpSyntaxTree.ParseText(SourceText.Decode(File.ReadAllBytes(path)), ParseOptions(target)).GetRoot())));
+            if (!matches)
+            {
+                throw new InvalidRequestException("--exclude-code " + request.ExcludeCode + ": no code of " + Names(request) + " matches");
+            }
+        }
+
+        private static string Names(PrepareRequest request)
+        {
+            return string.Join(", ", request.Targets.Select(target => target.AssemblyName));
+        }
+
         private static IReadOnlySet<string> Excluded(PrepareRequest request)
         {
             if (request.Exclude.Length == 0)
@@ -206,8 +241,7 @@ namespace UniMutation.Worker.Generation
             // Most likely a typo, and the files it was meant for would be mutated without a word.
             if (excluded.Count == 0)
             {
-                throw new InvalidRequestException("--exclude " + request.Exclude + ": no source file of "
-                    + string.Join(", ", request.Targets.Select(target => target.AssemblyName)) + " matches");
+                throw new InvalidRequestException("--exclude " + request.Exclude + ": no source file of " + Names(request) + " matches");
             }
 
             return excluded;

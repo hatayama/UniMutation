@@ -30,6 +30,7 @@ namespace UniMutation.Editor.Cli
         private const string SinceName = "-uniMutationSince";
         private const string OnlyMissedName = "-uniMutationOnlyMissed";
         private const string ExcludeName = "-uniMutationExclude";
+        private const string ExcludeCodeName = "-uniMutationExcludeCode";
         private const string TestFilterName = "-uniMutationTestFilter";
         private const string FindUselessTestsName = "-uniMutationFindUselessTests";
 
@@ -39,7 +40,8 @@ namespace UniMutation.Editor.Cli
 
         private CommandLineOptions(
             IReadOnlyList<string> targets, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
-            IReadOnlyList<string> mutators, string since, string onlyMissed, string exclude, IReadOnlyList<string> testFilters, bool findUselessTests)
+            IReadOnlyList<string> mutators, string since, string onlyMissed, string exclude, string excludeCode, IReadOnlyList<string> testFilters,
+            bool findUselessTests)
         {
             this.targets = targets;
             this.tests = tests;
@@ -52,6 +54,7 @@ namespace UniMutation.Editor.Cli
             Since = since;
             OnlyMissed = onlyMissed;
             Exclude = exclude;
+            ExcludeCode = excludeCode;
             TestFilters = testFilters;
             FindUselessTests = findUselessTests;
         }
@@ -85,6 +88,11 @@ namespace UniMutation.Editor.Cli
         /// or "" to leave none out.
         /// </summary>
         public string Exclude { get; }
+
+        /// <summary>
+        /// The regular expression for the code that is not mutated, looked for in each statement, or "" to leave none out.
+        /// </summary>
+        public string ExcludeCode { get; }
 
         /// <summary>
         /// The regular expressions that choose the tests by their full name, each with a '!' before it to leave the matches
@@ -147,6 +155,7 @@ namespace UniMutation.Editor.Cli
                 ValueOrEmpty(values, SinceName),
                 values.TryGetValue(OnlyMissedName, out string earlierReport) ? AbsolutePath(OnlyMissedName, earlierReport) : "",
                 values.TryGetValue(ExcludeName, out string exclude) ? RequireRegex(ExcludeName, exclude, exclude) : "",
+                values.TryGetValue(ExcludeCodeName, out string excludeCode) ? RequireRegex(ExcludeCodeName, excludeCode, excludeCode) : "",
                 values.TryGetValue(TestFilterName, out string filterList) ? SplitTestFilters(filterList) : Array.Empty<string>(),
                 flags.Contains(FindUselessTestsName));
         }
@@ -176,7 +185,7 @@ namespace UniMutation.Editor.Cli
         {
             return name == TargetName || name == TestsName || name == OutputName || name == GuardSecondsName
                    || name == RunSecondsName || name == LogLimitName || name == MutatorsName || name == SinceName
-                   || name == OnlyMissedName || name == ExcludeName || name == TestFilterName;
+                   || name == OnlyMissedName || name == ExcludeName || name == ExcludeCodeName || name == TestFilterName;
         }
 
         private static void RejectRepeated(bool alreadyGiven, string name)

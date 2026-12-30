@@ -197,6 +197,19 @@ namespace UniMutation.Editor.Tests.Cli
         }
 
         /// <summary>
+        /// -uniMutationExcludeCode gives the regular expression for the code that is not mutated; without it there is none, and one
+        /// that is not a regular expression is rejected with the name of its own option.
+        /// </summary>
+        [Test]
+        public void Parse_ExcludeCode_IsTheExpressionOrEmpty()
+        {
+            Assert.That(CommandLineOptions.Parse(new[] { "-uniMutationExcludeCode", @"^Log\." }).ExcludeCode, Is.EqualTo(@"^Log\."));
+            Assert.That(CommandLineOptions.Parse(new[] { "-batchmode" }).ExcludeCode, Is.Empty);
+            ArgumentException error = Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(new[] { "-uniMutationExcludeCode", "(Bad" }));
+            Assert.That(error.Message, Does.StartWith("--exclude-code has an invalid regular expression '(Bad': "));
+        }
+
+        /// <summary>
         /// An expression for the files that is not a regular expression is rejected with the name of its own option.
         /// </summary>
         [Test]

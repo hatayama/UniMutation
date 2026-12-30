@@ -64,6 +64,9 @@ namespace UniMutation.Editor.Session
         /// <summary>The regular expression for the sources that are not mutated, or "" when none are left out.</summary>
         public string exclude = "";
 
+        /// <summary>The regular expression for the code that is not mutated, or "" when none is left out.</summary>
+        public string excludeCode = "";
+
         /// <summary>The folder of the earlier report whose missed mutants the run is limited to, or "" when it is not.</summary>
         public string onlyMissed = "";
 
