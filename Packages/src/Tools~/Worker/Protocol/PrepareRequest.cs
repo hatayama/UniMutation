@@ -28,6 +28,11 @@ namespace UniMutation.Worker.Protocol
         public string Exclude { get; set; } = "";
 
         /// <summary>
+        /// A regular expression for the code that is not mutated, looked for in each statement, or "" to leave none out.
+        /// </summary>
+        public string ExcludeCode { get; set; } = "";
+
+        /// <summary>
         /// The folder of an earlier report, to run only the mutants that no test detected there, or "" to run all.
         /// </summary>
         public string OnlyMissed { get; set; } = "";

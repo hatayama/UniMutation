@@ -35,6 +35,8 @@ namespace UniMutation.Launcher
 
         public string? Exclude { get; private set; }
 
+        public string? ExcludeCode { get; private set; }
+
         public string? TestFilter { get; private set; }
 
         public int StaleSeconds { get; private set; } = 45;
@@ -197,6 +199,14 @@ namespace UniMutation.Launcher
                     }
 
                     Exclude = value;
+                    break;
+                case "--exclude-code":
+                    if (value.Length == 0)
+                    {
+                        throw new UsageException("--exclude-code needs a regular expression");
+                    }
+
+                    ExcludeCode = value;
                     break;
                 case "--test-filter":
                     if (value.Length == 0)

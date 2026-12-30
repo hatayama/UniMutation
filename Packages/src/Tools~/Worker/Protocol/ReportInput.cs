@@ -28,6 +28,9 @@ namespace UniMutation.Worker.Protocol
         /// <summary>The regular expression for the sources that were not mutated, or "" when none were left out.</summary>
         public string Exclude { get; set; } = "";
 
+        /// <summary>The regular expression for the code that was not mutated, or "" when none was left out.</summary>
+        public string ExcludeCode { get; set; } = "";
+
         /// <summary>The folder of the earlier report whose missed mutants the run was limited to, or "" when it was not.</summary>
         public string OnlyMissed { get; set; } = "";
 

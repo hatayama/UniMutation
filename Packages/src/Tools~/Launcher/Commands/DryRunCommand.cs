@@ -65,6 +65,7 @@ namespace UniMutation.Launcher.Commands
             AddIfGiven(arguments, "-uniMutationSince", options.Since);
             AddIfGiven(arguments, "-uniMutationOnlyMissed", earlierReport);
             AddIfGiven(arguments, "-uniMutationExclude", options.Exclude);
+            AddIfGiven(arguments, "-uniMutationExcludeCode", options.ExcludeCode);
             return arguments;
         }
 

@@ -43,6 +43,12 @@ namespace UniMutation.Worker.Reporting
                 builder.Append("- Files that match were not mutated: ").Append(InlineCode(input.Exclude)).Append('\n');
             }
 
+            if (input.ExcludeCode.Length > 0)
+            {
+                builder.Append("- Code that matches was not mutated: ").Append(InlineCode(input.ExcludeCode)).Append(" (")
+                    .Append(mutants.Count(mutant => mutant.Mutant.StatusReason == ExcludedCode.Reason)).Append(" mutants)\n");
+            }
+
             bool onlyMissed = input.OnlyMissed.Length > 0;
             if (onlyMissed)
             {

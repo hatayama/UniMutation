@@ -483,6 +483,24 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// The summary names the expression for the code that was left out and how many mutants that were, so an expression that
+        /// matches more than it was meant for is noticed.
+        /// </summary>
+        [TestMethod]
+        public void Build_ExcludeCode_NamesItAndCountsItsMutants()
+        {
+            ReportInput input = Input();
+            input.ExcludeCode = @"^Log\.";
+            ReportedMutant leftOut = ReportFixtures.Ran(1, "Killed");
+            leftOut.Mutant.StatusReason = "left out by --exclude-code";
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A"), leftOut });
+
+            summary.ShouldContain("- Code that matches was not mutated: `^Log\\.` (1 mutants)\n");
+            MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") }).ShouldNotContain("not mutated:");
+        }
+
+        /// <summary>
         /// The summary of a run with all the tests does not mention filters.
         /// </summary>
         [TestMethod]

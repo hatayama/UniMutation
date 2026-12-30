@@ -248,11 +248,13 @@ namespace UniMutation.Launcher.Tests
         /// every file.
         /// </summary>
         [TestMethod]
-        public void Parse_EmptyExclude_IsAUsageError()
+        [DataRow("--exclude")]
+        [DataRow("--exclude-code")]
+        public void Parse_EmptyExclude_IsAUsageError(string option)
         {
-            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--exclude", "" }));
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", option, "" }));
 
-            error.Message.ShouldBe("--exclude needs a regular expression");
+            error.Message.ShouldBe(option + " needs a regular expression");
         }
     }
 }

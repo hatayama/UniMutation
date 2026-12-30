@@ -29,6 +29,11 @@ namespace UniMutation.Editor.Protocol
         public string exclude;
 
         /// <summary>
+        /// A regular expression for the code that is not mutated, looked for in each statement, or "" to leave none out.
+        /// </summary>
+        public string excludeCode;
+
+        /// <summary>
         /// The folder of an earlier report, to run only the mutants that no test detected there, or "" to run all.
         /// </summary>
         public string onlyMissed;
