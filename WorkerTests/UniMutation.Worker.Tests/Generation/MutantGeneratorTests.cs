@@ -1072,11 +1072,33 @@ class A
         }
 
         /// <summary>
-        /// When the only mutant of a local function does not compile, it is taken out again and the mutants of the
+        /// A lambda that returns nothing gets a body in braces without a return, so its mutants compile. One that returns a
+        /// value keeps returning it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("bool M(bool next) { bool seen = false; Action<bool> note = value => seen |= value; note(next); return seen; }")]
+        [DataRow("int M(int next) { int sum = 0; Action add = () => sum += next; add(); return sum; }")]
+        [DataRow("int M(int next) { int sum = 0; Func<int, int> add = value => sum += value; return add(next); }")]
+        [DataRow("async Task<int> M(Task<int> next) { int sum = 0; Func<Task> add = async () => sum += await next; await add(); return sum; }")]
+        [DataRow("async Task<int> M(Task<int> next) { int sum = 0; Func<Task<int>> add = async () => sum += await next; return await add(); }")]
+        [DataRow("int M(int next) { int sum = 0; Action Add(int value) => () => sum += value; Add(next)(); return sum; }")]
+        public void Generate_LambdaThatAssigns_IsMutated(string member)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "using System;\nusing System.Threading.Tasks;\nclass A\n{\n    " + member + "\n}\n"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldHaveOnlyMutantsThatCompile(result);
+        }
+
+        /// <summary>
+        /// When the only mutant of a local function or a lambda does not compile, it is taken out again and the mutants of the
         /// rest of the file stay.
         /// </summary>
         [TestMethod]
         [DataRow("void Note(string value) => text += value;")]
+        [DataRow("Action<string> Note = value => text += value;")]
         public void Generate_OnlyMutantOfAFunctionDoesNotCompile_KeepsTheOthers(string function)
         {
             PrepareRequest request = Request(WriteSource("A.cs", @"

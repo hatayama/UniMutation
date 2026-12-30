@@ -102,6 +102,12 @@ Stryker.NET targets a recent .NET and C# 12+, and uses `Microsoft.Extensions.Log
     that gets a body in braces has no semicolon token, for the same reason as change 13. Upstream leaves the one of the
     expression, which the parser reads as an empty statement after the function.
 
+15. `Stryker.Core/Stryker.Core/Mutants/CsharpNodeOrchestrators/AnonymousFunctionExpressionOrchestrator.cs` and
+    `Stryker.Core/Stryker.Core/Mutants/CsharpNodeOrchestrators/BaseFunctionOrchestrator.cs`: a lambda written as an
+    expression that gets a body in braces has a `return` there only when the type it is converted to returns a value. The
+    semantic model tells that. Upstream always writes the `return`, so no mutant that is switched as a statement
+    compiled in a lambda that returns nothing.
+
 ### Syntax rewritten to C# 10
 
 The meaning of each rewrite is unchanged.
