@@ -1027,6 +1027,103 @@ class A
         }
 
         /// <summary>
+        /// A local function written as an expression reads back and compiles once a mutant has given it a body in braces.
+        /// The members that are written the same way always did.
+        /// </summary>
+        [TestMethod]
+        [DataRow("bool M(bool next) { bool seen = false; void Note(bool value) => seen |= value; Note(next); return seen; }")]
+        [DataRow("int M(int next) { int sum = 0; int Add(int value) => sum += value; return Add(next); }")]
+        [DataRow("int M(int next) { static int Add(int value) => value += 1; return Add(next); }")]
+        [DataRow("int M(int next) { int sum = 0; void Add(int value) { void Now() => sum += value; Now(); } Add(next); return sum; }")]
+        [DataRow("int M(int next) { int sum = 0; void Add(int value) => sum += value; // a comment\n Add(next); return sum; }")]
+        [DataRow("async Task<int> M(Task<int> next) { int sum = 0; async Task Add() => sum += await next; await Add(); return sum; }")]
+        [DataRow("async Task<int> M(Task<int> next) { int sum = 0; async Task<int> Add() => sum += await next; return await Add(); }")]
+        public void Generate_LocalFunctionAsAnExpressionThatAssigns_IsMutated(string member)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "using System.Threading.Tasks;\nclass A\n{\n    " + member + "\n}\n"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldHaveOnlyMutantsThatCompile(result);
+        }
+
+        /// <summary>
+        /// A local function written as an expression that declares a variable reads back too: its mutants are switched
+        /// around the whole expression, which gives the function a body in braces.
+        /// </summary>
+        [TestMethod]
+        public void Generate_LocalFunctionAsAnExpressionThatDeclaresAVariable_IsMutated()
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+class A
+{
+    bool M(string text)
+    {
+        bool IsMany(string value) => int.TryParse(value, out int number) && number > 1;
+        return IsMany(text);
+    }
+}"));
+            request.MutatorTypes = new[] { "Logical" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldHaveOnlyMutantsThatCompile(result);
+        }
+
+        /// <summary>
+        /// A lambda that returns nothing gets a body in braces without a return, so its mutants compile. One that returns a
+        /// value keeps returning it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("bool M(bool next) { bool seen = false; Action<bool> note = value => seen |= value; note(next); return seen; }")]
+        [DataRow("int M(int next) { int sum = 0; Action add = () => sum += next; add(); return sum; }")]
+        [DataRow("int M(int next) { int sum = 0; Func<int, int> add = value => sum += value; return add(next); }")]
+        [DataRow("async Task<int> M(Task<int> next) { int sum = 0; Func<Task> add = async () => sum += await next; await add(); return sum; }")]
+        [DataRow("async Task<int> M(Task<int> next) { int sum = 0; Func<Task<int>> add = async () => sum += await next; return await add(); }")]
+        [DataRow("int M(int next) { int sum = 0; Action Add(int value) => () => sum += value; Add(next)(); return sum; }")]
+        public void Generate_LambdaThatAssigns_IsMutated(string member)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", "using System;\nusing System.Threading.Tasks;\nclass A\n{\n    " + member + "\n}\n"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            ShouldHaveOnlyMutantsThatCompile(result);
+        }
+
+        /// <summary>
+        /// When the only mutant of a local function or a lambda does not compile, it is taken out again and the mutants of the
+        /// rest of the file stay.
+        /// </summary>
+        [TestMethod]
+        [DataRow("void Note(string value) => text += value;")]
+        [DataRow("Action<string> Note = value => text += value;")]
+        public void Generate_OnlyMutantOfAFunctionDoesNotCompile_KeepsTheOthers(string function)
+        {
+            PrepareRequest request = Request(WriteSource("A.cs", @"
+using System;
+class A
+{
+    string M(string next, int count)
+    {
+        string text = """";
+        " + function + @"
+        Note(next);
+        count += 1;
+        return text + count;
+    }
+}"));
+            request.MutatorTypes = new[] { "Assignment" };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.Replacement + ": " + mutant.Status)
+                .ShouldBe(new[] { "text -= value: CompileError", "count -= 1: Pending" }, ignoreOrder: true);
+            GeneratedErrors(result).ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// The mutated files compile in a target whose response file turns warnings into errors: mutated code can return null
         /// where the original does not, or leave code unreachable. A source that turns warnings on again changes nothing.
         /// </summary>
@@ -1053,6 +1150,18 @@ class A
             result.Mutants.ShouldNotBeEmpty();
             WarningsAsErrors(source).ShouldBeEmpty();
             WarningsAsErrors(result.ModifiedFiles.Single().NewText, result.Switches.Single().Text).ShouldBeEmpty();
+        }
+
+        private static void ShouldHaveOnlyMutantsThatCompile(GenerationResult result)
+        {
+            result.Mutants.ShouldNotBeEmpty();
+            result.Mutants.ShouldAllBe(mutant => mutant.Status == "Pending");
+            GeneratedErrors(result).ShouldBeEmpty();
+        }
+
+        private static IReadOnlyList<Diagnostic> GeneratedErrors(GenerationResult result)
+        {
+            return TestCompilation.Errors(result.ModifiedFiles.Select(file => file.NewText).Append(result.Switches.Single().Text).ToArray());
         }
 
         private static IReadOnlyList<string> WarningsAsErrors(params string[] sources)

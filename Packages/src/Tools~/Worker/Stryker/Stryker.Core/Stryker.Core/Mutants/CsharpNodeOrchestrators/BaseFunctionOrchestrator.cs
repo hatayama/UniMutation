@@ -52,6 +52,14 @@ internal abstract class BaseFunctionOrchestrator<T> : MemberDefinitionOrchestrat
     protected abstract TypeSyntax ReturnType(T node);
 
     /// <summary>
+    /// Get the return type of a function whose syntax may not tell it
+    /// </summary>
+    /// <param name="node">instance of <see cref="T"/>, from the tree of <paramref name="semanticModel"/></param>
+    /// <param name="semanticModel">semantic model, or null when there is none</param>
+    /// <returns>return type of the function, or null when it is not known</returns>
+    protected virtual TypeSyntax InferReturnType(T node, SemanticModel semanticModel) => ReturnType(node);
+
+    /// <summary>
     /// Use the provided syntax block for the body of the function (set the expression body part to null)
     /// </summary>
     /// <param name="node">instance of <see cref="T"/></param>
@@ -120,7 +128,7 @@ internal abstract class BaseFunctionOrchestrator<T> : MemberDefinitionOrchestrat
             return targetNode;
         }
         var wasInExpressionForm = GetBodies(sourceNode).expression != null;
-        var returnType = ReturnType(sourceNode);
+        var returnType = InferReturnType(sourceNode, semanticModel);
         var parameters = ParameterList(sourceNode)?.Parameters ?? _emptyParameterList;
 
         // no mutations to inject

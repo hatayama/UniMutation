@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A local function written as an expression that assigns, such as `void Note(bool value) => seen |= value;`, or that declares a
+  variable, such as `out int number`, no longer stops the run with "does not read back as the mutated code".
+- The assignments in a lambda that returns nothing, such as `Changed += () => count += 1;`, are tested. Their mutants were
+  written with a `return` and all ended as `CompileError`.
+
 ## [0.7.0] - 2026-12-30
 
 ### Changed
