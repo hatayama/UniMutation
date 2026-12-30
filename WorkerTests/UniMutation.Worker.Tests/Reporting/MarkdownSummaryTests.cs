@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
@@ -401,6 +402,50 @@ namespace UniMutation.Worker.Tests.Reporting
             summary.ShouldNotContain("## Tests that detected no mutant");
             summary.ShouldNotContain("## Tests that run no mutated code");
             summary.ShouldNotContain("T.C");
+        }
+
+        /// <summary>
+        /// The summary of a run on the mutants that an earlier one missed says what became of all of them, and lists those that it
+        /// did not find. It has no score, which would be that of the missed mutants alone, and leaves out the tests that detected
+        /// no mutant: the mutants that they detect did not run.
+        /// </summary>
+        [TestMethod]
+        public void Build_OnlyMissed_AccountsForTheEarlierMutantsInsteadOfUndetectingTests()
+        {
+            ReportInput input = Input();
+            input.ProjectRoot = Path.GetFullPath("project");
+            input.OnlyMissed = Path.Combine(input.ProjectRoot, "Library", "UniMutation", "reports", "1");
+            input.Missed = new MissedRecord { Earlier = 5, CannotRun = 1, NotFound = new[] { ReportFixtures.Ran(7, "Survived").Mutant } };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldContain(
+                "- Only the mutants that no test detected in `Library/UniMutation/reports/1`: 5 there, 3 run again, 1 can no longer run, 1 not found\n");
+            Section(summary, "## Missed mutants that were not found").ShouldBe(
+                "Their code has changed, or this run leaves out their file, target or mutation type.\n\n" +
+                "- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1`");
+            Section(summary, "## Tests that are the only detector of a mutant").ShouldContain("T.A");
+            summary.ShouldNotContain("Mutation score");
+            summary.ShouldNotContain("## Tests that detected no mutant");
+            summary.ShouldNotContain("## Tests that run no mutated code");
+        }
+
+        /// <summary>
+        /// When every missed mutant was found there is no list of the others, and a report outside the project is named with its
+        /// whole path.
+        /// </summary>
+        [TestMethod]
+        public void Build_OnlyMissedAndAllFound_HasNoListOfTheOthers()
+        {
+            ReportInput input = Input();
+            input.ProjectRoot = Path.GetFullPath("project");
+            input.OnlyMissed = Path.GetFullPath("elsewhere");
+            input.Missed = new MissedRecord { Earlier = 1 };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            summary.ShouldContain("in `" + input.OnlyMissed + "`: 1 there, 1 run again, 0 can no longer run, 0 not found\n");
+            summary.ShouldNotContain("## Missed mutants that were not found");
         }
 
         /// <summary>

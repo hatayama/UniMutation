@@ -17,15 +17,17 @@ namespace UniMutation.Worker.Generation
     /// <summary>
     /// Entry point of mutant generation: from the sources of the target assemblies to the mutants and the rewritten sources
     /// that compile with the switches, with guards in place. A request with a revision gets mutants only in the sources
-    /// changed since it, and one with an expression to exclude gets none in the sources that match. It only reads files;
-    /// writing them is the caller's job.
+    /// changed since it, and one with an expression to exclude gets none in the sources that match. One with an earlier report
+    /// gets all the mutants of the files where that run missed some, but only the missed ones are to run. It only reads
+    /// files; writing them is the caller's job.
     /// </summary>
     internal static class MutantGenerator
     {
         private const int ReportedErrorCount = 20;
 
         /// <exception cref="InvalidRequestException">The request names missing files, has bad settings or a revision git cannot
-        /// compare with, excludes sources with an expression that none matches, or a switch file is left over.</exception>
+        /// compare with, excludes sources with an expression that none matches, names a folder without a report, or a switch file
+        /// is left over.</exception>
         /// <exception cref="ArgumentException">A mutator type is not supported.</exception>
         /// <exception cref="OriginalDoesNotCompileException">The sources do not compile before mutation.</exception>
         /// <exception cref="UnattributableCompileErrorsException">The mutated code has errors no mutant explains.</exception>
@@ -34,22 +36,26 @@ namespace UniMutation.Worker.Generation
         {
             Validate(request);
             IReadOnlySet<string> excluded = Excluded(request);
+            MissedMutants? missed = request.OnlyMissed.Length == 0 ? null : MissedMutants.Read(request.OnlyMissed);
             // One provider for all the targets: a run switches mutants by id, whatever assembly they are in.
             BasicIdProvider ids = new BasicIdProvider();
             List<GenerationResult> results = request.Targets
-                .Select((target, index) => GenerateTarget(request, target, excluded, new SwitchSource(index + 1), ids))
+                .Select((target, index) => GenerateTarget(request, target, excluded, missed, new SwitchSource(index + 1), ids))
                 .ToList();
+            List<MutantRecord> mutants = results.SelectMany(result => result.Mutants).ToList();
             return new GenerationResult(
-                results.SelectMany(result => result.Mutants).ToList(),
+                mutants,
                 results.SelectMany(result => result.ModifiedFiles).ToList(),
                 results.SelectMany(result => result.Switches).ToList(),
-                results.SelectMany(result => result.ChangedFiles).ToList());
+                results.SelectMany(result => result.ChangedFiles).ToList(),
+                missed == null ? new MissedRecord() : missed.Account(mutants));
         }
 
         // The other targets take part as the assemblies they were compiled to. Mutating one changes no declaration, so this
         // one also compiles against its mutated code.
         private static GenerationResult GenerateTarget(
-            PrepareRequest request, PrepareTarget target, IReadOnlySet<string> excluded, SwitchSource switchSource, IProvideId ids)
+            PrepareRequest request, PrepareTarget target, IReadOnlySet<string> excluded, MissedMutants? missed, SwitchSource switchSource,
+            IProvideId ids)
         {
             LanguageVersion languageVersion = ValidateTarget(target);
             CsharpMutantOrchestrator orchestrator = StrykerEngine.CreateOrchestrator(request.MutatorTypes, switchSource, ids);
@@ -95,8 +101,10 @@ namespace UniMutation.Worker.Generation
             IReadOnlyList<string> changed = request.Since.Length == 0
                 ? Array.Empty<string>()
                 : ChangedSources.Since(request.Since, target.AsmdefDirectory, sourcePaths);
+            IReadOnlySet<string>? missedFiles = missed?.Files();
             IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed)
                 .Where(path => !excluded.Contains(path))
+                .Where(path => missedFiles == null || missedFiles.Contains(ProjectPath.Relative(request.ProjectRoot, path)))
                 .ToHashSet(StringComparer.Ordinal);
             CompilationContent content = new CompilationContent(original);
             foreach (SyntaxTree tree in trees.Where(tree => mutated.Contains(tree.FilePath)))
@@ -109,6 +117,10 @@ namespace UniMutation.Worker.Generation
                 .OrderBy(mutant => mutant.Id)
                 .Select(mutant => MutantRecords.ToRecord(mutant, rolledBack, request.ProjectRoot))
                 .ToList();
+            if (missed != null)
+            {
+                MutantRecords.Ignore(records, missed.IdsAmong(records), MissedMutants.NotMissedReason);
+            }
 
             List<string> changedFiles = changed.Select(path => ProjectPath.Relative(request.ProjectRoot, path)).ToList();
             // Only mutants that are actually switched in the source get guards; the others never run.
@@ -118,7 +130,7 @@ namespace UniMutation.Worker.Generation
                 .ToHashSet();
             if (pending.Count == 0)
             {
-                return new GenerationResult(records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles);
+                return new GenerationResult(records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles, new MissedRecord());
             }
 
             // Neither the switch nor the generated code holds mutants, and Unity makes the generated code again.
@@ -165,7 +177,8 @@ namespace UniMutation.Worker.Generation
                 records,
                 modifiedFiles,
                 new[] { new GeneratedSwitch(target.AssemblyName, switchSource.TypeName, switchPath, switchSource.Text) },
-                changedFiles);
+                changedFiles,
+                new MissedRecord());
         }
 
         private static IReadOnlySet<string> Excluded(PrepareRequest request)

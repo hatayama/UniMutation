@@ -30,6 +30,12 @@ namespace UniMutation.Editor.Protocol
         /// <summary>The regular expression for the sources that were not mutated, or "" when none were left out.</summary>
         public string exclude = "";
 
+        /// <summary>The folder of the earlier report whose missed mutants the run was limited to, or "" when it was not.</summary>
+        public string onlyMissed = "";
+
+        /// <summary>What became of the mutants of that report.</summary>
+        public MissedData missed = new MissedData();
+
         /// <summary>The run only looked for tests that never fail, and stopped using a test once it had failed.</summary>
         public bool findUselessTests;
 

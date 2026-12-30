@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using UniMutation.Worker.Generation;
 using UniMutation.Worker.Protocol;
 
 namespace UniMutation.Worker.Reporting
@@ -42,6 +43,12 @@ namespace UniMutation.Worker.Reporting
                 builder.Append("- Files that match were not mutated: ").Append(InlineCode(input.Exclude)).Append('\n');
             }
 
+            bool onlyMissed = input.OnlyMissed.Length > 0;
+            if (onlyMissed)
+            {
+                AppendMissed(builder, input);
+            }
+
             if (input.FindUselessTests)
             {
                 AppendSearch(builder, input, mutants);
@@ -53,8 +60,19 @@ namespace UniMutation.Worker.Reporting
 
             builder.Append('\n');
             AppendCounts(builder, mutants);
+            // Of the missed mutants alone, a score would say nothing about the target.
+            if (!onlyMissed)
+            {
+                AppendScore(builder, mutants);
+            }
+
             AppendFailingTests(builder, input);
-            if (onlyChanges)
+            if (onlyMissed)
+            {
+                // The tests that detected no mutant are not listed here either: those that they detect did not run.
+                AppendNotFound(builder, input.Missed.NotFound);
+            }
+            else if (onlyChanges)
             {
                 // The tests that detected no mutant are not listed: most of them test the files that were not mutated,
                 // and the list would read as tests to remove.
@@ -68,11 +86,39 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
-                .Select(mutant => "- " + Place(mutant.Mutant) + ": " + InlineCode(mutant.Mutant.OriginalText) + " → " +
-                    InlineCode(mutant.Mutant.Replacement)));
+                .Select(mutant => "- " + Change(mutant.Mutant)));
             AppendSection(builder, "## Code no test runs", UnreachedFiles(mutants));
             AppendErrors(builder, mutants);
             return builder.ToString();
+        }
+
+        private static void AppendMissed(StringBuilder builder, ReportInput input)
+        {
+            MissedRecord missed = input.Missed;
+            builder.Append("- Only the mutants that no test detected in ").Append(InlineCode(ShortPath(input.ProjectRoot, input.OnlyMissed)))
+                .Append(": ").Append(missed.Earlier).Append(" there, ")
+                .Append(missed.Earlier - missed.CannotRun - missed.NotFound.Length).Append(" run again, ")
+                .Append(missed.CannotRun).Append(" can no longer run, ")
+                .Append(missed.NotFound.Length).Append(" not found\n");
+        }
+
+        private static string ShortPath(string projectRoot, string path)
+        {
+            string relative = ProjectPath.Relative(projectRoot, path);
+            return relative.StartsWith("..", StringComparison.Ordinal) ? path : relative;
+        }
+
+        // Only when there are any, because each of them needs a look.
+        private static void AppendNotFound(StringBuilder builder, IReadOnlyCollection<MutantRecord> notFound)
+        {
+            if (notFound.Count == 0)
+            {
+                return;
+            }
+
+            AppendSection(builder, "## Missed mutants that were not found", notFound
+                .Select(mutant => "- " + Change(mutant))
+                .Prepend("Their code has changed, or this run leaves out their file, target or mutation type.\n"));
         }
 
         // No score: a test that has failed once is not used again, so most mutants never meet the tests that detect them.
@@ -99,6 +145,11 @@ namespace UniMutation.Worker.Reporting
             return InlineCode(mutant.RelativePath + ":" + mutant.StartLine + ":" + mutant.StartColumn) + " " + mutant.MutatorName;
         }
 
+        private static string Change(MutantRecord mutant)
+        {
+            return Place(mutant) + ": " + InlineCode(mutant.OriginalText) + " → " + InlineCode(mutant.Replacement);
+        }
+
         private static void AppendCounts(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
         {
             builder.Append("| Status | Count |\n|---|---:|\n");
@@ -107,12 +158,17 @@ namespace UniMutation.Worker.Reporting
                 builder.Append("| ").Append(status).Append(" | ").Append(Count(mutants, status)).Append(" |\n");
             }
 
+            builder.Append('\n');
+        }
+
+        private static void AppendScore(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
+        {
             int detected = Count(mutants, OutcomeMapping.Killed) + Count(mutants, OutcomeMapping.Timeout);
             int scored = detected + Count(mutants, OutcomeMapping.Survived) + Count(mutants, OutcomeMapping.NoCoverage);
             string score = scored == 0
                 ? "n/a"
                 : (100.0 * detected / scored).ToString("F1", CultureInfo.InvariantCulture) + "%";
-            builder.Append("\nMutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))\n\n");
+            builder.Append("Mutation score: ").Append(score).Append(" ((Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage))\n\n");
         }
 
         // Only when there are any: the other sections are results of every run, and this one is a problem to look into.

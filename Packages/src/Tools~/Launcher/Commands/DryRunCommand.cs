@@ -23,8 +23,9 @@ namespace UniMutation.Launcher.Commands
             LauncherOptions options = context.Options;
             context.Require(options.Target, "--target");
             context.Require(options.Tests, "--tests");
+            string? earlierReport = context.EarlierReport();
             string output = context.PrepareOutput(true);
-            List<string> arguments = ArgumentsFor(context, output);
+            List<string> arguments = ArgumentsFor(context, output, earlierReport);
             for (int launch = 1; ; launch++)
             {
                 // Each launch has a log of its own, because Unity would write over the one that tells why it crashed.
@@ -48,7 +49,7 @@ namespace UniMutation.Launcher.Commands
             }
         }
 
-        private static List<string> ArgumentsFor(CommandContext context, string output)
+        private static List<string> ArgumentsFor(CommandContext context, string output, string? earlierReport)
         {
             LauncherOptions options = context.Options;
             List<string> arguments = context.BatchArguments();
@@ -62,6 +63,7 @@ namespace UniMutation.Launcher.Commands
             });
             AddIfGiven(arguments, "-uniMutationMutators", options.Mutators);
             AddIfGiven(arguments, "-uniMutationSince", options.Since);
+            AddIfGiven(arguments, "-uniMutationOnlyMissed", earlierReport);
             AddIfGiven(arguments, "-uniMutationExclude", options.Exclude);
             return arguments;
         }

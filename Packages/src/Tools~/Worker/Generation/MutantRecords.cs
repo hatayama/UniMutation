@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Stryker.Abstractions;
 using UniMutation.Worker.Protocol;
@@ -48,6 +49,19 @@ namespace UniMutation.Worker.Generation
                 StatusReason = reason,
                 Kind = CodeKind.Of(original, mutant.Mutation.Type),
             };
+        }
+
+        /// <summary>
+        /// Has those of <paramref name="records"/> that would run ignored for <paramref name="reason"/>, except
+        /// <paramref name="kept"/>. One that would not run anyway keeps its own reason.
+        /// </summary>
+        public static void Ignore(IEnumerable<MutantRecord> records, IReadOnlySet<int> kept, string reason)
+        {
+            foreach (MutantRecord record in records.Where(record => record.Status == Pending && !kept.Contains(record.Id)))
+            {
+                record.Status = Ignored;
+                record.StatusReason = reason;
+            }
         }
 
         // The order matters: a rolled back mutant may still be Pending in Stryker's eyes, and a static one may be

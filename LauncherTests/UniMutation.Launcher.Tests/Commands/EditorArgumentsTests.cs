@@ -60,6 +60,56 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// --only-missed reaches the Editor of a run and of a dry run as an absolute path, also when it is given relative to the
+        /// current folder, and without it the Editor gets none.
+        /// </summary>
+        [TestMethod]
+        [DataRow("run")]
+        [DataRow("dry-run")]
+        public void OnlyMissed_IsPassedToTheEditorAsAnAbsolutePath(string command)
+        {
+            string report = Path.Combine(Path.GetTempPath(), "unimutation-report-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(report);
+            try
+            {
+                File.WriteAllText(Path.Combine(report, "outcomes.tsv"), "");
+                string given = Path.GetRelativePath(Directory.GetCurrentDirectory(), report) + Path.DirectorySeparatorChar;
+
+                string[] with = EditorArguments(command, "--only-missed", given);
+                string[] without = EditorArguments(command);
+
+                with[Array.IndexOf(with, "-uniMutationOnlyMissed") + 1].ShouldBe(Path.GetFullPath(report));
+                without.ShouldNotContain("-uniMutationOnlyMissed");
+            }
+            finally
+            {
+                Directory.Delete(report, true);
+            }
+        }
+
+        /// <summary>
+        /// --only-missed with a folder that holds no report is a usage error, before an Editor is launched or a folder for the output
+        /// is made.
+        /// </summary>
+        [TestMethod]
+        [DataRow("run")]
+        [DataRow("dry-run")]
+        [DataRow("check")]
+        public void OnlyMissedWithoutAReport_LaunchesNoEditor(string command)
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "record-args");
+            string output = Path.Combine(fixture.Root, "out");
+            string missing = Path.Combine(fixture.Root, "no-report");
+
+            LauncherResult result = fixture.Run(command, "--target", "T", "--tests", "U", "--output", output, "--only-missed", missing);
+
+            result.Code.ShouldBe(64, result.ToString());
+            result.ToString().ShouldContain("--only-missed needs the output folder of a finished run, with its outcomes.tsv: " + missing);
+            Directory.Exists(output).ShouldBeFalse();
+        }
+
+        /// <summary>
         /// --exclude reaches the Editor of a run and of a dry run as one argument, whatever characters the regular expression
         /// has, and without it the Editor gets none.
         /// </summary>

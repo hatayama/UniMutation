@@ -18,6 +18,7 @@ namespace UniMutation.Launcher.Commands
                 return context.RefuseExistingSession();
             }
 
+            string? earlierReport = context.EarlierReport();
             string output = context.PrepareOutput(true);
             LastRunFile.Forget(context.ProjectRoot);
             context.WaitForPid();
@@ -34,6 +35,7 @@ namespace UniMutation.Launcher.Commands
             AddIfGiven(arguments, "-uniMutationLogLimit", options.LogLimit);
             AddIfGiven(arguments, "-uniMutationMutators", options.Mutators);
             AddIfGiven(arguments, "-uniMutationSince", options.Since);
+            AddIfGiven(arguments, "-uniMutationOnlyMissed", earlierReport);
             AddIfGiven(arguments, "-uniMutationExclude", options.Exclude);
             AddIfGiven(arguments, "-uniMutationTestFilter", options.TestFilter);
             if (options.FindUselessTests)

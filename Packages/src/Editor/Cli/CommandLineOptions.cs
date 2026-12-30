@@ -28,6 +28,7 @@ namespace UniMutation.Editor.Cli
         private const string DryRunName = "-uniMutationDryRun";
         private const string MutatorsName = "-uniMutationMutators";
         private const string SinceName = "-uniMutationSince";
+        private const string OnlyMissedName = "-uniMutationOnlyMissed";
         private const string ExcludeName = "-uniMutationExclude";
         private const string TestFilterName = "-uniMutationTestFilter";
         private const string FindUselessTestsName = "-uniMutationFindUselessTests";
@@ -38,7 +39,7 @@ namespace UniMutation.Editor.Cli
 
         private CommandLineOptions(
             IReadOnlyList<string> targets, IReadOnlyList<string> tests, string output, int guardSeconds, int runSeconds, int logLimit, bool dryRun,
-            IReadOnlyList<string> mutators, string since, string exclude, IReadOnlyList<string> testFilters, bool findUselessTests)
+            IReadOnlyList<string> mutators, string since, string onlyMissed, string exclude, IReadOnlyList<string> testFilters, bool findUselessTests)
         {
             this.targets = targets;
             this.tests = tests;
@@ -49,6 +50,7 @@ namespace UniMutation.Editor.Cli
             DryRun = dryRun;
             Mutators = mutators;
             Since = since;
+            OnlyMissed = onlyMissed;
             Exclude = exclude;
             TestFilters = testFilters;
             FindUselessTests = findUselessTests;
@@ -71,6 +73,12 @@ namespace UniMutation.Editor.Cli
 
         /// <summary>The git revision to mutate only the changes since, or "" to mutate the whole target.</summary>
         public string Since { get; }
+
+        /// <summary>
+        /// The absolute path of an earlier run's report folder, to run only the mutants that no test detected there, or "" to run
+        /// all.
+        /// </summary>
+        public string OnlyMissed { get; }
 
         /// <summary>
         /// The regular expression for the files of the target that are not mutated, looked for in their path in the project,
@@ -130,13 +138,14 @@ namespace UniMutation.Editor.Cli
             return new CommandLineOptions(
                 values.TryGetValue(TargetName, out string targetList) ? SplitTargets(targetList) : Array.Empty<string>(),
                 values.TryGetValue(TestsName, out string testList) ? SplitNames(TestsName, testList) : Array.Empty<string>(),
-                values.TryGetValue(OutputName, out string outputPath) ? AbsolutePath(outputPath) : "",
+                values.TryGetValue(OutputName, out string outputPath) ? AbsolutePath(OutputName, outputPath) : "",
                 PositiveOrDefault(values, GuardSecondsName, DefaultGuardSeconds),
                 PositiveOrDefault(values, RunSecondsName, DefaultRunSeconds),
                 PositiveOrDefault(values, LogLimitName, DefaultLogLimit),
                 flags.Contains(DryRunName),
                 values.TryGetValue(MutatorsName, out string mutatorList) ? SplitMutators(mutatorList) : MutatorNames.Default,
                 ValueOrEmpty(values, SinceName),
+                values.TryGetValue(OnlyMissedName, out string earlierReport) ? AbsolutePath(OnlyMissedName, earlierReport) : "",
                 values.TryGetValue(ExcludeName, out string exclude) ? RequireRegex(ExcludeName, exclude, exclude) : "",
                 values.TryGetValue(TestFilterName, out string filterList) ? SplitTestFilters(filterList) : Array.Empty<string>(),
                 flags.Contains(FindUselessTestsName));
@@ -167,7 +176,7 @@ namespace UniMutation.Editor.Cli
         {
             return name == TargetName || name == TestsName || name == OutputName || name == GuardSecondsName
                    || name == RunSecondsName || name == LogLimitName || name == MutatorsName || name == SinceName
-                   || name == ExcludeName || name == TestFilterName;
+                   || name == OnlyMissedName || name == ExcludeName || name == TestFilterName;
         }
 
         private static void RejectRepeated(bool alreadyGiven, string name)
@@ -289,11 +298,11 @@ namespace UniMutation.Editor.Cli
             return name.ToString();
         }
 
-        private static string AbsolutePath(string path)
+        private static string AbsolutePath(string name, string path)
         {
             if (!Path.IsPathRooted(path))
             {
-                throw new ArgumentException(LauncherName(OutputName) + " must be an absolute path: '" + path + "'.");
+                throw new ArgumentException(LauncherName(name) + " must be an absolute path: '" + path + "'.");
             }
 
             return path;

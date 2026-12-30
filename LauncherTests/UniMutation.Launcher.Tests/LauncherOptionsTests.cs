@@ -63,6 +63,22 @@ namespace UniMutation.Launcher.Tests
         }
 
         /// <summary>
+        /// The mutants that an earlier run missed are a part of the target, so a search for useless tests cannot be limited to them,
+        /// and neither can the changes since a revision, which may lack them. The order of the options does not matter.
+        /// </summary>
+        [TestMethod]
+        [DataRow("--find-useless-tests --only-missed r", "--find-useless-tests needs the whole target, so it cannot be used with --only-missed")]
+        [DataRow("--only-missed r --find-useless-tests", "--find-useless-tests needs the whole target, so it cannot be used with --only-missed")]
+        [DataRow("--since main --only-missed r", "--only-missed cannot be used with --since")]
+        [DataRow("--only-missed r --since main", "--only-missed cannot be used with --since")]
+        public void Parse_OnlyMissedWithAnotherLimit_IsAUsageError(string options, string message)
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(("run " + options).Split(' ')));
+
+            error.Message.ShouldBe(message);
+        }
+
+        /// <summary>
         /// The flags take no value and are set only when given.
         /// </summary>
         [TestMethod]
@@ -192,6 +208,17 @@ namespace UniMutation.Launcher.Tests
             UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--mutators", "" }));
 
             error.Message.ShouldContain("--mutators");
+        }
+
+        /// <summary>
+        /// An empty report folder, such as an unset shell variable, is a usage error rather than a run on the whole target.
+        /// </summary>
+        [TestMethod]
+        public void Parse_EmptyOnlyMissed_IsAUsageError()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--only-missed", "" }));
+
+            error.Message.ShouldBe("--only-missed needs the output folder of an earlier run");
         }
 
         /// <summary>

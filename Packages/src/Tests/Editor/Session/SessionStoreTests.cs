@@ -50,6 +50,10 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.findUselessTests, Is.True);
             Assert.That(loaded.since, Is.EqualTo("origin/main"));
             Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
+            Assert.That(loaded.onlyMissed, Is.EqualTo("/p/reports/1"));
+            Assert.That(loaded.missed.earlier, Is.EqualTo(3));
+            Assert.That(loaded.missed.cannotRun, Is.EqualTo(1));
+            Assert.That(loaded.missed.notFound.Single().originalText, Is.EqualTo("a + b"));
             Assert.That(loaded.exclude, Is.EqualTo("/Generated/"));
             Assert.That(loaded.switches.Single().assemblyName, Is.EqualTo("Core"));
             Assert.That(loaded.switches.Single().typeName, Is.EqualTo("UniMutation.Generated.MutantSwitch"));
@@ -250,6 +254,8 @@ namespace UniMutation.Editor.Tests.Session
                 findUselessTests = true,
                 since = "origin/main",
                 changedFiles = new[] { "A.cs", "B.cs" },
+                onlyMissed = "/p/reports/1",
+                missed = new MissedData { earlier = 3, cannotRun = 1, notFound = new[] { new MutantRecordData { originalText = "a + b" } } },
                 exclude = "/Generated/",
                 switches = new[] { new SwitchData { assemblyName = "Core", typeName = "UniMutation.Generated.MutantSwitch" } },
                 plan = new List<int> { 2, 5, 9 },
