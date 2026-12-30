@@ -36,6 +36,24 @@ namespace UniMutation.E2E.Tests
         }
 
         /// <summary>
+        /// The expected <paramref name="rows"/> for a run in which only those that <paramref name="runs"/> chooses were to run.
+        /// </summary>
+        public static List<string> WhenOnly(IEnumerable<string> rows, Func<string, bool> runs)
+        {
+            return rows
+                .Select(row => runs(row) ? row : Ignored(row))
+                .OrderBy(row => row, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        // The last two columns are whether the mutant can run and how it ended. One that cannot run anyway stays as it is.
+        private static string Ignored(string row)
+        {
+            string[] fields = row.Split('\t');
+            return fields[^2] == "Pending" ? string.Join("\t", fields.SkipLast(2).Concat(new[] { "Ignored", "" })) : row;
+        }
+
+        /// <summary>
         /// The rows of the two comparisons in SampleMath.IsAdult, whose test can be made slow.
         /// </summary>
         public static List<string> OfIsAdult(IEnumerable<string> rows)

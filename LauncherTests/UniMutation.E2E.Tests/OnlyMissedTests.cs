@@ -32,9 +32,7 @@ namespace UniMutation.E2E.Tests
                     .Where(row => row.StartsWith(MutatedFile + "\t", StringComparison.Ordinal))
                     .ToList();
                 CollectionAssert.AreEqual(expected, OutcomeRows.Actual(Path.Combine(earlier, "outcomes.tsv")));
-                CollectionAssert.AreEqual(
-                    expected.Select(IgnoredUnlessMissed).OrderBy(row => row, StringComparer.Ordinal).ToList(),
-                    OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
+                CollectionAssert.AreEqual(OutcomeRows.WhenOnly(expected, IsMissed), OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
                 int missed = expected.Count(IsMissed);
                 Assert.IsTrue(missed > 0, "the sample has no mutant that its tests miss");
                 StringAssert.Contains(
@@ -52,18 +50,6 @@ namespace UniMutation.E2E.Tests
         private static bool IsMissed(string row)
         {
             return row.EndsWith("\tSurvived", StringComparison.Ordinal) || row.EndsWith("\tNoCoverage", StringComparison.Ordinal);
-        }
-
-        // The last two columns are whether the mutant can run and how it ended.
-        private static string IgnoredUnlessMissed(string row)
-        {
-            string[] fields = row.Split('\t');
-            if (fields[^2] != "Pending" || IsMissed(row))
-            {
-                return row;
-            }
-
-            return string.Join("\t", fields.SkipLast(2).Concat(new[] { "Ignored", "" }));
         }
 
         private static string Run(string project, string unity, string outputName, string option, string value)

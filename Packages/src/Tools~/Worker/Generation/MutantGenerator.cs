@@ -17,9 +17,9 @@ namespace UniMutation.Worker.Generation
     /// <summary>
     /// Entry point of mutant generation: from the sources of the target assemblies to the mutants and the rewritten sources
     /// that compile with the switches, with guards in place. A request with a revision gets mutants only in the sources
-    /// changed since it, and one with an expression to exclude gets none in the sources that match. One with an earlier report
-    /// gets all the mutants of the files where that run missed some, but only the missed ones are to run. It only reads
-    /// files; writing them is the caller's job.
+    /// changed since it, of which only those in the changed members are to run, and one with an expression to exclude gets none
+    /// in the sources that match. One with an earlier report gets all the mutants of the files where that run missed some, but
+    /// only the missed ones are to run. It only reads files; writing them is the caller's job.
     /// </summary>
     internal static class MutantGenerator
     {
@@ -98,11 +98,11 @@ namespace UniMutation.Worker.Generation
             }
 
             // The sources that are not mutated still take part in the compilation, because the others use them.
-            IReadOnlyList<string> changed = request.Since.Length == 0
-                ? Array.Empty<string>()
+            IReadOnlyList<ChangedSource> changed = request.Since.Length == 0
+                ? Array.Empty<ChangedSource>()
                 : ChangedSources.Since(request.Since, target.AsmdefDirectory, sourcePaths);
             IReadOnlySet<string>? missedFiles = missed?.Files();
-            IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed)
+            IReadOnlySet<string> mutated = (request.Since.Length == 0 ? sourcePaths : changed.Select(source => source.Path))
                 .Where(path => !excluded.Contains(path))
                 .Where(path => missedFiles == null || missedFiles.Contains(ProjectPath.Relative(request.ProjectRoot, path)))
                 .ToHashSet(StringComparer.Ordinal);
@@ -122,7 +122,17 @@ namespace UniMutation.Worker.Generation
                 MutantRecords.Ignore(records, missed.IdsAmong(records), MissedMutants.NotMissedReason);
             }
 
-            List<string> changedFiles = changed.Select(path => ProjectPath.Relative(request.ProjectRoot, path)).ToList();
+            if (request.Since.Length > 0)
+            {
+                ChangedMembers members = new ChangedMembers(changed, parseOptions);
+                IReadOnlySet<int> inChanged = orchestrator.Mutants
+                    .Where(mutant => members.Contains(mutant.Mutation.OriginalNode))
+                    .Select(mutant => mutant.Id)
+                    .ToHashSet();
+                MutantRecords.Ignore(records, inChanged, MutantRecords.NotChangedReason);
+            }
+
+            List<string> changedFiles = changed.Select(source => ProjectPath.Relative(request.ProjectRoot, source.Path)).ToList();
             // Only mutants that are actually switched in the source get guards; the others never run.
             IReadOnlySet<int> pending = records
                 .Where(record => record.Status == MutantRecords.Pending)

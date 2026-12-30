@@ -116,7 +116,7 @@ sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> \
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
-# Mutate only the files of the target that changed on this branch.
+# Mutate only what changed on this branch.
 sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --since origin/main
 
@@ -157,7 +157,7 @@ of each status.
 | `--memory-limit-mb N` | 8192 | The watchdog kills an Editor that uses more memory than this together with the processes it started. Memory that the system has compressed or swapped out counts too. When that happens in the first Editor, which has also compiled the mutated code, the same tests run again in a new one. |
 | `--startup-seconds N` | 600 | The watchdog kills an Editor that has not started the run after this long. |
 | `--mutators <a,b>` | all but Math and StringMethod | The kinds of mutation to use, separated by commas; see [Mutations](#mutations). Also for `dry-run`. |
-| `--since <REVISION>` | the whole target | Mutate only the files that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |
+| `--since <REVISION>` | the whole target | Mutate only the methods and other members that changed since a git revision; see [Mutate only what changed](#mutate-only-what-changed). Also for `dry-run`. |
 | `--only-missed <REPORT_FOLDER>` | all the mutants | Run only the mutants that no test detected in an earlier run; see [Run only what was missed](#run-only-what-was-missed). Also for `dry-run`. |
 | `--exclude <REGEX>` | none | Do not mutate the files of the target whose paths match; see [Leave files out](#leave-files-out). Also for `dry-run`. |
 | `--test-filter <REGEX>` | all the tests | Run only the tests whose names match; see [Run only some of the tests](#run-only-some-of-the-tests). |
@@ -218,16 +218,20 @@ The window mutates one assembly.
 
 ### Mutate only what changed
 
-A run on a whole assembly can take hours. `--since <REVISION>` mutates only the files of the target that differ from the
-commit where the current branch left the revision, such as `origin/main`:
+A run on a whole assembly can take hours. `--since <REVISION>` mutates only what differs from the commit where the current
+branch left the revision, such as `origin/main`:
 
 - Changes count whether they are committed or not, and so do new files that git does not ignore. What changed only on the
   other branch does not count.
-- A changed file is mutated whole, not only its changed lines.
+- In a file that changed, only the members whose code changed run with mutants, such as a method, a constructor or a
+  property, each as a whole. Comments, line breaks and the order of the members do not count. The other mutants of the file
+  are `Ignored` in the reports.
+- What a change does to other code does not count. After a change of a constant, for example, the methods that use it do not
+  run with mutants unless they changed too.
 - The tests still come from all of `--tests`, unless `--test-filter` picks some of them.
 - When there is no mutant to run, for example because the branch does not touch the target, the run ends with 0 and an
   empty report. With `--prepare-only` it does so too, and leaves no session, so a `resume` after it ends with 8.
-- The files that are not mutated get no guards either. A mutant that makes one of their loops run forever is stopped by
+- The files without a mutant to run get no guards either. A mutant that makes one of their loops run forever is stopped by
   `--run-seconds` or the watchdog, which takes longer than in a run on the whole target.
 - `git` has to be on the `PATH`, and the target in a git repository with the history back to that commit. If git cannot
   compare, the run stops with 4 and does not mutate the whole target instead.
@@ -516,6 +520,7 @@ Each mutant ends with one of these statuses. The score is
 | RuntimeError | RuntimeError | the reason |
 | (not run, does not compile) | CompileError | the compiler's message |
 | (not run, static context) | Ignored | `static context: evaluated once` |
+| (not run, not changed) | Ignored | `not changed since the revision`, with `--since` |
 | (not run, detected before) | Ignored | `not missed in the earlier report`, with `--only-missed` |
 | (not run) | Pending | `not run` |
 

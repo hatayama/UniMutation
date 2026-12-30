@@ -18,7 +18,7 @@ namespace UniMutation.Editor.Protocol
         public string[] mutatorTypes;
 
         /// <summary>
-        /// A git revision, to mutate only the sources changed since the current branch left it, or "" to mutate all.
+        /// A git revision, to mutate only what changed since the current branch left it, or "" to mutate all.
         /// </summary>
         public string since;
 

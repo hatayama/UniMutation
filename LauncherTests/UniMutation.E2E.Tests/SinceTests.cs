@@ -11,12 +11,15 @@ namespace UniMutation.E2E.Tests
     {
         private const string ChangedFile = "Assets/UniMutationSample/Target/SampleMath.cs";
 
+        // The line of the only mutants of the method Max.
+        private const string MaxComparison = "\t22\t";
+
         /// <summary>
-        /// A run with --since mutates only the file changed since the revision: its mutants end as in a whole run, the
-        /// other file of the target has none, and the change is still there afterwards.
+        /// A run with --since runs only the mutants of the method changed since the revision, which end as in a whole run. The
+        /// others of its file are ignored, the other files of the target have none, and the change is still there afterwards.
         /// </summary>
         [TestMethod]
-        public void Run_OneFileChanged_RunsOnlyItsMutants()
+        public void Run_OneMethodChanged_RunsOnlyItsMutants()
         {
             string project = E2EEnvironment.Project();
             string unity = E2EEnvironment.Unity();
@@ -24,7 +27,10 @@ namespace UniMutation.E2E.Tests
             try
             {
                 using SampleHistory history = new SampleHistory(project);
-                File.AppendAllText(Path.Combine(project, ChangedFile), "// changed\n");
+                string path = Path.Combine(project, ChangedFile);
+                string text = File.ReadAllText(path);
+                // Changes the method Max and moves none of its mutants.
+                File.WriteAllText(path, text.Replace("return b;", "return (b);", StringComparison.Ordinal));
                 string changed = SampleFiles.Checksums(project);
 
                 string output = Run(project, unity, "e2e-since-changed");
@@ -32,7 +38,9 @@ namespace UniMutation.E2E.Tests
                 List<string> expected = OutcomeRows.Expected(project, "expected-outcomes.tsv")
                     .Where(row => row.StartsWith(ChangedFile + "\t", StringComparison.Ordinal))
                     .ToList();
-                CollectionAssert.AreEqual(expected, OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
+                CollectionAssert.AreEqual(
+                    OutcomeRows.WhenOnly(expected, row => row.StartsWith(ChangedFile + MaxComparison, StringComparison.Ordinal)),
+                    OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
                 StringAssert.Contains(File.ReadAllText(Path.Combine(output, "summary.md")), "## Changed files\n\n- `" + ChangedFile + "`\n");
                 Assert.AreEqual(changed, SampleFiles.Checksums(project), "the sample's sources were not put back with the change");
             }

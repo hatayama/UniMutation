@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Worker.Changes;
@@ -46,8 +48,12 @@ namespace UniMutation.Worker.Tests.Changes
             repository.Write(Target + "/Modified.cs", "class Modified { int a; }");
             string created = repository.Write(Target + "/Created.cs", "class Created { }");
 
-            ChangedSources.Since("base", Folder(Target), new[] { untouched, staged, created, modified, committed })
-                .ShouldBe(new[] { staged, created, modified, committed });
+            IReadOnlyList<ChangedSource> changed =
+                ChangedSources.Since("base", Folder(Target), new[] { untouched, staged, created, modified, committed });
+
+            changed.Select(source => source.Path).ShouldBe(new[] { staged, created, modified, committed });
+            changed.Select(source => source.TextBefore).ShouldBe(
+                new[] { "class Staged { }", null, "class Modified { }", "class Committed { }" });
         }
 
         /// <summary>
@@ -67,7 +73,7 @@ namespace UniMutation.Worker.Tests.Changes
             repository.Write(Target + "/Ours.cs", "class Ours { int a; }");
             repository.Commit();
 
-            ChangedSources.Since("other", Folder(Target), new[] { ours, theirs }).ShouldBe(new[] { ours });
+            Paths("other", ours, theirs).ShouldBe(new[] { ours });
         }
 
         /// <summary>
@@ -81,7 +87,7 @@ namespace UniMutation.Worker.Tests.Changes
             repository.Commit();
             repository.Write("project/Assets/Referenced/Outside.cs", "class Outside { int a; }");
 
-            ChangedSources.Since("HEAD", Folder(Target), new[] { inside, outside }).ShouldBe(new[] { outside });
+            Paths("HEAD", inside, outside).ShouldBe(new[] { outside });
         }
 
         /// <summary>
@@ -97,7 +103,29 @@ namespace UniMutation.Worker.Tests.Changes
             repository.Write(Target + "/" + name, "class A { int a; }");
             string created = repository.Write(Target + "/New " + name, "class B { }");
 
-            ChangedSources.Since("HEAD", Folder(Target), new[] { tracked, created }).ShouldBe(new[] { tracked, created });
+            Paths("HEAD", tracked, created).ShouldBe(new[] { tracked, created });
+        }
+
+        /// <summary>
+        /// A source that moved is compared with what it was under its old name, so that only what changed in it counts. One that
+        /// moved into the target from elsewhere in the repository is taken as new.
+        /// </summary>
+        [TestMethod]
+        public void Since_RenamedSource_HasTheTextOfTheOldName()
+        {
+            const string Text = "class A\n{\n    int a;\n    int b;\n    int c;\n    int d;\n}\n";
+            repository.Write(Target + "/Old Name.cs", Text);
+            repository.Write("project/Elsewhere/B.cs", "class B\n{\n    long a;\n    long b;\n    long c;\n    long d;\n}\n");
+            repository.Commit();
+            repository.Git("mv", Target + "/Old Name.cs", Target + "/New.cs");
+            repository.Git("mv", "project/Elsewhere/B.cs", Target + "/B.cs");
+            string moved = repository.Write(Target + "/New.cs", Text + "// new\n");
+            string added = Path.Combine(Folder(Target), "B.cs");
+
+            IReadOnlyList<ChangedSource> changed = ChangedSources.Since("HEAD", Folder(Target), new[] { moved, added });
+
+            changed.Select(source => source.Path).ShouldBe(new[] { moved, added });
+            changed.Select(source => source.TextBefore).ShouldBe(new[] { Text, null });
         }
 
         /// <summary>
@@ -171,6 +199,11 @@ namespace UniMutation.Worker.Tests.Changes
             {
                 Directory.Delete(folder, true);
             }
+        }
+
+        private IEnumerable<string> Paths(string revision, params string[] sources)
+        {
+            return ChangedSources.Since(revision, Folder(Target), sources).Select(source => source.Path);
         }
 
         private string Folder(string relativePath)
