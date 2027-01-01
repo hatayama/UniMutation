@@ -7,8 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- With `--since`, `summary.md` lists the changed C# files that are in no `--target`, and `dry-run` prints them. Nothing told
+  before that a run had left them out. The files of test assemblies are not listed.
+
 ### Changed
 
+- `summary.md` shows at most 200 characters of the code of a mutant, and at most 20 mutants for a test that is their only
+  detector. A mutant that empties a long method filled the file with the whole method. `outcomes.tsv` still has all of the
+  code, and `mutation-report.json` all of the mutants.
 - Once the tests have passed without coming to the code of a mutant again, the other mutants that they did not come to are
   not run. A static table that is set from a method with many mutants took a run for each of them.
 

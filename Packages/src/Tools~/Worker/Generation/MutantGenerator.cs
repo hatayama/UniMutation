@@ -54,7 +54,16 @@ namespace UniMutation.Worker.Generation
                 results.SelectMany(result => result.ModifiedFiles).ToList(),
                 results.SelectMany(result => result.Switches).ToList(),
                 results.SelectMany(result => result.ChangedFiles).ToList(),
+                request.Since.Length == 0 ? Array.Empty<string>() : ChangedOutsideTargets(request),
                 missed == null ? new MissedRecord() : missed.Account(mutants));
+        }
+
+        private static IReadOnlyList<string> ChangedOutsideTargets(PrepareRequest request)
+        {
+            List<string> known = request.Targets.SelectMany(target => target.SourceFiles).Concat(request.TestFiles).ToList();
+            return ChangedSources.OutsideTargets(request.Since, request.Targets.Select(target => target.AsmdefDirectory).ToList(), known)
+                .Select(path => ProjectPath.Relative(request.ProjectRoot, path))
+                .ToList();
         }
 
         // The other targets take part as the assemblies they were compiled to. Mutating one changes no declaration, so this
@@ -153,7 +162,8 @@ namespace UniMutation.Worker.Generation
                 .ToHashSet();
             if (pending.Count == 0)
             {
-                return new GenerationResult(records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles, new MissedRecord());
+                return new GenerationResult(
+                    records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles, Array.Empty<string>(), new MissedRecord());
             }
 
             // Neither the switch nor the generated code holds mutants, and Unity makes the generated code again.
@@ -201,6 +211,7 @@ namespace UniMutation.Worker.Generation
                 modifiedFiles,
                 new[] { new GeneratedSwitch(target.AssemblyName, switchSource.TypeName, switchPath, switchSource.Text) },
                 changedFiles,
+                Array.Empty<string>(),
                 new MissedRecord());
         }
 

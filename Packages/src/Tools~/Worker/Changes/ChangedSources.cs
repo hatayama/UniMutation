@@ -7,7 +7,8 @@ using UniMutation.Worker.Generation;
 namespace UniMutation.Worker.Changes
 {
     /// <summary>
-    /// Tells which of the target's sources changed on the current branch, and what they held before, according to git.
+    /// Tells which sources changed on the current branch, in a target or elsewhere, and what those of a target held before,
+    /// according to git.
     /// </summary>
     internal static class ChangedSources
     {
@@ -32,7 +33,7 @@ namespace UniMutation.Worker.Changes
                     textsBefore[FullPath(folder, path)] = pathBefore == null ? null : TextAt(folder, revision, start, pathBefore);
                 }
 
-                foreach (string path in Output(folder, revision, "ls-files", "--others", "--exclude-standard", "-z"))
+                foreach (string path in New(folder, revision))
                 {
                     textsBefore[FullPath(folder, path)] = null;
                 }
@@ -42,6 +43,41 @@ namespace UniMutation.Worker.Changes
                 .Where(file => textsBefore.ContainsKey(Path.GetFullPath(file)))
                 .Select(file => new ChangedSource(file, textsBefore[Path.GetFullPath(file)]))
                 .ToList();
+        }
+
+        /// <summary>
+        /// The C# files that changed since then, as for <see cref="Since"/>, anywhere in the repositories of the targets in
+        /// <paramref name="asmdefDirectories"/> but are not among <paramref name="knownFiles"/>. Absolute paths in ordinal order.
+        /// Files that are gone are left out. So are those of a repository that a symbolic link leads to.
+        /// </summary>
+        /// <exception cref="InvalidRequestException">Git cannot be started, or cannot compare with the revision.</exception>
+        public static IReadOnlyList<string> OutsideTargets(
+            string revision, IReadOnlyList<string> asmdefDirectories, IReadOnlyList<string> knownFiles)
+        {
+            HashSet<string> known = knownFiles.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            SortedSet<string> changed = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (string folder in asmdefDirectories.Select(folder => RepositoryOf(folder, revision)).OfType<string>().Distinct(StringComparer.Ordinal))
+            {
+                changed.UnionWith(Differing(folder, revision, BranchStart(folder, revision))
+                    .Select(file => file.Path)
+                    .Concat(New(folder, revision))
+                    .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                    .Select(path => FullPath(folder, path))
+                    .Where(path => !known.Contains(path) && File.Exists(path)));
+            }
+
+            return changed.ToList();
+        }
+
+        // The top folder of the repository, with a path that starts as the folder's own, so that the paths below it can be compared
+        // with those Unity knows. Git itself names it with every symbolic link resolved. Null when such a link leads into the
+        // repository, because the folders above the link are not those of the repository.
+        private static string? RepositoryOf(string folder, string revision)
+        {
+            string up = RequireSuccess(Git.Run(folder, "rev-parse", "--show-cdup"), revision).Trim();
+            string top = Path.TrimEndingDirectorySeparator(FullPath(folder, up));
+            GitResult reached = Git.Run(top, "rev-parse", "--show-toplevel");
+            return reached.ExitCode == 0 && reached.Output == RequireSuccess(Git.Run(folder, "rev-parse", "--show-toplevel"), revision) ? top : null;
         }
 
         // Git is asked in the target's own folder, not in the project: the target can be a local package in another
@@ -100,6 +136,12 @@ namespace UniMutation.Worker.Changes
                     _ => (first, first),
                 };
             }
+        }
+
+        // The files that git does not track yet and does not ignore, relative to the folder.
+        private static IEnumerable<string> New(string folder, string revision)
+        {
+            return Output(folder, revision, "ls-files", "--others", "--exclude-standard", "-z");
         }
 
         // The file as it is stored, without what git's configuration does to a file that it shows or checks out.

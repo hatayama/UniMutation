@@ -22,6 +22,11 @@ namespace UniMutation.Worker.Protocol
         public string Since { get; set; } = "";
 
         /// <summary>
+        /// Absolute paths of the sources of the test assemblies, which are not expected in a target. Only needed with a revision.
+        /// </summary>
+        public string[] TestFiles { get; set; } = Array.Empty<string>();
+
+        /// <summary>
         /// A regular expression for the sources that are not mutated, looked for in their path relative to the project with
         /// '/', or "" to leave none out.
         /// </summary>

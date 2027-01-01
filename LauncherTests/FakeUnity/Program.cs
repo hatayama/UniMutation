@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace FakeUnity
@@ -116,7 +118,10 @@ namespace FakeUnity
                     // As a failing test stops a real run: after the launch that prepared it.
                     return count == 1 ? 5 : Fatal(logFile);
                 case "dry-run-table":
-                    WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+                    WriteDryRun(ValueAfter(args, "-uniMutationOutput"), 0);
+                    return 0;
+                case "dry-run-outside":
+                    WriteDryRun(ValueAfter(args, "-uniMutationOutput"), 22);
                     return 0;
                 case "stale":
                     if (count == 1)
@@ -282,10 +287,13 @@ namespace FakeUnity
             return 4;
         }
 
-        // The columns of the table the dry run writes, with the statuses Pending twice, CompileError and Ignored.
-        private static void WriteDryRunTable(string output)
+        // The columns of the table the dry run writes, with the statuses Pending twice, CompileError and Ignored, and the worker's
+        // response with the files that changed in no target.
+        private static void WriteDryRun(string output, int outsideTargets)
         {
             Directory.CreateDirectory(output);
+            IEnumerable<string> outside = Enumerable.Range(1, outsideTargets).Select(number => "\"Assets/Other/B" + number + ".cs\"");
+            File.WriteAllText(Path.Combine(output, "dry-run.json"), "{\"changedOutsideTargets\":[" + string.Join(",", outside) + "]}");
             File.WriteAllLines(Path.Combine(output, "dry-run.tsv"), new[]
             {
                 "id\trelativePath\tstartLine\tstartColumn\tmutatorName\toriginalText\treplacement\tcatalogStatus\toutcome\treportStatus\tstatusReason\tkilledByCount",
@@ -342,7 +350,7 @@ namespace FakeUnity
                 return FinishDone(session);
             }
 
-            WriteDryRunTable(ValueAfter(args, "-uniMutationOutput"));
+            WriteDryRun(ValueAfter(args, "-uniMutationOutput"), 0);
             return 0;
         }
 

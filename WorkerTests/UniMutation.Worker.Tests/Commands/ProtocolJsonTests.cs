@@ -50,6 +50,7 @@ namespace UniMutation.Worker.Tests.Commands
                 },
                 MutatorTypes = new[] { "Arithmetic", "Equality" },
                 Since = "origin/main",
+                TestFiles = new[] { "/p/Assets/Tests/ATests.cs" },
                 Exclude = "/Generated/",
                 ExcludeCode = "^Log",
                 OnlyMissed = "/p/Library/UniMutation/reports/1",
@@ -76,6 +77,7 @@ namespace UniMutation.Worker.Tests.Commands
                 CreatedFiles = new[] { "/p/Assets/Target/UniMutation.MutantSwitch.g.cs" },
                 Switches = new[] { new SwitchRecord { AssemblyName = "Target", TypeName = "UniMutation.Generated.MutantSwitch" } },
                 ChangedFiles = new[] { "Assets/Target/A.cs" },
+                ChangedOutsideTargets = new[] { "Assets/Other/B.cs" },
                 Missed = new MissedRecord { Earlier = 3, CannotRun = 1, NotFound = new[] { SampleMutant() } },
             };
 
@@ -99,6 +101,7 @@ namespace UniMutation.Worker.Tests.Commands
                 TestFilters = new[] { "^Game", "!Slow" },
                 Since = "origin/main",
                 ChangedFiles = new[] { "Assets/Target/A.cs" },
+                ChangedOutsideTargets = new[] { "Assets/Other/B.cs" },
                 Exclude = "/Generated/",
                 ExcludeCode = "^Log",
                 OnlyMissed = "/p/Library/UniMutation/reports/1",

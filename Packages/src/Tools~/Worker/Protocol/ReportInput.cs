@@ -25,6 +25,9 @@ namespace UniMutation.Worker.Protocol
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
         public string[] ChangedFiles { get; set; } = Array.Empty<string>();
 
+        /// <summary>The changed C# files that are neither in a target nor in a test assembly, relative to the project with '/'.</summary>
+        public string[] ChangedOutsideTargets { get; set; } = Array.Empty<string>();
+
         /// <summary>The regular expression for the sources that were not mutated, or "" when none were left out.</summary>
         public string Exclude { get; set; } = "";
 

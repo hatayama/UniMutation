@@ -201,6 +201,79 @@ namespace UniMutation.Worker.Tests.Changes
             }
         }
 
+        /// <summary>
+        /// The C# files of the repository that changed and are not among the known ones are found wherever they are, also next to
+        /// the project and in folders that Unity ignores. Unchanged, ignored and deleted ones are not, nor are other kinds of files.
+        /// </summary>
+        [TestMethod]
+        public void OutsideTargets_ReturnsTheOtherChangedCSharpFilesOfTheRepository()
+        {
+            string known = repository.Write(Target + "/Known.cs", "class Known { }");
+            repository.Write("project/Assets/Other/Unchanged.cs", "class Unchanged { }");
+            string other = repository.Write("project/Assets/Other/Other.cs", "class Other { }");
+            string hidden = repository.Write("project/Assets/Target/Tools~/Hidden.cs", "class Hidden { }");
+            string deleted = repository.Write("project/Assets/Other/Deleted.cs", "class Deleted { }");
+            repository.Write("project/Assets/Other/Readme.txt", "text");
+            repository.Write(".gitignore", "Library/\n");
+            repository.Commit();
+            repository.Write(Target + "/Known.cs", "class Known { int a; }");
+            repository.Write("project/Assets/Other/Other.cs", "class Other { int a; }");
+            repository.Write("project/Assets/Target/Tools~/Hidden.cs", "class Hidden { int a; }");
+            File.Delete(deleted);
+            repository.Write("project/Assets/Other/Readme.txt", "other text");
+            string created = repository.Write("shared/Created.cs", "class Created { }");
+            repository.Write("project/Library/Cached.cs", "class Cached { }");
+
+            ChangedSources.OutsideTargets("HEAD", new[] { Folder(Target) }, new[] { known }).ShouldBe(new[] { other, hidden, created });
+        }
+
+        /// <summary>
+        /// Targets in the same repository do not make its files appear twice.
+        /// </summary>
+        [TestMethod]
+        public void OutsideTargets_SeveralTargetsInOneRepository_ReturnsEachFileOnce()
+        {
+            repository.Write(Target + "/A.cs", "class A { }");
+            repository.Write("project/Assets/Second/B.cs", "class B { }");
+            repository.Commit();
+            string created = repository.Write("project/Assets/Other/C.cs", "class C { }");
+
+            ChangedSources.OutsideTargets("HEAD", new[] { Folder(Target), Folder("project/Assets/Second"), repository.Root }, Array.Empty<string>())
+                .ShouldBe(new[] { created });
+        }
+
+        /// <summary>
+        /// The folders above a target that a symbolic link leads to are not those of its repository, which may not even know the
+        /// revision. Nothing is listed then, and the run goes on.
+        /// </summary>
+        [TestMethod]
+        public void OutsideTargets_TargetBehindASymbolicLink_ReturnsNothing()
+        {
+            repository.Write("source/A.cs", "class A { }");
+            repository.Commit();
+            repository.Write("source/B.cs", "class B { }");
+            using GitRepository project = new GitRepository();
+            project.Write("Assets/C.cs", "class C { }");
+            string link = Path.Combine(project.Root, "Linked");
+            try
+            {
+                Directory.CreateSymbolicLink(link, Folder("source"));
+            }
+            catch (IOException) when (OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("this account may not create symbolic links");
+            }
+
+            try
+            {
+                ChangedSources.OutsideTargets("HEAD", new[] { link }, Array.Empty<string>()).ShouldBeEmpty();
+            }
+            finally
+            {
+                Directory.Delete(link);
+            }
+        }
+
         private IEnumerable<string> Paths(string revision, params string[] sources)
         {
             return ChangedSources.Since(revision, Folder(Target), sources).Select(source => source.Path);

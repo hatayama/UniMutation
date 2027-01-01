@@ -148,6 +148,11 @@ namespace UniMutation.Launcher.Commands
             if (code == ExitCodes.Done)
             {
                 context.Out.WriteLine("uni-mutation: mutants: " + DryRunTable.Describe(Path.Combine(output, DryRunTable.FileName)));
+                foreach (string line in DryRunResponse.DescribeOutsideTargets(Path.Combine(output, DryRunResponse.FileName)))
+                {
+                    context.Out.WriteLine("uni-mutation: " + line);
+                }
+
                 return code;
             }
 

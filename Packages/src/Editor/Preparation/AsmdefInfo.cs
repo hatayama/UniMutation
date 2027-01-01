@@ -2,10 +2,10 @@ using System;
 using System.Linq;
 using UnityEngine;
 
-namespace UniMutation.Editor.Settings
+namespace UniMutation.Editor.Preparation
 {
     /// <summary>
-    /// The name of an assembly definition and whether it holds tests.
+    /// The name of an assembly definition and whether it holds tests, or is there for them.
     /// </summary>
     internal sealed class AsmdefInfo
     {
@@ -16,15 +16,23 @@ namespace UniMutation.Editor.Settings
             "GUID:27619889b8ba8c24980f49ee34dbb44a", "GUID:0acc523941302664db1f4e527237feb3",
         };
 
-        public AsmdefInfo(string name, bool isTest)
+        private AsmdefInfo(string name, bool isTest, bool isOnlyForTests)
         {
             Name = name;
             IsTest = isTest;
+            IsOnlyForTests = isOnlyForTests;
         }
 
         public string Name { get; }
 
+        /// <summary>True for an assembly that can hold tests. So can one that only uses the test runner, such as a tool that starts it.</summary>
         public bool IsTest { get; }
+
+        /// <summary>
+        /// True for an assembly that is only compiled where tests are, by which Unity itself knows test assemblies. It holds tests or
+        /// what they share, and no code that a test could be missing for.
+        /// </summary>
+        public bool IsOnlyForTests { get; }
 
         /// <summary>
         /// Reads the text of a .asmdef file, or returns null when the text is not JSON, as in a file that is being edited
@@ -46,7 +54,9 @@ namespace UniMutation.Editor.Settings
             bool isTest = asmdef.references.Any(reference => TestRunnerReferences.Contains(reference))
                 || asmdef.optionalUnityReferences.Contains("TestAssemblies")
                 || asmdef.precompiledReferences.Contains("nunit.framework.dll");
-            return new AsmdefInfo(asmdef.name, isTest);
+            bool isOnlyForTests = asmdef.defineConstraints.Contains("UNITY_INCLUDE_TESTS")
+                || asmdef.optionalUnityReferences.Contains("TestAssemblies");
+            return new AsmdefInfo(asmdef.name, isTest, isOnlyForTests);
         }
 
         // The fields of a .asmdef file that tell a test assembly, by their names in the file for JsonUtility.
@@ -57,6 +67,7 @@ namespace UniMutation.Editor.Settings
             public string[] references = new string[0];
             public string[] optionalUnityReferences = new string[0];
             public string[] precompiledReferences = new string[0];
+            public string[] defineConstraints = new string[0];
         }
     }
 }

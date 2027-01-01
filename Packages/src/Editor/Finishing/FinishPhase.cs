@@ -30,6 +30,7 @@ namespace UniMutation.Editor.Finishing
                 testFilters = state.testFilters,
                 since = state.since,
                 changedFiles = state.changedFiles,
+                changedOutsideTargets = state.changedOutsideTargets,
                 onlyMissed = state.onlyMissed,
                 missed = state.missed,
                 exclude = state.exclude,
