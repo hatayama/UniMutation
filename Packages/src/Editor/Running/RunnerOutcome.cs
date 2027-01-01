@@ -11,6 +11,13 @@ namespace UniMutation.Editor.Running
         /// <summary>The mutant was not run, because no test runs its code.</summary>
         public const string NoCoverage = "NoCoverage";
 
+        /// <summary>
+        /// The tests that run the mutated code without mutants passed, but did not come to it again with the mutant on, or would not have.
+        /// It runs once in each Editor and its result is kept, such as a method that a static field is set from. So nothing is known
+        /// about the mutant.
+        /// </summary>
+        public const string RunsOnce = "RunsOnce";
+
         /// <summary>A guard stopped a loop, recursion or call in the mutated code past its deadline, or a wait on the main thread.</summary>
         public const string TimeoutGuard = "TimeoutGuard";
 

@@ -14,8 +14,9 @@ namespace UniMutation.Editor.Running
         /// <param name="total">Number of tests that ran.</param>
         /// <param name="expectedTotal">Number of tests that were to run.</param>
         /// <param name="failedCount">Number of tests that failed.</param>
+        /// <param name="hasMutantRun">Whether the run came to the mutated code.</param>
         public static OutcomeClassification Classify(
-            bool logFloodTripped, bool guardFired, string guardKind, int total, int expectedTotal, int failedCount)
+            bool logFloodTripped, bool guardFired, string guardKind, int total, int expectedTotal, int failedCount, bool hasMutantRun)
         {
             // The runner fires a guard itself to stop a flooding test, so the flood is the cause, not the guard.
             if (logFloodTripped)
@@ -39,7 +40,8 @@ namespace UniMutation.Editor.Running
                 return new OutcomeClassification(RunnerOutcome.Killed, "", "");
             }
 
-            return new OutcomeClassification(RunnerOutcome.Survived, "", "");
+            // After the failures, because one of them can have kept the tests from the mutated code.
+            return new OutcomeClassification(hasMutantRun ? RunnerOutcome.Survived : RunnerOutcome.RunsOnce, "", "");
         }
     }
 }

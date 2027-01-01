@@ -58,6 +58,9 @@ namespace UniMutation.Editor.Running
         private readonly RunFailures failures;
         // By the id of each test, its name in the results. When a test starts, the framework numbers the ones that share a name.
         private readonly Dictionary<string, string> nameById = new Dictionary<string, string>();
+        // Where the running code marks the mutants it passes, by id, while mutants are on. The baseline has marks of its own.
+        private readonly bool[] passedMutants;
+        private readonly CodeThatRunsOnce codeThatRunsOnce = new CodeThatRunsOnce();
         // What the Editor reaches again and again without any test. Null until a search has watched it.
         private bool[] reachedIdle;
         private ReachRecorder recorder;
@@ -101,6 +104,7 @@ namespace UniMutation.Editor.Running
             failureSource = FailureSource.FromLoaded(state.targetAssemblies, state.testAssemblies);
             failures = new RunFailures(failureSource);
             reachSize = state.catalog.Select(mutant => mutant.id).DefaultIfEmpty(-1).Max() + 1;
+            passedMutants = new bool[reachSize];
             Stopwatch clock = Stopwatch.StartNew();
             heartbeat = new Heartbeat(paths.HeartbeatPath, () => clock.Elapsed.TotalSeconds);
             idleWatch = new IdleWatch(switchAccess.ExchangeReached, reachSize, () => clock.Elapsed.TotalSeconds);
@@ -250,14 +254,16 @@ namespace UniMutation.Editor.Running
             {
                 int id = state.plan[state.nextIndex];
                 selection = reach.SelectFor(id);
-                if (selection.Count > 0)
+                bool runsOnce = selection.Count > 0 && codeThatRunsOnce.Includes(id, selection.Names);
+                if (selection.Count > 0 && !runsOnce)
                 {
                     StartRun(id, selection.Names);
                     return;
                 }
 
                 // Saved with the next mutant that runs; an Editor that stops before then comes to the same result again.
-                PlanProgress.Add(state, new MutantResultData { id = id, outcome = RunnerOutcome.NoCoverage, total = 0, passed = 0 });
+                string outcome = runsOnce ? RunnerOutcome.RunsOnce : RunnerOutcome.NoCoverage;
+                PlanProgress.Add(state, new MutantResultData { id = id, outcome = outcome, total = 0, passed = 0 });
             }
 
             Finish();
@@ -303,6 +309,8 @@ namespace UniMutation.Editor.Running
             if (id != SessionState.Baseline)
             {
                 started += 1;
+                Array.Clear(passedMutants, 0, passedMutants.Length);
+                switchAccess.ExchangeReached(passedMutants);
             }
 
             Debug.Log(LogPrefix + NameOf(id, testNames.Length) + " started");
@@ -694,7 +702,13 @@ namespace UniMutation.Editor.Running
             failed.ForEach(test => failures.Add(test.FullName, test.ResultState, test.Message, test.StackTrace));
             int passed = tests.Count(test => test.TestStatus == TestStatus.Passed);
             OutcomeClassification classification = OutcomeClassifier.Classify(
-                HasFloodedLog, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count);
+                HasFloodedLog, switchAccess.GuardFired, switchAccess.GuardFiredKind, tests.Count, selection.Count, failures.Count,
+                passedMutants[state.currentId]);
+            if (classification.Outcome == RunnerOutcome.RunsOnce)
+            {
+                codeThatRunsOnce.Add(selection.Names, passedMutants);
+            }
+
             string detail = classification.Outcome == RunnerOutcome.LogFlood ? LogFloodDetail() : classification.Detail;
             MutantResultData ended = EndMutant(classification.Outcome, tests.Count, passed, classification.GuardKind, detail);
             if (classification.Outcome == RunnerOutcome.Killed && failures.CanBeOfAnotherMutant && !runsAgain)
@@ -792,7 +806,7 @@ namespace UniMutation.Editor.Running
             Dictionary<string, double> seconds = BaselineSeconds.Measure(
                 tests.Select(test => (test.FullName, test.Duration)).ToList(), runClock.Elapsed.TotalSeconds);
             runDeadline = new RunDeadline(seconds, state.runSeconds);
-            search = state.findUselessTests ? new SearchRun(state, reach, seconds, failureSource) : null;
+            search = state.findUselessTests ? new SearchRun(state, reach, seconds, failureSource, passedMutants) : null;
             state.currentId = SessionState.NothingRunning;
             SessionStore.Save(paths, state);
             running = false;

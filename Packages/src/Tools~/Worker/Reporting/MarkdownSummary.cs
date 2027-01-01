@@ -195,12 +195,14 @@ namespace UniMutation.Worker.Reporting
         {
             // Those of the unchanged members are ignored for not having changed, so all that are left are in the change.
             List<ReportedMutant> untested = mutants
-                .Where(mutant => mutant.Mutant.StatusReason == MutantRecords.StaticReason)
+                .Where(mutant => mutant.Reported.StatusReason == MutantRecords.StaticReason
+                    || mutant.Reported.StatusReason == OutcomeMapping.RunsOnceReason)
                 .ToList();
             if (untested.Count > 0)
             {
                 AppendSection(builder, "## Changed code that could not be tested", PlacesPerFile(untested).Prepend(
-                    "It runs only once, as the initial value of a static field does, so this run does not tell whether the tests check it.\n"));
+                    "It runs only once, as the initial value of a static field and the methods it calls do, so this run does not tell " +
+                    "whether the tests check it.\n"));
             }
         }
 

@@ -71,6 +71,19 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// A mutant in code that the tests did not run again is not a survivor, which would read as if a test was missing.
+        /// </summary>
+        [TestMethod]
+        public void Map_RunsOnce_IsIgnored()
+        {
+            ReportedStatus status = OutcomeMapping.Map(Pending(), Result("RunsOnce", Array.Empty<string>()));
+
+            status.Status.ShouldBe("Ignored");
+            status.StatusReason.ShouldBe("evaluated once: the tests did not run this code again with the mutant on");
+            status.KilledBy.ShouldBeEmpty();
+        }
+
+        /// <summary>
         /// A guard timeout names the guard and credits the failed tests.
         /// </summary>
         [TestMethod]

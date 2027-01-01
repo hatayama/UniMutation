@@ -230,8 +230,8 @@ branch left the revision, such as `origin/main`:
 - In a file that changed, only the members whose code changed run with mutants, such as a method, a constructor or a
   property, each as a whole. Comments, line breaks and the order of the members do not count. The other mutants of the file
   are `Ignored` in the reports.
-- Code that runs only once, such as the initial value of a static field, cannot run with its mutants. `summary.md` lists the
-  lines of such code in the change, right after the score.
+- Code that runs only once, such as the initial value of a static field and the methods it calls, cannot run with its
+  mutants. `summary.md` lists the lines of such code in the change, right after the score.
 - What a change does to other code does not count. After a change of a constant, for example, the methods that use it do not
   run with mutants unless they changed too.
 - The tests still come from all of `--tests`, unless `--test-filter` picks some of them.
@@ -374,7 +374,8 @@ sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
   are those that its checks are most likely to notice, often in a setup that many tests share, and the others are those that the
   fewest tests reach, which are more likely in the code that the test is about.
 - "Tests that did not run with any mutant they reach" are apart, because nothing is known about them. Either a setup failed twice
-  with each of their mutants, or those mutants had already been stopped with other tests. The list is only there when it has any.
+  with each of their mutants, or those mutants had already been stopped with other tests, or their code runs only once in each
+  Editor and had run before. The list is only there when it has any.
 - A test that hangs does not get to its checks. So a mutant that has hung most of the tests that met it is only tried with
   tests that have met fewer than 10 others, and a test can be listed without having met it.
 - A test without any check still fails when the code it runs throws an exception, logs an error or hangs. Such a failure
@@ -530,7 +531,7 @@ Each mutant ends with one of these statuses. The score is
 | Timeout | The mutant ran too long: a guard stopped it, the run deadline cancelled it, or the watchdog killed a frozen Editor. Counts as detected. |
 | RuntimeError | The run could not be judged: too many log messages, the memory limit (also in a new Editor, where a mutant that ran after others runs again before this is recorded), the Editor exited, a different number of tests ran than without mutants, the test framework stopped before the tests (also when the mutant ran first in a new Editor), or, in a search for useless tests, a test that failed also failed without the mutant afterwards. |
 | CompileError | The mutant does not compile, so it never runs. |
-| Ignored | The mutant is not run on purpose. Most often it is in a static context, such as a static field initializer or a static constructor: that code runs only once, so switching the mutant on later would change nothing. |
+| Ignored | The run cannot or need not say anything about the mutant. Most often its code runs only once in each Editor, so switching the mutant on later changes nothing: a static field initializer, a static constructor, a method that only those call, or one whose result is then kept. The first two are known before the run. The others show in it: the tests pass and do not come to the mutated code again, and the other mutants that they did not come to either are then not run. |
 | Pending | The mutant did not run. |
 
 `statusReason` in the reports says which of the cases applied:
@@ -540,6 +541,7 @@ Each mutant ends with one of these statuses. The score is
 | Killed | Killed | `<N> test(s) failed` |
 | Survived | Survived | |
 | NoCoverage | NoCoverage | `no test runs this code` |
+| RunsOnce | Ignored | `evaluated once: the tests did not run this code again with the mutant on` |
 | TimeoutGuard | Timeout | `guard: <Loop, Entry, Stack or Wait>` |
 | TimeoutRunDeadline | Timeout | `run deadline` |
 | TimeoutWatchdog | Timeout | `watchdog: <how the Editor ended>` |
@@ -562,7 +564,7 @@ Each mutant ends with one of these statuses. The score is
 - A mutant that leaves a method returning by reference (`ref T`) without a final `return` or
   `throw`, such as an emptied body, is a CompileError: there is no default value to return by
   reference.
-- Mutants in a static context are Ignored (see above).
+- Mutants in code that runs only once in each Editor are Ignored (see above).
 - Burst compilation is off in the Editor of a run (`--burst-disable-compilation`), because Burst cannot compile the
   switch that turns a mutant on. Burst jobs run as managed code, so a test that depends on Burst's own behaviour can act
   differently in a run.

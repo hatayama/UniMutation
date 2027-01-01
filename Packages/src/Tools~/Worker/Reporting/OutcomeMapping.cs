@@ -21,6 +21,9 @@ namespace UniMutation.Worker.Reporting
         public const string Ignored = "Ignored";
         public const string Pending = "Pending";
 
+        /// <summary>The status reason of a mutant that the tests did not come to, although they run its code without mutants.</summary>
+        public const string RunsOnceReason = "evaluated once: the tests did not run this code again with the mutant on";
+
         private static readonly IReadOnlyList<string> NoTests = Array.Empty<string>();
 
         /// <summary>
@@ -59,6 +62,8 @@ namespace UniMutation.Worker.Reporting
                     return new ReportedStatus(Survived, "", NoTests);
                 case "NoCoverage":
                     return new ReportedStatus(NoCoverage, "no test runs this code", NoTests);
+                case "RunsOnce":
+                    return new ReportedStatus(Ignored, RunsOnceReason, NoTests);
                 case "TimeoutGuard":
                     // The guard throws inside the test that ran the mutant, so that test usually fails with it.
                     return new ReportedStatus(Timeout, "guard: " + result.GuardKind,

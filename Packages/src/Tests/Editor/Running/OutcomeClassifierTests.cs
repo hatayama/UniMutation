@@ -91,9 +91,27 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(classification.Detail, Is.EqualTo(""));
         }
 
+        /// <summary>
+        /// Tests that passed without coming to the mutated code say nothing about the mutant.
+        /// </summary>
+        [Test]
+        public void Classify_AllPassedWithoutTheMutant_RunsOnce()
+        {
+            Assert.That(OutcomeClassifier.Classify(false, false, null, Baseline, Baseline, 0, false).Outcome, Is.EqualTo(RunnerOutcome.RunsOnce));
+        }
+
+        /// <summary>
+        /// A failure can have kept the tests from the mutated code, so it is not taken for code that runs only once.
+        /// </summary>
+        [Test]
+        public void Classify_FailureWithoutTheMutant_IsKilled()
+        {
+            Assert.That(OutcomeClassifier.Classify(false, false, null, Baseline, Baseline, 1, false).Outcome, Is.EqualTo(RunnerOutcome.Killed));
+        }
+
         private static OutcomeClassification Classify(bool logFlood, bool guardFired, string guardKind, int total, int failed)
         {
-            return OutcomeClassifier.Classify(logFlood, guardFired, guardKind, total, Baseline, failed);
+            return OutcomeClassifier.Classify(logFlood, guardFired, guardKind, total, Baseline, failed, true);
         }
     }
 }

@@ -129,6 +129,14 @@ namespace UniMutation.Editor.Running
         }
 
         /// <summary>
+        /// Takes in that the test named <paramref name="name"/> does not come to the code of these mutants again in this Editor.
+        /// </summary>
+        public void LeaveOut(string name, IReadOnlyCollection<int> mutants)
+        {
+            tests[name].LeaveOut(mutants);
+        }
+
+        /// <summary>
         /// The next round, or null when no test is left to run.
         /// </summary>
         public SearchRound NextOrNull()
@@ -163,7 +171,8 @@ namespace UniMutation.Editor.Running
         /// </summary>
         /// <param name="round">The round that ran.</param>
         /// <param name="results">The results of its tests in the order they ran, by the full name of the test. Each is the result of that
-        /// test alone, and <see cref="RunnerOutcome.Survived"/> when it passed, also in a round without mutants.</param>
+        /// test alone, and <see cref="RunnerOutcome.Survived"/> when it passed, also in a round without mutants. One with
+        /// <see cref="RunnerOutcome.RunsOnce"/> is a pass without a mutant.</param>
         /// <returns>The results that count from now on, by the full name of the test.</returns>
         public IReadOnlyList<(string Test, MutantResultData Result)> Record(
             SearchRound round, IReadOnlyList<(string Test, MutantResultData Result)> results)
@@ -177,6 +186,12 @@ namespace UniMutation.Editor.Running
             List<(string Test, MutantResultData Result)> settled = new List<(string Test, MutantResultData Result)>();
             foreach ((string name, MutantResultData result) in results)
             {
+                if (result.outcome == RunnerOutcome.RunsOnce)
+                {
+                    settled.AddRange(tests[name].TakeInPass().Select(counted => (name, counted)));
+                    continue;
+                }
+
                 recorded += 1;
                 settled.AddRange(tests[name].TakeIn(result, recorded).Select(counted => (name, counted)));
                 Learn(result);

@@ -405,12 +405,32 @@ namespace UniMutation.Worker.Tests.Reporting
                 ReportFixtures.NotRun(0, "Ignored", "static context: evaluated once"),
                 ReportFixtures.NotRun(1, "Ignored", "static context: evaluated once"),
                 ReportFixtures.NotRun(2, "Ignored", "not changed since the revision"),
+                ReportFixtures.Ran(3, "RunsOnce"),
             });
 
             Section(summary, "## Changed code that could not be tested").ShouldBe(
-                "It runs only once, as the initial value of a static field does, so this run does not tell whether the tests check it.\n\n" +
-                "- `Assets/A.cs`: 2 mutant(s), line 3");
+                "It runs only once, as the initial value of a static field and the methods it calls do, so this run does not tell " +
+                "whether the tests check it.\n\n" +
+                "- `Assets/A.cs`: 3 mutant(s), line 3");
             summary.IndexOf("## Changed code that could not be tested").ShouldBeLessThan(summary.IndexOf("## Changed files"));
+        }
+
+        /// <summary>
+        /// Code that the tests ran only once is not in the score, and neither a survivor nor code that no test runs.
+        /// </summary>
+        [TestMethod]
+        public void Build_CodeThatRanOnlyOnce_IsOnlyCountedAsIgnored()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A"),
+                ReportFixtures.Ran(1, "RunsOnce"),
+            });
+
+            summary.ShouldContain("Ignored because:\n\n- `evaluated once: the tests did not run this code again with the mutant on`: 1\n");
+            summary.ShouldContain("Mutation score: 100.0%");
+            Section(summary, "## Survived mutants").ShouldBe("None.");
+            Section(summary, "## Code no test runs").ShouldBe("None.");
         }
 
         /// <summary>

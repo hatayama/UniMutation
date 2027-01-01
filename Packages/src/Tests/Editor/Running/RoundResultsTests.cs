@@ -111,7 +111,7 @@ namespace UniMutation.Editor.Tests.Running
         private static RoundResults Results(params (string Test, int Mutant)[] tests)
         {
             return new RoundResults(
-                SearchRound.WithMutants(tests.ToDictionary(test => test.Test, test => test.Mutant), new Dictionary<string, int>()), Source);
+                SearchRound.WithMutants(tests.ToDictionary(test => test.Test, test => test.Mutant), new Dictionary<string, int>()), Source, _ => true);
         }
 
         private static TestReport Passed(string name)

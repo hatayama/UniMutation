@@ -20,9 +20,9 @@ namespace UniMutation.E2E.Tests
         /// again, from a handler of its update or tick or from elsewhere, counts for no test that waits meanwhile, also after the handler
         /// was added again during the tests. Code that a handler runs for a test counts for that test.
         /// A mutant that breaks the Editor for the tests after it proves nothing, and the search goes on in a new Editor, so its
-        /// test is listed as one that ran with none. One of the sample's mutants freezes the Editor, so the search also goes on
-        /// across launches. A test that a mutant leaves waiting on the main thread freezes nothing, and is useful when its check fails
-        /// for that.
+        /// test is listed as one that ran with none. So is a test of code that has run before and does not run again. One of the
+        /// sample's mutants freezes the Editor, so the search also goes on across launches. A test that a mutant leaves waiting on the
+        /// main thread freezes nothing, and is useful when its check fails for that.
         /// </summary>
         [TestMethod]
         public void Run_NamesOnlyTheUselessTests()
@@ -84,6 +84,7 @@ namespace UniMutation.E2E.Tests
                     {
                         "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`",
                         "- `UniMutationSample.Tests.SampleStateTests.Close_IsClosed`",
+                        "- `UniMutationSample.Tests.SampleTableTests.GetHeight_IsSeven`",
                     },
                     SummarySection.Read(summary, "## Tests that did not run with any mutant they reach"));
                 StringAssert.Contains(

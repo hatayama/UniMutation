@@ -16,6 +16,15 @@ namespace UniMutation.Editor.Tests.Running
         private static readonly string[] Names = { "F.A", "F.B", "F.C" };
         private static readonly FailureSource Source = new FailureSource(Array.Empty<string>(), Array.Empty<string>());
 
+        // Marks by id the mutants that the running code passes, as the switch in the targets does.
+        private readonly bool[] passed = new bool[6];
+
+        [SetUp]
+        public void SetUp()
+        {
+            Array.Clear(passed, 0, passed.Length);
+        }
+
         /// <summary>
         /// Each test has its mutant on while it runs, and what the framework says at the end counts.
         /// </summary>
@@ -66,6 +75,7 @@ namespace UniMutation.Editor.Tests.Running
 
             run.StartRoundOrNull();
             run.TestStarted("F.A");
+            passed[run.ActiveId] = true;
             run.TestFinished(Failed("F.A"), null, null);
             run.Complete(Names.Select(Passed));
 
@@ -333,11 +343,104 @@ namespace UniMutation.Editor.Tests.Running
             Assert.That(next.StartRoundOrNull(), Is.Null);
         }
 
+        /// <summary>
+        /// A test that passes without coming to the code of its mutant has not been tried with it. Neither that mutant nor the others
+        /// that the test did not come to are on for it again, and nothing is recorded, as the code may run for another test.
+        /// </summary>
+        [Test]
+        public void Complete_CodeThatRunsOnlyOnce_IsLeftOut()
+        {
+            SessionState state = State();
+            SearchRun run = RunWith(state, new[] { 0, 1, 2 }, new[] { 3 }, new[] { 4 });
+
+            string[] names = run.StartRoundOrNull();
+            run.TestStarted("F.A");
+            int first = run.ActiveId;
+            passed[2] = true;
+            run.TestFinished(Passed("F.A"), null, null);
+            Pass(run, "F.B");
+            Pass(run, "F.C");
+            run.Complete(names.Select(Passed));
+            string[] next = run.StartRoundOrNull();
+            int second = Pass(run, "F.A");
+            run.Complete(next.Select(Passed));
+
+            Assert.That((first, second), Is.EqualTo((0, 2)));
+            Assert.That(next, Is.EqualTo(new[] { "F.A" }));
+            Assert.That(run.StartRoundOrNull(), Is.Null);
+            Assert.That(state.results.Select(result => result.id), Is.EquivalentTo(new[] { 2, 3, 4 }));
+            Assert.That(state.tests.Select(test => test.tried), Is.EqualTo(new[] { 1, 1, 1 }));
+            Assert.That(state.stopped, Is.Empty);
+        }
+
+        /// <summary>
+        /// When only one of the cases that share a name comes to the code of the mutant, the test has been tried with it.
+        /// </summary>
+        [TestCase(0)]
+        [TestCase(1)]
+        public void Complete_OneCaseComesToTheMutant_Counts(int passing)
+        {
+            SessionState state = State();
+            SearchRun run = RunWithCases(state, Names.Append("F.A").ToArray(), new[] { 0, 1 }, new[] { 2 }, new[] { 4 });
+
+            string[] names = run.StartRoundOrNull();
+            TestReport[] cases = { Passed("F.A"), Passed("F.A") };
+            cases[1].Id = "second";
+            for (int number = 0; number < cases.Length; number++)
+            {
+                run.TestStarted("F.A");
+                passed[run.ActiveId] = number == passing;
+                run.TestFinished(cases[number], null, null);
+            }
+
+            Pass(run, "F.B");
+            Pass(run, "F.C");
+            run.Complete(names.Except(new[] { "F.A" }).Select(Passed).Concat(cases));
+
+            Assert.That(state.results.Select(result => (result.id, result.outcome)), Does.Contain((0, RunnerOutcome.Survived)));
+        }
+
+        /// <summary>
+        /// A mutant in the setup of a fixture is on from the start of the fixture to its end, so it has been tried when the setup or the
+        /// teardown came to it, and not only when a test did.
+        /// </summary>
+        [TestCase("setup", true)]
+        [TestCase("teardown", true)]
+        [TestCase("", false)]
+        public void Complete_MutantOfTheFixture_CountsWhenAnythingInTheFixturePassedIt(string passedIn, bool expected)
+        {
+            SessionState state = State();
+            SearchRun run = RunWithSetUp(state, 5);
+
+            string[] names = run.StartRoundOrNull();
+            run.SuiteStarted("F");
+            int active = run.ActiveId;
+            passed[5] = passedIn == "setup";
+            foreach (string name in names)
+            {
+                run.TestStarted(name);
+                run.TestFinished(Passed(name), null, null);
+            }
+
+            passed[5] |= passedIn == "teardown";
+            run.SuiteFinished("F");
+            run.Complete(names.Select(Passed));
+
+            Assert.That(active, Is.EqualTo(5));
+            Assert.That(state.results.Count(result => result.id == 5 && result.outcome == RunnerOutcome.Survived), Is.EqualTo(expected ? names.Length : 0));
+            Assert.That(run.StartRoundOrNull(), Has.No.Member(names[0]));
+        }
+
         // Runs the test, and returns the mutant that is on during it.
-        private static int Pass(SearchRun run, string name)
+        private int Pass(SearchRun run, string name)
         {
             run.TestStarted(name);
             int active = run.ActiveId;
+            if (active != SearchRound.NoMutant)
+            {
+                passed[active] = true;
+            }
+
             run.TestFinished(Passed(name), null, null);
             return active;
         }
@@ -364,31 +467,43 @@ namespace UniMutation.Editor.Tests.Running
             return new TestReport { Id = name, FullName = name, HasFailed = true, ResultState = "Failed", Message = "Expected: 1" };
         }
 
-        private static SearchRun Run(SessionState state)
+        private SearchRun Run(SessionState state)
         {
             return RunWith(state, new[] { 0, 1 }, new[] { 2, 3 }, new[] { 4, 5 });
         }
 
         // The mutants that each of the tests reaches, in the order of the tests.
-        private static SearchRun RunWith(SessionState state, params int[][] reached)
+        private SearchRun RunWith(SessionState state, params int[][] reached)
         {
             return RunWithCases(state, Names, reached);
         }
 
         // The names of the tests come once for each of their cases.
-        private static SearchRun RunWithCases(SessionState state, string[] cases, params int[][] reached)
+        private SearchRun RunWithCases(SessionState state, string[] cases, params int[][] reached)
+        {
+            return RunAfter(state, cases, new bool[6], reached);
+        }
+
+        // The tests reach no mutant of their own, and the setup of their fixture reaches this one.
+        private SearchRun RunWithSetUp(SessionState state, int mutantId)
+        {
+            return RunAfter(
+                state, Names, Enumerable.Range(0, 6).Select(id => id == mutantId).ToArray(), new int[0], new int[0], new int[0]);
+        }
+
+        private SearchRun RunAfter(SessionState state, string[] cases, bool[] reachedInSetUp, params int[][] reached)
         {
             ReachRecorder recorder = new ReachRecorder(6, false);
             recorder.SuiteStarted(new bool[6]);
             for (int test = 0; test < Names.Length; test++)
             {
-                recorder.TestStarted(new bool[6]);
+                recorder.TestStarted(test == 0 ? reachedInSetUp : new bool[6]);
                 recorder.TestFinished(Names[test], Enumerable.Range(0, 6).Select(reached[test].Contains).ToArray());
             }
 
             recorder.SuiteFinished("F", Names, false, new bool[6]);
             TestReach reach = recorder.Finish(cases, Array.Empty<string>(), new bool[6]);
-            return new SearchRun(state, reach, Names.ToDictionary(name => name, _ => 0.1), Source);
+            return new SearchRun(state, reach, Names.ToDictionary(name => name, _ => 0.1), Source, passed);
         }
 
         private static SessionState State()
