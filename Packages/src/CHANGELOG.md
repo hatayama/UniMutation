@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `--help` explains all the commands and options. It works without `--unity` and `--project`.
+- `--unity` can be left out. The scripts then use the Editor of the project's version, where Unity Hub installs it.
 
 ### Changed
 
