@@ -228,6 +228,8 @@ branch left the revision, such as `origin/main`:
 - In a file that changed, only the members whose code changed run with mutants, such as a method, a constructor or a
   property, each as a whole. Comments, line breaks and the order of the members do not count. The other mutants of the file
   are `Ignored` in the reports.
+- Code that runs only once, such as the initial value of a static field, cannot run with its mutants. `summary.md` lists the
+  lines of such code in the change, right after the score.
 - What a change does to other code does not count. After a change of a constant, for example, the methods that use it do not
   run with mutants unless they changed too.
 - The tests still come from all of `--tests`, unless `--test-filter` picks some of them.
@@ -479,7 +481,7 @@ On a GitHub-hosted Windows runner, install the Visual C++ 2010 runtime before th
 |---|---|
 | `mutation-report.html` | The report viewer with the report built in. It opens offline in a browser. |
 | `mutation-report.json` | The report in the [mutation-testing-report schema](https://github.com/stryker-mutator/mutation-testing-elements) (version 2). |
-| `summary.md` | The counts and the score, what `--since`, `--only-missed`, `--exclude`, `--exclude-code` and `--test-filter` limited the run to, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first; in each of these lists, those that may check an asset or another assembly come last, with a note), the tests that did not run with any mutant they reach, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches, and the timeouts and errors. With `--since`, it lists the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. With `--only-missed`, it has neither the score nor these lists, and lists the missed mutants that were not found. |
+| `summary.md` | The counts and the score, what `--since`, `--only-missed`, `--exclude`, `--exclude-code` and `--test-filter` limited the run to, why mutants were ignored, the tests left out because they fail without mutants, the tests that detected no mutant, the tests that failed only when the code threw, logged an error or hung (those that failed only with broken preconditions or emptied methods first; in each of these lists, those that may check an asset or another assembly come last, with a note), the tests that did not run with any mutant they reach, the tests that run no mutated code, the tests that are the only detector of a mutant, the survived mutants, how many mutants of each file no test reaches and on which lines, and the timeouts and errors. With `--since`, it lists the changed code that could not be tested, and the changed files instead of the lists of tests that detected no mutant, failed only in those ways or run no mutated code, since most of those test files that were not mutated. With `--only-missed`, it has neither the score nor these lists, and lists the missed mutants that were not found. |
 | `outcomes.tsv` | One row per mutant: where it is, what it changes, and how it ended. |
 | `unity-attempt<N>.log`, `watchdog.log` | The Editor's log of each launch, and the watchdog's log. |
 | `session/` | The run's state and files, kept for reference. |

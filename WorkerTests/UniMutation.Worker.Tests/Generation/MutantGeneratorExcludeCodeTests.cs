@@ -40,6 +40,21 @@ namespace UniMutation.Worker.Tests.Generation
         }
 
         /// <summary>
+        /// Code that runs only once and matches counts as left out: nobody wants to hear that it was not tested.
+        /// </summary>
+        [TestMethod]
+        public void Generate_ExcludeCodeMatchesAStaticInitializer_NamesTheOptionAsTheReason()
+        {
+            PrepareRequest request = Request("^static int Kept");
+            File.WriteAllText(request.Targets[0].SourceFiles[0], "class A { static int Kept = 1 + 2; static int Other = 3 + 4; }");
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.OriginalText + ": " + mutant.StatusReason).ShouldBe(
+                new[] { "1 + 2: left out by --exclude-code", "3 + 4: static context: evaluated once" }, ignoreOrder: true);
+        }
+
+        /// <summary>
         /// Code that matches in one of the targets is enough, also when it has nothing to mutate: the expression is not wrong then.
         /// </summary>
         [TestMethod]

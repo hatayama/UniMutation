@@ -323,7 +323,7 @@ namespace UniMutation.Worker.Tests.Reporting
 
         /// <summary>
         /// Code no test runs is summed up per file, in ordinal order, and kept out of the survivors: there is no weak test
-        /// to look for, and a target with few tests would fill the list with it.
+        /// to look for, and a target with few tests would fill the list with it. The lines tell where to look.
         /// </summary>
         [TestMethod]
         public void Build_CountsUnreachedMutantsPerFile()
@@ -338,8 +338,97 @@ namespace UniMutation.Worker.Tests.Reporting
                 other,
             });
 
-            Section(summary, "## Code no test runs").ShouldBe("- `Assets/0.cs`: 1 mutant(s)\n- `Assets/A.cs`: 2 mutant(s)");
+            Section(summary, "## Code no test runs").ShouldBe("- `Assets/0.cs`: 1 mutant(s), line 3\n- `Assets/A.cs`: 2 mutant(s), line 3");
             Section(summary, "## Survived mutants").ShouldBe("None.");
+        }
+
+        /// <summary>
+        /// The lines of the mutants in a file are joined where they overlap or follow each other, in the order of the file: an
+        /// emptied method covers the mutants in it, and the list stays short.
+        /// </summary>
+        [TestMethod]
+        public void Build_UnreachedMutantsOnSeveralLines_JoinsTheLines()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                Unreached(0, 40, 41),
+                Unreached(1, 10, 20),
+                Unreached(2, 12, 12),
+                Unreached(3, 21, 22),
+                Unreached(4, 30, 30),
+            });
+
+            Section(summary, "## Code no test runs").ShouldBe("- `Assets/A.cs`: 5 mutant(s), lines 10-22, 30, 40-41");
+        }
+
+        /// <summary>
+        /// The ignored mutants are counted by their reason, the most frequent first: otherwise code that could not be tested looks
+        /// like code that was left out on purpose.
+        /// </summary>
+        [TestMethod]
+        public void Build_IgnoredMutants_AreCountedByReason()
+        {
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant>
+            {
+                ReportFixtures.NotRun(0, "Ignored", "left out by --exclude-code"),
+                ReportFixtures.NotRun(1, "Ignored", "static context: evaluated once"),
+                ReportFixtures.NotRun(2, "Ignored", "static context: evaluated once"),
+                ReportFixtures.NotRun(3, "CompileError", "rolled back: does not compile"),
+            });
+
+            summary.ShouldContain("Ignored because:\n\n- `static context: evaluated once`: 2\n- `left out by --exclude-code`: 1\n\nMutation score");
+            summary.ShouldNotContain("## Changed code that could not be tested");
+        }
+
+        /// <summary>
+        /// Without an ignored mutant there is no word about the reasons.
+        /// </summary>
+        [TestMethod]
+        public void Build_NoIgnoredMutants_HasNoReasons()
+        {
+            MarkdownSummary.Build(Input(), new List<ReportedMutant> { ReportFixtures.Ran(0, "Survived") }).ShouldNotContain("Ignored because");
+        }
+
+        /// <summary>
+        /// Changed code that runs only once comes right after the score, with its lines: the run says nothing about it, and
+        /// without a word the summary would look as if nothing was wrong with the change.
+        /// </summary>
+        [TestMethod]
+        public void Build_SinceWithChangedStaticCode_ListsItBeforeTheResults()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+            input.ChangedFiles = new[] { "Assets/A.cs" };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.NotRun(0, "Ignored", "static context: evaluated once"),
+                ReportFixtures.NotRun(1, "Ignored", "static context: evaluated once"),
+                ReportFixtures.NotRun(2, "Ignored", "not changed since the revision"),
+            });
+
+            Section(summary, "## Changed code that could not be tested").ShouldBe(
+                "It runs only once, as the initial value of a static field does, so this run does not tell whether the tests check it.\n\n" +
+                "- `Assets/A.cs`: 2 mutant(s), line 3");
+            summary.IndexOf("## Changed code that could not be tested").ShouldBeLessThan(summary.IndexOf("## Changed files"));
+        }
+
+        /// <summary>
+        /// When all the changed code could be tested, there is no section about it.
+        /// </summary>
+        [TestMethod]
+        public void Build_SinceWithoutChangedStaticCode_HasNoSectionForIt()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
+            {
+                ReportFixtures.Ran(0, "Killed", "T.A"),
+                ReportFixtures.NotRun(1, "Ignored", "not changed since the revision"),
+            });
+
+            summary.ShouldNotContain("could not be tested");
         }
 
         /// <summary>
@@ -739,6 +828,14 @@ namespace UniMutation.Worker.Tests.Reporting
             string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { mutant });
 
             Section(summary, "## Survived mutants").ShouldBe("- `Assets/A.cs:3:27` Arithmetic: `` a +  `b` `` → `a - 1`");
+        }
+
+        private static ReportedMutant Unreached(int id, int startLine, int endLine)
+        {
+            ReportedMutant mutant = ReportFixtures.Ran(id, "NoCoverage");
+            mutant.Mutant.StartLine = startLine;
+            mutant.Mutant.EndLine = endLine;
+            return mutant;
         }
 
         private static ReportInput Input()

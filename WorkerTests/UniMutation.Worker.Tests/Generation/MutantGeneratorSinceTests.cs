@@ -86,6 +86,24 @@ static class Untouched
         }
 
         /// <summary>
+        /// Code that runs only once cannot run with its mutants, changed or not. Only for the changed code that is the reason, so
+        /// that the report can tell which changes were not tested.
+        /// </summary>
+        [TestMethod]
+        public void Generate_SinceWithAStaticInitializerChanged_NamesTheReasonOnlyForIt()
+        {
+            PrepareRequest request = Request();
+            string path = repository.Write(ChangedPath, "class Changed { static int First = 1 + 2; static int Second = 3 + 4; }");
+            repository.Commit();
+            File.WriteAllText(path, "class Changed { static int First = 1 + 2; static int Second = 3 + 5; }");
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            result.Mutants.Select(mutant => mutant.OriginalText + ": " + mutant.Status + ": " + mutant.StatusReason).ShouldBe(
+                new[] { "1 + 2: Ignored: not changed since the revision", "3 + 5: Ignored: static context: evaluated once" }, ignoreOrder: true);
+        }
+
+        /// <summary>
         /// A source in which only comments changed has nothing to run, and stays as it is.
         /// </summary>
         [TestMethod]
