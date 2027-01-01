@@ -55,12 +55,15 @@ namespace UniMutation.Worker.Generation
         }
 
         /// <summary>
-        /// Has those of <paramref name="records"/> that would run ignored for <paramref name="reason"/>, except
-        /// <paramref name="kept"/>. One that would not run anyway keeps its own reason.
+        /// Has <paramref name="records"/> ignored for <paramref name="reason"/>, except <paramref name="kept"/>. One that does not
+        /// compile, or is ignored for another such reason, keeps its own. One in a static context does not: that it could not be
+        /// tested matters only for the code that the run is about.
         /// </summary>
         public static void Ignore(IEnumerable<MutantRecord> records, IReadOnlySet<int> kept, string reason)
         {
-            foreach (MutantRecord record in records.Where(record => record.Status == Pending && !kept.Contains(record.Id)))
+            foreach (MutantRecord record in records
+                         .Where(record => record.Status == Pending || record.StatusReason == StaticReason)
+                         .Where(record => !kept.Contains(record.Id)))
             {
                 record.Status = Ignored;
                 record.StatusReason = reason;

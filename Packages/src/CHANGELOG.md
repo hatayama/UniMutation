@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `summary.md` says why mutants were ignored. With `--since`, it also lists the lines of the changed code that could not be
+  tested because it runs only once, such as the initial value of a static field. Such a change used to look as if nothing was
+  wrong with its tests.
+- `summary.md` names the lines of the code that no test runs, and not only the files.
+- With `--since` and `--exclude-code`, static code that did not change or was left out is `Ignored` for that reason, and no
+  longer for being static.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added

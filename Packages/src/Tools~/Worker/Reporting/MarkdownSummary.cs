@@ -66,10 +66,16 @@ namespace UniMutation.Worker.Reporting
 
             builder.Append('\n');
             AppendCounts(builder, mutants);
+            AppendIgnoredReasons(builder, mutants);
             // Of the missed mutants alone, a score would say nothing about the target.
             if (!onlyMissed)
             {
                 AppendScore(builder, mutants);
+            }
+
+            if (onlyChanges)
+            {
+                AppendUntestedChanges(builder, mutants);
             }
 
             AppendFailingTests(builder, input);
@@ -93,7 +99,8 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
                 .Select(mutant => "- " + Change(mutant.Mutant)));
-            AppendSection(builder, "## Code no test runs", UnreachedFiles(mutants));
+            AppendSection(builder, "## Code no test runs", PlacesPerFile(mutants
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage)));
             AppendErrors(builder, mutants);
             return builder.ToString();
         }
@@ -165,6 +172,36 @@ namespace UniMutation.Worker.Reporting
             }
 
             builder.Append('\n');
+        }
+
+        // Only when there are any. Without the reasons, code that could not be tested looks like code left out on purpose.
+        private static void AppendIgnoredReasons(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
+        {
+            List<string> reasons = mutants
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.Ignored)
+                .GroupBy(mutant => mutant.Reported.StatusReason, StringComparer.Ordinal)
+                .OrderByDescending(group => group.Count())
+                .ThenBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => "- " + InlineCode(group.Key) + ": " + group.Count())
+                .ToList();
+            if (reasons.Count > 0)
+            {
+                builder.Append("Ignored because:\n\n").Append(string.Join("\n", reasons)).Append("\n\n");
+            }
+        }
+
+        // Only when there is any, and before the results: these say nothing about it, and would read as if the change was fine.
+        private static void AppendUntestedChanges(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
+        {
+            // Those of the unchanged members are ignored for not having changed, so all that are left are in the change.
+            List<ReportedMutant> untested = mutants
+                .Where(mutant => mutant.Mutant.StatusReason == MutantRecords.StaticReason)
+                .ToList();
+            if (untested.Count > 0)
+            {
+                AppendSection(builder, "## Changed code that could not be tested", PlacesPerFile(untested).Prepend(
+                    "It runs only once, as the initial value of a static field does, so this run does not tell whether the tests check it.\n"));
+            }
         }
 
         private static void AppendScore(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
@@ -385,13 +422,34 @@ namespace UniMutation.Worker.Reporting
         }
 
         // Per file, not per mutant: what is missing is a test of the code, and the single changes to it add nothing.
-        private static IEnumerable<string> UnreachedFiles(IReadOnlyList<ReportedMutant> mutants)
+        private static IEnumerable<string> PlacesPerFile(IEnumerable<ReportedMutant> mutants)
         {
             return mutants
-                .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage)
                 .GroupBy(mutant => mutant.Mutant.RelativePath, StringComparer.Ordinal)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => "- " + InlineCode(group.Key) + ": " + group.Count() + " mutant(s)");
+                .Select(group => "- " + InlineCode(group.Key) + ": " + group.Count() + " mutant(s), " +
+                    Lines(group.Select(mutant => mutant.Mutant)));
+        }
+
+        // Joined where they overlap or follow each other, so that a method no test runs is one range and not one per statement.
+        private static string Lines(IEnumerable<MutantRecord> mutants)
+        {
+            List<(int Start, int End)> ranges = new List<(int Start, int End)>();
+            foreach (MutantRecord mutant in mutants.OrderBy(mutant => mutant.StartLine))
+            {
+                int last = ranges.Count - 1;
+                if (last >= 0 && mutant.StartLine <= ranges[last].End + 1)
+                {
+                    ranges[last] = (ranges[last].Start, Math.Max(ranges[last].End, mutant.EndLine));
+                    continue;
+                }
+
+                ranges.Add((mutant.StartLine, mutant.EndLine));
+            }
+
+            bool oneLine = ranges.Count == 1 && ranges[0].Start == ranges[0].End;
+            IEnumerable<string> lines = ranges.Select(range => range.Start == range.End ? $"{range.Start}" : $"{range.Start}-{range.End}");
+            return (oneLine ? "line " : "lines ") + string.Join(", ", lines);
         }
 
         private static IEnumerable<ReportedMutant> Detected(IReadOnlyList<ReportedMutant> mutants)

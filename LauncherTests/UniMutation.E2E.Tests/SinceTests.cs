@@ -16,7 +16,8 @@ namespace UniMutation.E2E.Tests
 
         /// <summary>
         /// A run with --since runs only the mutants of the method changed since the revision, which end as in a whole run. The
-        /// others of its file are ignored, the other files of the target have none, and the change is still there afterwards.
+        /// others of its file are ignored, the other files of the target have none, and the change is still there afterwards. The
+        /// summary names the changed code that runs only once, which no run can test.
         /// </summary>
         [TestMethod]
         public void Run_OneMethodChanged_RunsOnlyItsMutants()
@@ -29,8 +30,10 @@ namespace UniMutation.E2E.Tests
                 using SampleHistory history = new SampleHistory(project);
                 string path = Path.Combine(project, ChangedFile);
                 string text = File.ReadAllText(path);
-                // Changes the method Max and moves none of its mutants.
-                File.WriteAllText(path, text.Replace("return b;", "return (b);", StringComparison.Ordinal));
+                // Changes the method Max and a static field, and moves none of their mutants.
+                File.WriteAllText(path, text
+                    .Replace("return b;", "return (b);", StringComparison.Ordinal)
+                    .Replace("StaticThreshold = 3 * 2;", "StaticThreshold = 3 * 2, Unused = 1;", StringComparison.Ordinal));
                 string changed = SampleFiles.Checksums(project);
 
                 string output = Run(project, unity, "e2e-since-changed");
@@ -41,7 +44,10 @@ namespace UniMutation.E2E.Tests
                 CollectionAssert.AreEqual(
                     OutcomeRows.WhenOnly(expected, row => row.StartsWith(ChangedFile + MaxComparison, StringComparison.Ordinal)),
                     OutcomeRows.Actual(Path.Combine(output, "outcomes.tsv")));
-                StringAssert.Contains(File.ReadAllText(Path.Combine(output, "summary.md")), "## Changed files\n\n- `" + ChangedFile + "`\n");
+                string summary = Path.Combine(output, "summary.md");
+                StringAssert.Contains(File.ReadAllText(summary), "## Changed files\n\n- `" + ChangedFile + "`\n");
+                Assert.AreEqual(
+                    "- `" + ChangedFile + "`: 1 mutant(s), line 11", SummarySection.Read(summary, "## Changed code that could not be tested").Last());
                 Assert.AreEqual(changed, SampleFiles.Checksums(project), "the sample's sources were not put back with the change");
             }
             finally
