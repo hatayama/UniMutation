@@ -49,6 +49,17 @@ namespace UniMutation.Launcher.Tests
         }
 
         /// <summary>
+        /// The same when it is the last argument, where it could pass for an option that lacks its value.
+        /// </summary>
+        [TestMethod]
+        public void Parse_UnknownOptionAtTheEnd_IsNotTakenForOneWithoutItsValue()
+        {
+            UsageException error = Should.Throw<UsageException>(() => LauncherOptions.Parse(new[] { "run", "--project", "p", "--colour" }));
+
+            error.Message.ShouldBe("unknown option --colour");
+        }
+
+        /// <summary>
         /// Useless tests cannot be looked for with only the changed files mutated: the tests of the other files would fail for
         /// no mutant and look useless. The order of the options does not matter.
         /// </summary>

@@ -1,13 +1,23 @@
 # Runs UniMutation on Windows. It builds the launcher in Tools~/Launcher with the C# compiler of the Unity Editor given
-# by --unity, keeps the build in <project>/Library/UniMutation/launcher, and runs it with the same arguments. See the
-# README for the commands and options. Written for Windows PowerShell 5.1.
+# by --unity, keeps the build in <project>/Library/UniMutation/launcher, and runs it with the same arguments. With
+# --help it shows help.txt, which explains the commands and options. Written for Windows PowerShell 5.1.
 # Exit codes: 3 when the launcher cannot be built; otherwise the launcher's own exit code.
 
 # Stop applies to the file and folder cmdlets only. Each native call below sets Continue first: Windows PowerShell 5.1
 # wraps every redirected stderr line of a native command in an error record, which Stop would turn into a failure.
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+$package = Split-Path -Parent $here
+$version = (Get-Content -LiteralPath (Join-Path $package 'package.json') -Raw | ConvertFrom-Json).version
+$entry = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
 $frameworkName = 'Microsoft.NETCore.App'
+
+if ($args -contains '--help' -or ($args.Count -gt 0 -and @('help', '-h') -contains $args[0])) {
+    [Console]::Out.WriteLine("UniMutation $version")
+    [Console]::Out.WriteLine()
+    [Console]::Out.Write([System.IO.File]::ReadAllText((Join-Path $here 'help.txt')))
+    exit 0
+}
 
 $unity = $null
 $project = $null
@@ -17,6 +27,7 @@ for ($i = 0; $i -lt $args.Count - 1; $i++) {
 }
 if (-not $unity -or -not $project -or -not (Test-Path -LiteralPath $project -PathType Container)) {
     [Console]::Error.WriteLine('usage: uni-mutation.ps1 <run|resume|dry-run|check|restore> --unity <Unity.exe> --project <project folder> [options]')
+    [Console]::Error.WriteLine("This is UniMutation $version. What the commands and options mean: $entry --help")
     exit 64
 }
 $project = (Resolve-Path -LiteralPath $project).Path
@@ -174,7 +185,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $out 'UniMutation.Launcher.dll') -Pa
     else { Move-Item -LiteralPath $tmp -Destination $out }
 }
 
-$env:UNIMUTATION_ENTRY = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+$env:UNIMUTATION_ENTRY = $entry
+$env:UNIMUTATION_PACKAGE = $package
 $ErrorActionPreference = 'Continue'
 & $hostPath (Join-Path $out 'UniMutation.Launcher.dll') @args
 exit $LASTEXITCODE

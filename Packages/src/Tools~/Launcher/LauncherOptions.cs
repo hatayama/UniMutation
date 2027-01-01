@@ -81,6 +81,11 @@ namespace UniMutation.Launcher
                     continue;
                 }
 
+                if (Array.IndexOf(ValueOptions, option) < 0)
+                {
+                    throw new UsageException("unknown option " + option);
+                }
+
                 if (i + 1 >= args.Count)
                 {
                     throw new UsageException(option + " needs a value");
@@ -111,7 +116,31 @@ namespace UniMutation.Launcher
             return options;
         }
 
+        /// <summary>
+        /// The project folder that the arguments name, also when they cannot be parsed, or null when they name none.
+        /// </summary>
+        public static string? ProjectIn(IReadOnlyList<string> args)
+        {
+            for (int i = 1; i < args.Count - 1; i++)
+            {
+                if (args[i] == "--project")
+                {
+                    return args[i + 1];
+                }
+            }
+
+            return null;
+        }
+
         private static readonly string[] Commands = { "run", "resume", "dry-run", "check", "restore" };
+
+        // Those that SetValue reads.
+        private static readonly string[] ValueOptions =
+        {
+            "--unity", "--project", "--target", "--tests", "--output", "--guard-seconds", "--run-seconds", "--log-limit", "--mutators",
+            "--since", "--only-missed", "--exclude", "--exclude-code", "--test-filter", "--stale-seconds", "--memory-limit-mb",
+            "--startup-seconds", "--wait-for-pid",
+        };
 
         private bool SetFlag(string option)
         {
@@ -229,7 +258,7 @@ namespace UniMutation.Launcher
                     WaitForPid = PositiveWhole(option, value);
                     break;
                 default:
-                    throw new UsageException("unknown option " + option);
+                    throw new InvalidOperationException("the option " + option + " is listed but not read");
             }
         }
 

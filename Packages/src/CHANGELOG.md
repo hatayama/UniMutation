@@ -7,14 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `--help` explains all the commands and options. It works without `--unity` and `--project`.
+
 ### Changed
 
+- `run`, `dry-run` and `check` are refused with 64 when the project asks for another version of UniMutation that Unity has not
+  installed yet. The script of the old version used to run then, and Unity installed the new one in the middle of it.
+- Usage errors name the version of UniMutation.
+- The log says that the first launch of Unity has prepared the mutated sources. It used to say that the attempt ended with code 5,
+  which read as a failure.
 - `summary.md` says why mutants were ignored. With `--since`, it also lists the lines of the changed code that could not be
   tested because it runs only once, such as the initial value of a static field. Such a change used to look as if nothing was
   wrong with its tests.
 - `summary.md` names the lines of the code that no test runs, and not only the files.
 - With `--since` and `--exclude-code`, static code that did not change or was left out is `Ignored` for that reason, and no
   longer for being static.
+
+### Fixed
+
+- An unknown option at the end of the command line is reported as unknown, and no longer as one that needs a value.
 
 ## [0.8.0] - 2026-12-31
 

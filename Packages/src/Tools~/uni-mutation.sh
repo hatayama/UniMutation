@@ -1,23 +1,39 @@
 #!/bin/sh
 # Runs UniMutation on macOS and Linux. It builds the launcher in Tools~/Launcher with the C# compiler of the Unity
 # Editor given by --unity, keeps the build in <project>/Library/UniMutation/launcher, and runs it with the same
-# arguments. See the README for the commands and options.
+# arguments. With --help it shows help.txt, which explains the commands and options.
 # Exit codes: 3 when the launcher cannot be built; otherwise the launcher's own exit code.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
+package=$(cd "$here/.." && pwd)
+version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$package/package.json" | head -n 1)
 
+help=""
+case ${1:-} in
+    help | -h) help=yes ;;
+esac
 unity=""
 project=""
 previous=""
 for argument in "$@"; do
+    if [ "$argument" = --help ]; then
+        help=yes
+    fi
     case $previous in
         --unity) unity=$argument ;;
         --project) project=$argument ;;
     esac
     previous=$argument
 done
+if [ -n "$help" ]; then
+    echo "UniMutation $version"
+    echo
+    cat "$here/help.txt"
+    exit 0
+fi
 if [ -z "$unity" ] || [ -z "$project" ] || [ ! -d "$project" ]; then
     echo "usage: $0 <run|resume|dry-run|check|restore> --unity <Unity binary> --project <project folder> [options]" >&2
+    echo "This is UniMutation $version. What the commands and options mean: sh \"$0\" --help" >&2
     exit 64
 fi
 project=$(cd "$project" && pwd)
@@ -145,4 +161,6 @@ fi
 # A plain assignment before exec is not reliably exported, so it is exported on its own line.
 UNIMUTATION_ENTRY="sh \"$0\""
 export UNIMUTATION_ENTRY
+UNIMUTATION_PACKAGE=$package
+export UNIMUTATION_PACKAGE
 exec "$host" "$out/UniMutation.Launcher.dll" "$@"

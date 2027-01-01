@@ -24,6 +24,7 @@ namespace UniMutation.Launcher.Tests.TestSupport
             SetEnvironment("FAKE_UNITY_CASE", "done-marker");
             SetEnvironment("FAKE_WORKER_RESULT", "");
             SetEnvironment("UNIMUTATION_ENTRY", "");
+            SetEnvironment("UNIMUTATION_PACKAGE", "");
         }
 
         public string Root { get; }

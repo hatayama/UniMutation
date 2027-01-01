@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UniMutation.Launcher.Commands;
@@ -12,11 +13,20 @@ namespace UniMutation.Launcher
     {
         public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter errors, StopRequest stop)
         {
+            PackageInUse package = PackageInUse.FromEnvironment();
             CommandContext? context = null;
             try
             {
                 LauncherOptions options = LauncherOptions.Parse(args);
                 context = CommandContext.Create(options, output, errors, stop);
+                string? outdated = Outdated(package, options.Command, context.ProjectRoot);
+                if (outdated != null)
+                {
+                    errors.WriteLine("uni-mutation: " + outdated);
+                    AfterWatchdog.EndedEarly(context, ExitCodes.Usage, outdated);
+                    return ExitCodes.Usage;
+                }
+
                 using StayAwake awake = StayAwake.Begin();
                 switch (options.Command)
                 {
@@ -34,8 +44,18 @@ namespace UniMutation.Launcher
             }
             catch (UsageException error)
             {
+                // The option may be one of the version that the project asks for, and then the usage of this one is no help.
+                string? outdated = context == null && args.Count > 0 ? Outdated(package, args[0], LauncherOptions.ProjectIn(args)) : null;
+                if (outdated != null)
+                {
+                    errors.WriteLine("uni-mutation: " + outdated);
+                    return ExitCodes.Usage;
+                }
+
                 errors.WriteLine("uni-mutation: " + error.Message);
                 errors.Write(Usage.Text);
+                errors.WriteLine((package.Version.Length > 0 ? "This is UniMutation " + package.Version + ". " : "")
+                    + "What the options mean: " + CommandContext.EntryScript() + " --help");
                 if (context != null)
                 {
                     AfterWatchdog.EndedEarly(context, ExitCodes.Usage, error.Message);
@@ -43,6 +63,14 @@ namespace UniMutation.Launcher
 
                 return ExitCodes.Usage;
             }
+        }
+
+        // Only for the commands that begin something: Unity would install the other version in the middle of it. What an earlier run
+        // has left is this version's to finish.
+        private static string? Outdated(PackageInUse package, string command, string? project)
+        {
+            bool begins = command == "run" || command == "dry-run" || command == "check";
+            return begins && !string.IsNullOrEmpty(project) ? package.Outdated(project) : null;
         }
     }
 }

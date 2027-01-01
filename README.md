@@ -71,6 +71,10 @@ The window runs the scripts that come with the package, and you can run them you
 Linux, `uni-mutation.ps1` on Windows. After Unity has resolved the package, they are in the package cache, in
 `<PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@<HASH>/Tools~/`.
 
+`<HASH>` changes with the version. After you have changed the version in `Packages/manifest.json`, or pulled such a change, open
+the project in Unity once: only Unity installs the new version, and until then the old script is still there. The script notices
+that and refuses `run`, `dry-run` and `check`.
+
 The script builds a small launcher with the C# compiler of the Unity Editor given by `--unity` the first time, keeps it
 in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it.
 
@@ -102,6 +106,8 @@ Windows PowerShell 5.1 drops an empty string argument when it starts a program, 
 passing `""` to it.
 
 ### Commands
+
+`sh "$UNIMUTATION" --help` explains all the commands and options, and shows which version this is.
 
 The commands are the same on every OS. The examples use the macOS and Linux form. On Windows, put
 `powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation` in place of `sh "$UNIMUTATION"`, and end a
@@ -196,7 +202,7 @@ Editor logs an error with the restore command the next time you open the project
 | 6 | The Editor did not start the run or the dry run, for example because the project does not compile. When the Editor crashed or mutants have already run, this is only after three tries in a row. It prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--only-missed`, `--exclude`, `--exclude-code` or `--test-filter`, two of `--find-useless-tests`, `--since` and `--only-missed` together, an `--only-missed` folder without an `outcomes.tsv`, a project folder that does not exist, or an output folder that is not empty. Option values are checked later by the Editor, which ends with 4. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--only-missed`, `--exclude`, `--exclude-code` or `--test-filter`, two of `--find-useless-tests`, `--since` and `--only-missed` together, an `--only-missed` folder without an `outcomes.tsv`, a project folder that does not exist, or an output folder that is not empty. Also when the project asks for another version of UniMutation that Unity has not installed yet. Option values are checked later by the Editor, which ends with 4. |
 | 130 | The run or the dry run was stopped with Ctrl+C or `kill`. When the run can go on, the files are still mutated, and the launcher prints the commands to go on or to put them back. Otherwise the files are as they were. |
 
 ### Mutate several assemblies

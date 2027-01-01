@@ -1,0 +1,63 @@
+Changes the code of a Unity project in small ways (mutants), runs the EditMode tests against each change, and reports the
+changes that no test notices and the tests that never notice one.
+
+usage, on macOS and Linux:
+  sh uni-mutation.sh <command> --unity <Unity binary> --project <folder> [options]
+usage, on Windows:
+  powershell -NoProfile -ExecutionPolicy Bypass -File uni-mutation.ps1 <command> --unity <Unity.exe> --project <folder> [options]
+
+Commands:
+  dry-run   List the mutants without changing the project. Needs --target and --tests.
+  run       Mutate the target, run the tests with every mutant, write the reports, and put the files back. Needs --target and
+            --tests. Close the project in Unity first.
+  resume    Go on with a run that was stopped, or that --prepare-only has prepared.
+  restore   Put back the files of a run that was stopped or could not put them back.
+  check     Check the options, the output folder and the state of the project as run would, without launching Unity.
+
+Options of every command:
+  --unity <file>              The Unity binary of the project's version, such as
+                              /Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity on macOS,
+                              ~/Unity/Hub/Editor/<version>/Editor/Unity on Linux, or
+                              C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe on Windows.
+  --project <folder>          The Unity project.
+  --help                      Show this text.
+
+What to mutate and which tests to run (run, dry-run):
+  --target <a,b>              The assemblies to mutate. One run for several takes less time than a run for each.
+  --tests <a,b>               The test assemblies. Only their EditMode tests run.
+  --since <revision>          Mutate only the methods and other members that changed since a git revision, such as origin/main.
+  --only-missed <folder>      Run only the mutants that no test detected in an earlier run, given its output folder.
+  --exclude <regex>           Do not mutate the files whose path in the project matches, such as '/Generated/'.
+  --exclude-code <regex>      Do not mutate the statements that match, such as '^Debug\.' for calls of a logger.
+  --mutators <a,b>            The kinds of mutation, such as Arithmetic,Equality. Default: all but Math and StringMethod.
+  --test-filter <regex>       Run only the tests whose full name matches (run only).
+  --find-useless-tests        Only look for tests that never fail, which takes far less time than a whole run (run only).
+
+How to run (run):
+  --output <folder>           Where the reports go, a folder that is empty or missing. Also for dry-run and check.
+                              Default: <project>/Library/UniMutation/reports/<time>.
+  --prepare-only              Stop after mutating the target; go on with resume.
+  --nographics                Launch Unity with -nographics, for Linux machines without a display. Also for
+                              resume and dry-run.
+  --guard-seconds <n>         How much longer than without mutants a test may take in a loop of the mutated code. Default: 2.
+  --run-seconds <n>           How much longer than without mutants the tests of a mutant may take, on top of half the time
+                              they took. Default: 20.
+  --log-limit <n>             How many messages a test may log. Default: 10000.
+  --stale-seconds <n>         Kill a Unity that has not answered for this long. Default: 45. Also for resume.
+  --memory-limit-mb <n>       Kill a Unity that uses more memory than this. Default: 8192. Also for resume.
+  --startup-seconds <n>       Kill a Unity that has not started the run after this long. Default: 600. Also for resume.
+
+Start with summary.md in the output folder. outcomes.tsv has a row for every mutant.
+
+Exit codes:
+  0    Finished, also when there was no mutant to run.
+  2    Three launches of Unity in a row made no progress. The files were put back.
+  3    The launcher could not be built with the given Unity.
+  4    A fatal error, such as a wrong assembly name or regular expression. The reason is printed, and the files were put back.
+  6    Unity did not start the run, for example because the project does not compile. The files were put back.
+  7    The files could not be put back. Fix the cause that is printed and run restore.
+  8    An earlier run has not finished (use resume or restore), or there is none to resume.
+  64   Wrong options, or the project asks for another version of UniMutation than this one.
+  130  Stopped with Ctrl+C or kill. What is printed says how to go on or to put the files back.
+
+Everything else: https://github.com/hatayama/UniMutation#readme
