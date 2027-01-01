@@ -155,6 +155,40 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// The changed files that no target holds are named, because the number of mutants does not tell that they are missing.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_ChangesOutsideTheTargets_AreListed()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "dry-run-outside");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Code.ShouldBe(0, result.ToString());
+            result.Output.Replace("\r\n", "\n").ShouldContain(
+                "uni-mutation: changed C# files that are in no target, so they have no mutants: 22\n" +
+                "uni-mutation:   Assets/Other/B1.cs\n");
+            result.Output.ShouldContain("  Assets/Other/B20.cs");
+            result.Output.ShouldNotContain("B21.cs");
+            result.Output.ShouldContain("uni-mutation:   and 2 more, in ");
+        }
+
+        /// <summary>
+        /// Without such files the dry run does not mention them.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_NoChangesOutsideTheTargets_DoesNotMentionThem()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "dry-run-table");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", Path.Combine(fixture.Root, "out"));
+
+            result.Output.ShouldNotContain("in no target");
+        }
+
+        /// <summary>
         /// A dry run the Editor stopped with a fatal error shows the reason the Editor logged, without its stack trace.
         /// </summary>
         [TestMethod]

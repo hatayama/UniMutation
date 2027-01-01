@@ -232,6 +232,9 @@ branch left the revision, such as `origin/main`:
   are `Ignored` in the reports.
 - Code that runs only once, such as the initial value of a static field and the methods it calls, cannot run with its
   mutants. `summary.md` lists the lines of such code in the change, right after the score.
+- Changed C# files that are in no `--target` get no mutants. `summary.md` lists them in the same place, and `dry-run` prints
+  them, so that you can add their assemblies. They can be anywhere in the git repository of a target, also in a folder that Unity
+  ignores. Assemblies that are only compiled with tests (`UNITY_INCLUDE_TESTS`) and those of `--tests` are left out.
 - What a change does to other code does not count. After a change of a constant, for example, the methods that use it do not
   run with mutants unless they changed too.
 - The tests still come from all of `--tests`, unless `--test-filter` picks some of them.

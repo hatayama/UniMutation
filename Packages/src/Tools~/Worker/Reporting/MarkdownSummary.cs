@@ -20,6 +20,13 @@ namespace UniMutation.Worker.Reporting
             OutcomeMapping.RuntimeError, OutcomeMapping.CompileError, OutcomeMapping.Ignored, OutcomeMapping.Pending,
         };
 
+        // A mutant that empties a method has all of it as its original text, and a test can be the only detector of thousands of
+        // mutants. One such line would be longer than the rest of the summary, and the other reports have all of it.
+        private const int ShownCodeLength = 200;
+        private const int ShownIds = 20;
+
+        private const int ShownFiles = 50;
+
         public static string Build(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
             StringBuilder builder = new StringBuilder();
@@ -76,6 +83,7 @@ namespace UniMutation.Worker.Reporting
             if (onlyChanges)
             {
                 AppendUntestedChanges(builder, mutants);
+                AppendChangesOutsideTargets(builder, input.ChangedOutsideTargets);
             }
 
             AppendFailingTests(builder, input);
@@ -160,7 +168,19 @@ namespace UniMutation.Worker.Reporting
 
         private static string Change(MutantRecord mutant)
         {
-            return Place(mutant) + ": " + InlineCode(mutant.OriginalText) + " → " + InlineCode(mutant.Replacement);
+            return Place(mutant) + ": " + ShortCode(mutant.OriginalText) + " → " + ShortCode(mutant.Replacement);
+        }
+
+        private static string ShortCode(string code)
+        {
+            if (code.Length <= ShownCodeLength)
+            {
+                return InlineCode(code);
+            }
+
+            // Half of a character of two parts could not be written to the file.
+            int length = char.IsHighSurrogate(code[ShownCodeLength - 1]) ? ShownCodeLength - 1 : ShownCodeLength;
+            return InlineCode(code.Substring(0, length)) + "…";
         }
 
         private static void AppendCounts(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
@@ -204,6 +224,23 @@ namespace UniMutation.Worker.Reporting
                     "It runs only once, as the initial value of a static field and the methods it calls do, so this run does not tell " +
                     "whether the tests check it.\n"));
             }
+        }
+
+        // Only when there are any, and next to the other code of the change that the results do not speak for.
+        private static void AppendChangesOutsideTargets(StringBuilder builder, IReadOnlyList<string> files)
+        {
+            if (files.Count == 0)
+            {
+                return;
+            }
+
+            IEnumerable<string> rest = files.Count > ShownFiles ? new[] { "- and " + (files.Count - ShownFiles) + " more" } : Array.Empty<string>();
+            AppendSection(builder, "## Changed files that are in no target", files
+                .Take(ShownFiles)
+                .Select(file => "- " + InlineCode(file))
+                .Concat(rest)
+                .Prepend("No mutant of these C# files ran, so this run does not tell whether the tests check them. Those of test " +
+                    "assemblies are not listed.\n"));
         }
 
         private static void AppendScore(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
@@ -419,8 +456,14 @@ namespace UniMutation.Worker.Reporting
                 .Where(mutant => mutant.Reported.KilledBy.Count == 1)
                 .GroupBy(mutant => mutant.Reported.KilledBy[0], StringComparer.Ordinal)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => "- " + InlineCode(group.Key) + ": " +
-                    string.Join(", ", group.Select(mutant => mutant.Mutant.Id).OrderBy(id => id)));
+                .Select(group => "- " + InlineCode(group.Key) + ": " + Ids(group));
+        }
+
+        private static string Ids(IEnumerable<ReportedMutant> mutants)
+        {
+            List<int> ids = mutants.Select(mutant => mutant.Mutant.Id).OrderBy(id => id).ToList();
+            string shown = string.Join(", ", ids.Take(ShownIds));
+            return ids.Count > ShownIds ? shown + " and " + (ids.Count - ShownIds) + " more" : shown;
         }
 
         // Per file, not per mutant: what is missing is a test of the code, and the single changes to it add nothing.

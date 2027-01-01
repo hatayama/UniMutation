@@ -132,6 +132,26 @@ static class Untouched
             result.ChangedFiles.ShouldBeEmpty();
         }
 
+        /// <summary>
+        /// A changed C# file that is in no target gets no mutant and is named, so that it does not go unnoticed. Those of the
+        /// tests are not, and nothing is without a revision.
+        /// </summary>
+        [TestMethod]
+        [DataRow("HEAD", "Assets/Other/Other.cs")]
+        [DataRow("", "")]
+        public void Generate_ChangeOutsideTheTargets_IsNamedWithARevision(string since, string expected)
+        {
+            PrepareRequest request = Request();
+            request.Since = since;
+            repository.Write(ChangedPath, "class Changed { int M(int a) { return Untouched.Count(a) + 2; } }");
+            repository.Write("Assets/Other/Other.cs", "class Other { }");
+            request.TestFiles = new[] { repository.Write("Assets/Tests/ChangedTests.cs", "class ChangedTests { }") };
+
+            GenerationResult result = MutantGenerator.Generate(request);
+
+            string.Join(",", result.ChangedOutsideTargets).ShouldBe(expected);
+        }
+
         // Two committed sources, and a request for what changed since that commit.
         private PrepareRequest Request()
         {

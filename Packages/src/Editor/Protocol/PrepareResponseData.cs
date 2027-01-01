@@ -25,6 +25,12 @@ namespace UniMutation.Editor.Protocol
         /// </summary>
         public string[] changedFiles = Array.Empty<string>();
 
+        /// <summary>
+        /// The other C# files changed since then in the targets' repositories, without those of the tests. Relative to the project
+        /// with '/'.
+        /// </summary>
+        public string[] changedOutsideTargets = Array.Empty<string>();
+
         /// <summary>What became of the mutants of the request's earlier report. All zero without one.</summary>
         public MissedData missed = new MissedData();
     }

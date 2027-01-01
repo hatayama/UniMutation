@@ -514,6 +514,94 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
+        /// The changed files that no target holds are named, because nothing else in the report tells that the run left them out.
+        /// </summary>
+        [TestMethod]
+        public void Build_SinceWithChangesOutsideTheTargets_ListsThem()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+            input.ChangedOutsideTargets = new[] { "Assets/Other/C.cs", "Tools~/D.cs" };
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
+
+            Section(summary, "## Changed files that are in no target").ShouldBe(
+                "No mutant of these C# files ran, so this run does not tell whether the tests check them. Those of test assemblies are not listed.\n\n" +
+                "- `Assets/Other/C.cs`\n- `Tools~/D.cs`");
+        }
+
+        /// <summary>
+        /// A branch can change hundreds of files elsewhere, which must not bury the results of the target.
+        /// </summary>
+        [TestMethod]
+        public void Build_SinceWithManyChangesOutsideTheTargets_ListsTheFirstAndCountsTheRest()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+            input.ChangedOutsideTargets = Enumerable.Range(100, 53).Select(number => "Assets/C" + number + ".cs").ToArray();
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>());
+
+            Section(summary, "## Changed files that are in no target").ShouldEndWith("\n- `Assets/C149.cs`\n- and 3 more");
+        }
+
+        /// <summary>
+        /// Without such files there is no section about them.
+        /// </summary>
+        [TestMethod]
+        public void Build_SinceWithoutChangesOutsideTheTargets_DoesNotMentionThem()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+
+            MarkdownSummary.Build(input, new List<ReportedMutant>()).ShouldNotContain("in no target");
+        }
+
+        /// <summary>
+        /// A mutant that empties a method has the whole method as its original text. Only the start of it is written, since the
+        /// place tells the rest, and a character of two parts is not cut in half.
+        /// </summary>
+        [TestMethod]
+        public void Build_MutantOfALongText_WritesOnlyItsStart()
+        {
+            ReportedMutant survivor = ReportFixtures.Ran(0, "Survived");
+            survivor.Mutant.OriginalText = new string('a', 199) + "\U0001F600" + new string('b', 20000);
+            survivor.Mutant.Replacement = "{}";
+
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { survivor });
+
+            Section(summary, "## Survived mutants").ShouldEndWith(": `" + new string('a', 199) + "`… → `{}`");
+        }
+
+        /// <summary>
+        /// A text that is just short enough is written as it is.
+        /// </summary>
+        [TestMethod]
+        public void Build_MutantOfATextAtTheLimit_WritesAllOfIt()
+        {
+            ReportedMutant survivor = ReportFixtures.Ran(0, "Survived");
+            survivor.Mutant.OriginalText = new string('a', 200);
+
+            string summary = MarkdownSummary.Build(Input(), new List<ReportedMutant> { survivor });
+
+            Section(summary, "## Survived mutants").ShouldContain("`" + new string('a', 200) + "` → ");
+        }
+
+        /// <summary>
+        /// A test that is the only detector of very many mutants has the first of them and their number.
+        /// </summary>
+        [TestMethod]
+        public void Build_OnlyDetectorOfManyMutants_NamesTheFirstAndCountsTheRest()
+        {
+            List<ReportedMutant> mutants = Enumerable.Range(0, 23).Select(id => ReportFixtures.Ran(id, "Killed", "T.A")).ToList();
+
+            string summary = MarkdownSummary.Build(Input(), mutants);
+
+            Section(summary, "## Tests that are the only detector of a mutant").ShouldBe(
+                "- `T.A`: " + string.Join(", ", Enumerable.Range(0, 20)) + " and 3 more");
+        }
+
+        /// <summary>
         /// The summary of a run on the mutants that an earlier one missed says what became of all of them, and lists those that it
         /// did not find. It has no score, which would be that of the missed mutants alone, and leaves out the tests that detected
         /// no mutant: the mutants that they detect did not run.

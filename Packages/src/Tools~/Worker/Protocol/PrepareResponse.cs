@@ -23,6 +23,12 @@ namespace UniMutation.Worker.Protocol
         /// </summary>
         public string[] ChangedFiles { get; set; } = Array.Empty<string>();
 
+        /// <summary>
+        /// The other C# files changed since then in the targets' repositories, without those of the tests. Relative to the project
+        /// with '/'.
+        /// </summary>
+        public string[] ChangedOutsideTargets { get; set; } = Array.Empty<string>();
+
         /// <summary>What became of the mutants of the request's earlier report. All zero without one.</summary>
         public MissedRecord Missed { get; set; } = new MissedRecord();
     }

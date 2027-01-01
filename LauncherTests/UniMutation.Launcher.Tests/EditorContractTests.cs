@@ -155,6 +155,18 @@ namespace UniMutation.Launcher.Tests
                 .ShouldContain(DryRunTable.StatusColumn);
         }
 
+        /// <summary>
+        /// The launcher reads the changed files that are in no target from the file the Editor has the worker write, by the name the
+        /// worker gives them.
+        /// </summary>
+        [TestMethod]
+        public void DryRunResponse_HasTheNamesTheLauncherReads()
+        {
+            UnitySource("Editor", "Preparation", "PreparePhase.cs").ShouldContain("\"" + DryRunResponse.FileName + "\"");
+            string property = char.ToUpperInvariant(DryRunResponse.OutsideProperty[0]) + DryRunResponse.OutsideProperty.Substring(1);
+            UnitySource("Tools~", "Worker", "Protocol", "PrepareResponse.cs").ShouldContain("string[] " + property + " ");
+        }
+
         private static string UnitySource(params string[] parts)
         {
             return File.ReadAllText(Path.Combine(new[] { RepoPaths.Root(), "Packages", "src" }.Concat(parts).ToArray()));

@@ -1,7 +1,7 @@
 using NUnit.Framework;
-using UniMutation.Editor.Settings;
+using UniMutation.Editor.Preparation;
 
-namespace UniMutation.Editor.Tests.Settings
+namespace UniMutation.Editor.Tests.Preparation
 {
     public class AsmdefInfoTests
     {
@@ -58,6 +58,27 @@ namespace UniMutation.Editor.Tests.Settings
             AsmdefInfo info = AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Tests\", \"overrideReferences\": true, \"precompiledReferences\": [\"nunit.framework.dll\"] }");
 
             Assert.That(info.IsTest, Is.True);
+        }
+
+        /// <summary>
+        /// An assembly is only there for tests when it is not compiled without them, whichever way its definition says so.
+        /// </summary>
+        [TestCase("\"defineConstraints\": [\"UNITY_INCLUDE_TESTS\"]")]
+        [TestCase("\"optionalUnityReferences\": [\"TestAssemblies\"]")]
+        public void ParseOrNull_CompiledOnlyWithTests_IsOnlyForTests(string field)
+        {
+            Assert.That(AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Tests\", " + field + " }").IsOnlyForTests, Is.True);
+        }
+
+        /// <summary>
+        /// A tool that uses the test runner can hold tests, but is also there for other things.
+        /// </summary>
+        [Test]
+        public void ParseOrNull_TestRunnerReference_IsNotOnlyForTests()
+        {
+            AsmdefInfo info = AsmdefInfo.ParseOrNull("{ \"name\": \"Game.Tools\", \"references\": [\"UnityEditor.TestRunner\"] }");
+
+            Assert.That(info.IsOnlyForTests, Is.False);
         }
 
         /// <summary>

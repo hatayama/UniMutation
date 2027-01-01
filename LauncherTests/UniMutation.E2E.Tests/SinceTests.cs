@@ -11,13 +11,19 @@ namespace UniMutation.E2E.Tests
     {
         private const string ChangedFile = "Assets/UniMutationSample/Target/SampleMath.cs";
 
+        // In an assembly that the run does not name as a target.
+        private const string ChangedElsewhere = "Assets/UniMutationSample/ExtendedTarget/SampleText.cs";
+
+        private const string TestsFolder = "Assets/UniMutationSample/Tests/";
+
         // The line of the only mutants of the method Max.
         private const string MaxComparison = "\t22\t";
 
         /// <summary>
         /// A run with --since runs only the mutants of the method changed since the revision, which end as in a whole run. The
         /// others of its file are ignored, the other files of the target have none, and the change is still there afterwards. The
-        /// summary names the changed code that runs only once, which no run can test.
+        /// summary names the changed code that runs only once, which no run can test, and the changed file that is in no target, but
+        /// not the changed tests.
         /// </summary>
         [TestMethod]
         public void Run_OneMethodChanged_RunsOnlyItsMutants()
@@ -34,6 +40,8 @@ namespace UniMutation.E2E.Tests
                 File.WriteAllText(path, text
                     .Replace("return b;", "return (b);", StringComparison.Ordinal)
                     .Replace("StaticThreshold = 3 * 2;", "StaticThreshold = 3 * 2, Unused = 1;", StringComparison.Ordinal));
+                File.AppendAllText(Path.Combine(project, ChangedElsewhere), "// changed\n");
+                File.AppendAllText(Path.Combine(project, TestsFolder + "SampleMathTests.cs"), "// changed\n");
                 string changed = SampleFiles.Checksums(project);
 
                 string output = Run(project, unity, "e2e-since-changed");
@@ -48,6 +56,11 @@ namespace UniMutation.E2E.Tests
                 StringAssert.Contains(File.ReadAllText(summary), "## Changed files\n\n- `" + ChangedFile + "`\n");
                 Assert.AreEqual(
                     "- `" + ChangedFile + "`: 1 mutant(s), line 11", SummarySection.Read(summary, "## Changed code that could not be tested").Last());
+                List<string> outside = SummarySection.Read(summary, "## Changed files that are in no target");
+                CollectionAssert.Contains(outside, "- `" + ChangedElsewhere + "`");
+                Assert.IsFalse(
+                    outside.Any(line => line.Contains(ChangedFile, StringComparison.Ordinal) || line.Contains(TestsFolder, StringComparison.Ordinal)),
+                    string.Join("\n", outside));
                 Assert.AreEqual(changed, SampleFiles.Checksums(project), "the sample's sources were not put back with the change");
             }
             finally

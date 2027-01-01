@@ -50,6 +50,7 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.findUselessTests, Is.True);
             Assert.That(loaded.since, Is.EqualTo("origin/main"));
             Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
+            Assert.That(loaded.changedOutsideTargets, Is.EqualTo(new[] { "C.cs" }));
             Assert.That(loaded.onlyMissed, Is.EqualTo("/p/reports/1"));
             Assert.That(loaded.missed.earlier, Is.EqualTo(3));
             Assert.That(loaded.missed.cannotRun, Is.EqualTo(1));
@@ -255,6 +256,7 @@ namespace UniMutation.Editor.Tests.Session
                 findUselessTests = true,
                 since = "origin/main",
                 changedFiles = new[] { "A.cs", "B.cs" },
+                changedOutsideTargets = new[] { "C.cs" },
                 onlyMissed = "/p/reports/1",
                 missed = new MissedData { earlier = 3, cannotRun = 1, notFound = new[] { new MutantRecordData { originalText = "a + b" } } },
                 exclude = "/Generated/",

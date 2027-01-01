@@ -9,12 +9,14 @@ namespace UniMutation.Worker.Generation
     internal sealed class GenerationResult
     {
         public GenerationResult(IReadOnlyList<MutantRecord> mutants, IReadOnlyList<ModifiedFile> modifiedFiles,
-            IReadOnlyList<GeneratedSwitch> switches, IReadOnlyList<string> changedFiles, MissedRecord missed)
+            IReadOnlyList<GeneratedSwitch> switches, IReadOnlyList<string> changedFiles, IReadOnlyList<string> changedOutsideTargets,
+            MissedRecord missed)
         {
             Mutants = mutants;
             ModifiedFiles = modifiedFiles;
             Switches = switches;
             ChangedFiles = changedFiles;
+            ChangedOutsideTargets = changedOutsideTargets;
             Missed = missed;
         }
 
@@ -32,6 +34,12 @@ namespace UniMutation.Worker.Generation
         /// Empty without a revision.
         /// </summary>
         public IReadOnlyList<string> ChangedFiles { get; }
+
+        /// <summary>
+        /// The C# files changed since then that are neither in a target nor in a test assembly, relative to the project with '/'.
+        /// Empty without a revision, and in the result of a single target.
+        /// </summary>
+        public IReadOnlyList<string> ChangedOutsideTargets { get; }
 
         /// <summary>What became of the mutants of the request's earlier report. All zero without one.</summary>
         public MissedRecord Missed { get; }

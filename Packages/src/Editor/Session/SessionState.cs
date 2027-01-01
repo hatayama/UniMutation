@@ -61,6 +61,9 @@ namespace UniMutation.Editor.Session
         /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
         public string[] changedFiles = Array.Empty<string>();
 
+        /// <summary>The changed C# files that are neither in a target nor in a test assembly, relative to the project with '/'.</summary>
+        public string[] changedOutsideTargets = Array.Empty<string>();
+
         /// <summary>The regular expression for the sources that are not mutated, or "" when none are left out.</summary>
         public string exclude = "";
 

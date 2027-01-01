@@ -509,7 +509,7 @@ namespace UniMutation.Worker.Tests.Workspace
                 .Select(path => new ModifiedFile(path, ContentHash.Sha256Hex(File.ReadAllBytes(path)), MutatedText))
                 .ToList();
             GeneratedSwitch[] switches = { new GeneratedSwitch("Target", "UniMutation.Generated.MutantSwitch", switchPath, SwitchText) };
-            return new GenerationResult(new List<MutantRecord>(), modified, switches, Array.Empty<string>(), new MissedRecord());
+            return new GenerationResult(new List<MutantRecord>(), modified, switches, Array.Empty<string>(), Array.Empty<string>(), new MissedRecord());
         }
 
         // Applies one source and the switch, then rewrites the manifest with the given status.

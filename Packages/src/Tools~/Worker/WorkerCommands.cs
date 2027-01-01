@@ -95,6 +95,7 @@ namespace UniMutation.Worker
                         .Select(added => new SwitchRecord { AssemblyName = added.AssemblyName, TypeName = added.TypeName })
                         .ToArray(),
                     ChangedFiles = result.ChangedFiles.ToArray(),
+                    ChangedOutsideTargets = result.ChangedOutsideTargets.ToArray(),
                     Missed = result.Missed,
                 };
                 if (request.DryRun)
