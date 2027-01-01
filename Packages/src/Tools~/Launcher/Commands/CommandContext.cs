@@ -29,9 +29,7 @@ namespace UniMutation.Launcher.Commands
             Out = output;
             Errors = errors;
             Stop = stop;
-            // The entry scripts name themselves here, so the commands this launcher suggests can be pasted as they are.
-            string? entry = Environment.GetEnvironmentVariable("UNIMUTATION_ENTRY");
-            Entry = string.IsNullOrEmpty(entry) ? "uni-mutation" : entry;
+            Entry = EntryScript();
         }
 
         public LauncherOptions Options { get; }
@@ -60,6 +58,16 @@ namespace UniMutation.Launcher.Commands
         /// How the user starts this launcher, for the commands it suggests.
         /// </summary>
         public string Entry { get; }
+
+        /// <summary>
+        /// How the user starts the launcher in this environment.
+        /// </summary>
+        public static string EntryScript()
+        {
+            // The entry scripts name themselves here, so the commands this launcher suggests can be pasted as they are.
+            string? entry = Environment.GetEnvironmentVariable("UNIMUTATION_ENTRY");
+            return string.IsNullOrEmpty(entry) ? "uni-mutation" : entry;
+        }
 
         /// <summary>
         /// Checks what every command needs, --unity and an existing --project folder, before anything is changed.

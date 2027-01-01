@@ -123,8 +123,14 @@ namespace UniMutation.Launcher
                 }
 
                 int after = session.Recorded();
-                log.Line("attempt " + attempt + " ended: code " + code + ", reason " + reason + ", heartbeat "
-                    + (seenHeartbeat ? "true" : "false") + ", results " + after);
+                // The preparing launch exits with 5 once the mutated sources are in place, before the runner writes a heartbeat.
+                bool prepared = reason == "exited" && code == PreparedExitCode && !seenHeartbeat;
+                // Every run has such a launch, and its code would read as a failure.
+                log.Line(prepared
+                    ? "attempt " + attempt + " prepared the mutated sources"
+                        + (settings.StopAfterPrepare ? "" : "; launching Unity again to run the tests")
+                    : "attempt " + attempt + " ended: code " + code + ", reason " + reason + ", heartbeat "
+                        + (seenHeartbeat ? "true" : "false") + ", results " + after);
 
                 if (File.Exists(session.DonePath))
                 {
@@ -138,8 +144,7 @@ namespace UniMutation.Launcher
                     break;
                 }
 
-                // The preparing launch exits with 5 once the mutated sources are in place, before the runner writes a heartbeat.
-                if (reason == "exited" && code == PreparedExitCode && !seenHeartbeat)
+                if (prepared)
                 {
                     if (settings.StopAfterPrepare)
                     {

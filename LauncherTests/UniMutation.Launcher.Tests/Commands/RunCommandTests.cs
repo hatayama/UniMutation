@@ -35,6 +35,24 @@ namespace UniMutation.Launcher.Tests.Commands
         }
 
         /// <summary>
+        /// Every run launches Unity twice, first to mutate the sources. The log says so, since the end of an attempt with a code
+        /// reads as a failure.
+        /// </summary>
+        [TestMethod]
+        public void Run_SourcesPrepared_DoesNotLogItAsAnEndedAttempt()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "prepared");
+
+            LauncherResult result = fixture.Run("run", "--target", "T", "--tests", "U");
+
+            result.Code.ShouldBe(0, result.ToString());
+            result.Errors.ShouldContain("attempt 1 prepared the mutated sources; launching Unity again to run the tests");
+            result.Errors.ShouldNotContain("attempt 1 ended");
+            result.Errors.ShouldContain("attempt 2 ended: code 0");
+        }
+
+        /// <summary>
         /// run refuses an output folder that the file system does not let it create, such as one in a read-only folder,
         /// as a usage error instead of failing with the file system's exception.
         /// </summary>

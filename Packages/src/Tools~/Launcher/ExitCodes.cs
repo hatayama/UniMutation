@@ -36,7 +36,7 @@ namespace UniMutation.Launcher
         public const int SessionConflict = 8;
 
         /// <summary>
-        /// Wrong arguments, or the output folder is not empty.
+        /// Wrong arguments, an output folder that is not empty, or a project that asks for another version of the package.
         /// </summary>
         public const int Usage = 64;
 
