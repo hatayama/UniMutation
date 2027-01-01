@@ -61,6 +61,14 @@ namespace UniMutation.E2E.Tests
             }
 
             failures.AddRange(expected.Keys.Select(replacement => "there is no mutant " + replacement));
+            // The run with one of them shows that the test does not come to the others again either.
+            int ranForOnce = report.RootElement.GetProperty("mutants").EnumerateArray()
+                .Where(mutant => mutant.GetProperty("relativePath").GetString()!.EndsWith("/SampleTable.cs", StringComparison.Ordinal))
+                .Count(mutant => totals[mutant.GetProperty("id").GetInt32()] > 0);
+            if (ranForOnce != 1)
+            {
+                failures.Add(ranForOnce + " mutants of the code that runs only once ran, expected 1");
+            }
         }
 
         private static void CheckUndetectingTests(string output, List<string> failures)
@@ -84,12 +92,14 @@ namespace UniMutation.E2E.Tests
             }
 
             List<string> untried = SummarySection.Read(summary, "## Tests that did not run with any mutant they reach");
-            string[] stoppedBySetups =
+            // A setup stops two of them, and the code that the third one runs has run before.
+            string[] expectedUntried =
             {
                 "- `UniMutationSample.Tests.SampleSetupTests.Setup_ChecksNothing`",
+                "- `UniMutationSample.Tests.SampleTableTests.GetHeight_IsSeven`",
                 "- `UniMutationSample.Tests.Shared.SampleSharedSetupTests.SharedSetup_ChecksNothing`",
             };
-            if (!untried.SequenceEqual(stoppedBySetups))
+            if (!untried.SequenceEqual(expectedUntried))
             {
                 failures.Add("summary.md lists other tests that did not run with any mutant:\n" + string.Join("\n", untried));
             }

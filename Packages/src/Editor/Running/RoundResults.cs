@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UniMutation.Editor.Protocol;
@@ -11,15 +12,20 @@ namespace UniMutation.Editor.Running
     {
         private readonly SearchRound round;
         private readonly FailureSource source;
+        private readonly Func<string, bool> hasMutantRun;
 
         // In the order in which the tests ended first.
         private readonly List<EndedTest> ended = new List<EndedTest>();
         private readonly Dictionary<string, EndedTest> endedByName = new Dictionary<string, EndedTest>();
 
-        public RoundResults(SearchRound round, FailureSource source)
+        /// <param name="round">The round.</param>
+        /// <param name="source">Tells the failed checks of the tests from other failures.</param>
+        /// <param name="hasMutantRun">Whether the test with a full name came to the code of its mutant. It is asked when the results are.</param>
+        public RoundResults(SearchRound round, FailureSource source, Func<string, bool> hasMutantRun)
         {
             this.round = round;
             this.source = source;
+            this.hasMutantRun = hasMutantRun;
         }
 
         /// <summary>
@@ -95,8 +101,8 @@ namespace UniMutation.Editor.Running
             }
 
             int total = test.Reports.Count;
-            OutcomeClassification classification =
-                OutcomeClassifier.Classify(test.HasFlooded, test.HasGuardFired, test.GuardKind, total, total, failures.Count);
+            OutcomeClassification classification = OutcomeClassifier.Classify(
+                test.HasFlooded, test.HasGuardFired, test.GuardKind, total, total, failures.Count, hasMutantRun(test.Name));
             return new MutantResultData
             {
                 id = round.MutantOf(test.Name),

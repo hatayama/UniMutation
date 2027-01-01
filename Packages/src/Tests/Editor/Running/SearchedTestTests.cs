@@ -337,6 +337,24 @@ namespace UniMutation.Editor.Tests.Running
         }
 
         /// <summary>
+        /// The test does not wait for mutants that are left out, not even for one that it was to meet again, and they do not count as tried.
+        /// </summary>
+        [Test]
+        public void LeaveOut_DoesNotMeetThem()
+        {
+            SearchedTest test = NewTest();
+            test.TakeIn(CheckFailed(1), 0);
+            test.TakeInPass();
+            int doubtedBefore = test.Doubted;
+
+            test.LeaveOut(new[] { 1, 2 });
+
+            Assert.That(new[] { 2, 3 }.Select(test.HasMet), Is.EqualTo(new[] { true, false }));
+            Assert.That((doubtedBefore, test.Doubted), Is.EqualTo((1, No)));
+            Assert.That((test.Tried, test.MetCount), Is.EqualTo((1, 1)));
+        }
+
+        /// <summary>
         /// A later launch of the Editor goes on where the last one stopped.
         /// </summary>
         [Test]

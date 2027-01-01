@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Once the tests have passed without coming to the code of a mutant again, the other mutants that they did not come to are
+  not run. A static table that is set from a method with many mutants took a run for each of them.
+
+### Fixed
+
+- Mutants in code that runs only once, such as a method that the initial value of a static field calls, are `Ignored` and no
+  longer `Survived`, when the tests pass without coming to that code again. They read as if tests were missing. With `--since`,
+  `summary.md` lists the changed lines of such code as code that could not be tested.
+- `--find-useless-tests` no longer names a test as useless because the code behind the value that it checks runs only once.
+
 ## [0.9.0] - 2027-01-01
 
 ### Added

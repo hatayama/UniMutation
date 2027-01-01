@@ -29,6 +29,8 @@ namespace UniMutation.Editor.Running
 
         // By mutant id, those with which the test failed for what another mutant can have caused.
         private readonly HashSet<int> unconfirmed = new HashSet<int>();
+        // By mutant id, those whose code the test does not come to in this Editor.
+        private readonly HashSet<int> leftOut = new HashSet<int>();
         private bool isLookingAgain;
 
         /// <param name="name">Full name of the test.</param>
@@ -102,7 +104,7 @@ namespace UniMutation.Editor.Running
         /// </summary>
         public bool HasMet(int mutantId)
         {
-            return met.Contains(mutantId) || (isLookingAgain && !unconfirmed.Contains(mutantId));
+            return met.Contains(mutantId) || leftOut.Contains(mutantId) || (isLookingAgain && !unconfirmed.Contains(mutantId));
         }
 
         /// <summary>
@@ -196,6 +198,19 @@ namespace UniMutation.Editor.Running
             if (Doubted == mutantId)
             {
                 Doubted = SearchRound.NoMutant;
+            }
+        }
+
+        /// <summary>
+        /// Takes in that the test does not come to the code of these mutants in this Editor, so that it does not wait for them. They do not
+        /// count as met: code that runs only once can have hundreds of mutants, and the test would end before it met the others.
+        /// </summary>
+        public void LeaveOut(IReadOnlyCollection<int> mutants)
+        {
+            leftOut.UnionWith(mutants);
+            if (leftOut.Contains(Doubted))
+            {
+                Forget(Doubted);
             }
         }
 

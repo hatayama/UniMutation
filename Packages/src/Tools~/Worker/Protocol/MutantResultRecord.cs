@@ -10,7 +10,7 @@ namespace UniMutation.Worker.Protocol
         public int Id { get; set; }
 
         /// <summary>
-        /// One of Killed, Survived, NoCoverage, TimeoutGuard, TimeoutRunDeadline, TimeoutWatchdog, LogFlood, MemoryLimit,
+        /// One of Killed, Survived, NoCoverage, RunsOnce, TimeoutGuard, TimeoutRunDeadline, TimeoutWatchdog, LogFlood, MemoryLimit,
         /// Crash, RuntimeError.
         /// </summary>
         public string Outcome { get; set; } = "";

@@ -16,19 +16,24 @@ namespace UniMutation.Editor.Running
         private readonly TestReach reach;
         private readonly UselessTestSearch search;
         private readonly FailureSource source;
+        private readonly bool[] passed;
         private SearchRound round;
         private RoundRun run;
+        private RoundPasses passes;
         private RoundResults results;
 
         /// <param name="state">The saved state. The search goes on from it and keeps in it what it finds out.</param>
         /// <param name="reach">Which tests reach each mutant.</param>
         /// <param name="secondsByName">By full name of every test, how long it takes without mutants.</param>
         /// <param name="source">Tells the failed checks of the tests from other failures.</param>
-        public SearchRun(SessionState state, TestReach reach, IReadOnlyDictionary<string, double> secondsByName, FailureSource source)
+        /// <param name="passed">Where the running code marks the mutants it passes, by id, during a round. The search clears it.</param>
+        public SearchRun(
+            SessionState state, TestReach reach, IReadOnlyDictionary<string, double> secondsByName, FailureSource source, bool[] passed)
         {
             this.state = state;
             this.reach = reach;
             this.source = source;
+            this.passed = passed;
             search = new UselessTestSearch(reach, secondsByName, state.catalog, state.plan.Except(state.stopped).ToArray(), state.guardSeconds);
             SearchProgress.Continue(search, state);
         }
@@ -60,23 +65,42 @@ namespace UniMutation.Editor.Running
             }
 
             run = new RoundRun(round);
-            results = new RoundResults(round, source);
+            passes = new RoundPasses(passed);
+            results = new RoundResults(round, source, passes.HasMutantRun);
             return round.Tests.ToArray();
         }
 
         public void SuiteStarted(string name)
         {
             run.SuiteStarted(name);
+            if (HasMutantForAll(name))
+            {
+                passes.StartOver();
+            }
         }
 
         public void SuiteFinished(string name)
         {
             run.SuiteFinished(name);
+            if (!HasMutantForAll(name))
+            {
+                return;
+            }
+
+            // Only now, because the one-time teardown can be what comes to the mutant.
+            foreach (string test in round.Tests.Where(test => reach.FixtureOf(test) == name))
+            {
+                passes.Take(test, round.MutantOf(test), reach.MutantsAround(test));
+            }
         }
 
         public void TestStarted(string name)
         {
             run.TestStarted(name);
+            if (HasMutantOfItsOwn(name))
+            {
+                passes.StartOver();
+            }
         }
 
         /// <param name="report">How the test ended.</param>
@@ -86,6 +110,12 @@ namespace UniMutation.Editor.Running
         {
             run.TestFinished();
             results.Take(report);
+            string name = report.FullName;
+            if (HasMutantOfItsOwn(name))
+            {
+                passes.Take(name, round.MutantOf(name), reach.MutantsOf(name).Except(reach.MutantsAround(name)));
+            }
+
             if (guardKind != null)
             {
                 results.TakeGuard(report.FullName, guardKind);
@@ -168,15 +198,32 @@ namespace UniMutation.Editor.Running
         private void Record(IReadOnlyList<(string Test, MutantResultData Result)> ended)
         {
             SearchProgress.Add(state, search.Record(round, ended));
+            // After the results, because a check that failed before would have the test meet its mutant again.
+            foreach (string test in ended.Where(result => result.Result.outcome == RunnerOutcome.RunsOnce).Select(result => result.Test))
+            {
+                search.LeaveOut(test, passes.MissedBy(test));
+            }
+
             SearchProgress.AddFailedWithoutMutants(state, search.FailedWithoutMutants, search.IsEditorBroken);
             NeedsNewEditor = search.IsEditorBroken;
             EndRound();
+        }
+
+        private bool HasMutantForAll(string suiteName)
+        {
+            return round.MutantOfFixture(suiteName) != SearchRound.NoMutant;
+        }
+
+        private bool HasMutantOfItsOwn(string testName)
+        {
+            return round.HasMutants && round.Has(testName) && !HasMutantForAll(reach.FixtureOf(testName));
         }
 
         private void EndRound()
         {
             round = null;
             run = null;
+            passes = null;
             results = null;
         }
     }
