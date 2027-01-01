@@ -1,6 +1,7 @@
 # Runs UniMutation on Windows. It builds the launcher in Tools~/Launcher with the C# compiler of the Unity Editor given
-# by --unity, keeps the build in <project>/Library/UniMutation/launcher, and runs it with the same arguments. With
-# --help it shows help.txt, which explains the commands and options. Written for Windows PowerShell 5.1.
+# by --unity, or of the project's version as Unity Hub installs it, keeps the build in
+# <project>/Library/UniMutation/launcher, and runs it with the same arguments. With --help it shows help.txt, which explains
+# the commands and options. Written for Windows PowerShell 5.1.
 # Exit codes: 3 when the launcher cannot be built; otherwise the launcher's own exit code.
 
 # Stop applies to the file and folder cmdlets only. Each native call below sets Continue first: Windows PowerShell 5.1
@@ -20,17 +21,53 @@ if ($args -contains '--help' -or ($args.Count -gt 0 -and @('help', '-h') -contai
 }
 
 $unity = $null
+$unityNamed = $false
 $project = $null
+$launcherArguments = $args
 for ($i = 0; $i -lt $args.Count - 1; $i++) {
-    if ($args[$i] -eq '--unity') { $unity = $args[$i + 1] }
+    if ($args[$i] -eq '--unity') { $unity = $args[$i + 1]; $unityNamed = $true }
     elseif ($args[$i] -eq '--project') { $project = $args[$i + 1] }
 }
-if (-not $unity -or -not $project -or -not (Test-Path -LiteralPath $project -PathType Container)) {
-    [Console]::Error.WriteLine('usage: uni-mutation.ps1 <run|resume|dry-run|check|restore> --unity <Unity.exe> --project <project folder> [options]')
+if (($unityNamed -and -not $unity) -or -not $project -or -not (Test-Path -LiteralPath $project -PathType Container)) {
+    [Console]::Error.WriteLine('usage: uni-mutation.ps1 <run|resume|dry-run|check|restore> --project <project folder> [--unity <Unity.exe>] [options]')
     [Console]::Error.WriteLine("This is UniMutation $version. What the commands and options mean: $entry --help")
     exit 64
 }
 $project = (Resolve-Path -LiteralPath $project).Path
+
+if (-not $unity) {
+    $versionFile = Join-Path (Join-Path $project 'ProjectSettings') 'ProjectVersion.txt'
+    $unityVersion = $null
+    if ((Test-Path -LiteralPath $versionFile -PathType Leaf) -and
+        ((Get-Content -LiteralPath $versionFile -Raw) -match '(?m)^m_EditorVersion: *(\S+)')) { $unityVersion = $Matches[1] }
+    if (-not $unityVersion) {
+        [Console]::Error.WriteLine("uni-mutation: $versionFile names no Unity version; is this the project folder? Otherwise name the Unity binary with --unity")
+        exit 64
+    }
+    $editors = "$env:ProgramFiles\Unity\Hub\Editor"
+    $folders = @($editors)
+    # A JSON string, empty unless another folder for the Editors is set in the Hub.
+    $hubSetting = "$env:APPDATA\UnityHub\secondaryInstallPath.json"
+    if (Test-Path -LiteralPath $hubSetting -PathType Leaf) {
+        $otherEditors = Get-Content -LiteralPath $hubSetting -Raw | ConvertFrom-Json
+        if ($otherEditors) { $folders += $otherEditors }
+    }
+    foreach ($folder in $folders) {
+        $candidate = "$folder\$unityVersion\Editor\Unity.exe"
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $unity = $candidate
+            break
+        }
+    }
+    if (-not $unity) {
+        [Console]::Error.WriteLine("uni-mutation: Unity $unityVersion, the version of the project, is not at $editors\$unityVersion\Editor\Unity.exe; name the Unity binary with --unity")
+        exit 64
+    }
+    [Console]::Out.WriteLine("uni-mutation: Unity: $unity")
+    # Right after the command, so that it cannot pass for the value of an option that lacks its own.
+    $rest = @($args | Select-Object -Skip 1)
+    $launcherArguments = @($args[0], '--unity', $unity) + $rest
+}
 
 # macOS keeps the Editor's files in the app bundle's Contents; Windows and Linux in Data next to the binary.
 if ($unity -like '*/Contents/MacOS/Unity') {
@@ -188,5 +225,5 @@ if (-not (Test-Path -LiteralPath (Join-Path $out 'UniMutation.Launcher.dll') -Pa
 $env:UNIMUTATION_ENTRY = $entry
 $env:UNIMUTATION_PACKAGE = $package
 $ErrorActionPreference = 'Continue'
-& $hostPath (Join-Path $out 'UniMutation.Launcher.dll') @args
+& $hostPath (Join-Path $out 'UniMutation.Launcher.dll') @launcherArguments
 exit $LASTEXITCODE

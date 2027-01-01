@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs UniMutation on macOS and Linux. It builds the launcher in Tools~/Launcher with the C# compiler of the Unity
-# Editor given by --unity, keeps the build in <project>/Library/UniMutation/launcher, and runs it with the same
+# Editor given by --unity, or of the project's version as Unity Hub installs it, keeps the build in <project>/Library/UniMutation/launcher, and runs it with the same
 # arguments. With --help it shows help.txt, which explains the commands and options.
 # Exit codes: 3 when the launcher cannot be built; otherwise the launcher's own exit code.
 set -u
@@ -13,6 +13,7 @@ case ${1:-} in
     help | -h) help=yes ;;
 esac
 unity=""
+unity_named=""
 project=""
 previous=""
 for argument in "$@"; do
@@ -20,7 +21,10 @@ for argument in "$@"; do
         help=yes
     fi
     case $previous in
-        --unity) unity=$argument ;;
+        --unity)
+            unity=$argument
+            unity_named=yes
+            ;;
         --project) project=$argument ;;
     esac
     previous=$argument
@@ -31,12 +35,52 @@ if [ -n "$help" ]; then
     cat "$here/help.txt"
     exit 0
 fi
-if [ -z "$unity" ] || [ -z "$project" ] || [ ! -d "$project" ]; then
-    echo "usage: $0 <run|resume|dry-run|check|restore> --unity <Unity binary> --project <project folder> [options]" >&2
+if { [ -n "$unity_named" ] && [ -z "$unity" ]; } || [ -z "$project" ] || [ ! -d "$project" ]; then
+    echo "usage: $0 <run|resume|dry-run|check|restore> --project <project folder> [--unity <Unity binary>] [options]" >&2
     echo "This is UniMutation $version. What the commands and options mean: sh \"$0\" --help" >&2
     exit 64
 fi
 project=$(cd "$project" && pwd)
+
+if [ -z "$unity" ]; then
+    version_file="$project/ProjectSettings/ProjectVersion.txt"
+    unity_version=$(sed -n 's/^m_EditorVersion: *//p' "$version_file" 2>/dev/null | tr -d '\r')
+    if [ -z "$unity_version" ]; then
+        echo "uni-mutation: $version_file names no Unity version; is this the project folder? Otherwise name the Unity binary with --unity" >&2
+        exit 64
+    fi
+    case $(uname -s) in
+        Darwin)
+            editors=/Applications/Unity/Hub/Editor
+            hub="$HOME/Library/Application Support/UnityHub"
+            binary=Unity.app/Contents/MacOS/Unity
+            ;;
+        *)
+            editors="$HOME/Unity/Hub/Editor"
+            hub="${XDG_CONFIG_HOME:-$HOME/.config}/UnityHub"
+            binary=Editor/Unity
+            ;;
+    esac
+    # A JSON string, empty unless another folder for the Editors is set in the Hub.
+    other_editors=$(sed -n 's/^"\(.*\)"$/\1/p' "$hub/secondaryInstallPath.json" 2>/dev/null)
+    for folder in "$editors" "$other_editors"; do
+        if [ -n "$folder" ] && [ -f "$folder/$unity_version/$binary" ]; then
+            unity="$folder/$unity_version/$binary"
+            break
+        fi
+    done
+    if [ -z "$unity" ]; then
+        echo "uni-mutation: Unity $unity_version, the version of the project, is not at $editors/$unity_version/$binary; name the Unity binary with --unity" >&2
+        exit 64
+    fi
+    echo "uni-mutation: Unity: $unity"
+    # Right after the command, so that it cannot pass for the value of an option that lacks its own.
+    if [ "$#" -gt 0 ]; then
+        command=$1
+        shift
+        set -- "$command" --unity "$unity" "$@"
+    fi
+fi
 
 # macOS keeps the Editor's files in the app bundle's Contents; Windows and Linux in Data next to the binary.
 case $unity in

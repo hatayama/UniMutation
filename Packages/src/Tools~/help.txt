@@ -2,9 +2,9 @@ Changes the code of a Unity project in small ways (mutants), runs the EditMode t
 changes that no test notices and the tests that never notice one.
 
 usage, on macOS and Linux:
-  sh uni-mutation.sh <command> --unity <Unity binary> --project <folder> [options]
+  sh uni-mutation.sh <command> --project <folder> [options]
 usage, on Windows:
-  powershell -NoProfile -ExecutionPolicy Bypass -File uni-mutation.ps1 <command> --unity <Unity.exe> --project <folder> [options]
+  powershell -NoProfile -ExecutionPolicy Bypass -File uni-mutation.ps1 <command> --project <folder> [options]
 
 Commands:
   dry-run   List the mutants without changing the project. Needs --target and --tests.
@@ -15,11 +15,10 @@ Commands:
   check     Check the options, the output folder and the state of the project as run would, without launching Unity.
 
 Options of every command:
-  --unity <file>              The Unity binary of the project's version, such as
-                              /Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity on macOS,
-                              ~/Unity/Hub/Editor/<version>/Editor/Unity on Linux, or
-                              C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe on Windows.
   --project <folder>          The Unity project.
+  --unity <file>              The Unity binary, such as .../Unity.app/Contents/MacOS/Unity on macOS, .../Editor/Unity on
+                              Linux, or ...\Editor\Unity.exe on Windows. Default: the one of the project's version, where
+                              Unity Hub installs it.
   --help                      Show this text.
 
 What to mutate and which tests to run (run, dry-run):

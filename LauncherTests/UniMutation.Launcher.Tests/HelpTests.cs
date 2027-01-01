@@ -1,10 +1,7 @@
-using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Launcher.Tests.TestSupport;
@@ -17,8 +14,6 @@ namespace UniMutation.Launcher.Tests
     [TestClass]
     public sealed class HelpTests
     {
-        private static readonly string Tools = Path.Combine(RepoPaths.Root(), "Packages", "src", "Tools~");
-
         /// <summary>
         /// Asking for help is no error, wherever the option is, and shows the version and the whole text.
         /// </summary>
@@ -29,7 +24,7 @@ namespace UniMutation.Launcher.Tests
         [DataRow("run", "--target", "T", "--help")]
         public void Help_ShowsTheVersionAndTheOptions(params string[] args)
         {
-            (int code, string output, string errors) = RunScript(args);
+            (int code, string output, string errors) = EntryScriptRun.Run(args, new Dictionary<string, string>());
 
             code.ShouldBe(0, errors);
             errors.ShouldBeEmpty();
@@ -37,14 +32,14 @@ namespace UniMutation.Launcher.Tests
         }
 
         /// <summary>
-        /// Without a Unity and a project the scripts cannot go on. They say so, which version they are, and how to get help.
+        /// Without a project the scripts cannot go on. They say so, name their version, and tell how to get help.
         /// </summary>
         [TestMethod]
         [DataRow]
         [DataRow("run", "--target", "T")]
         public void MissingProject_IsAUsageErrorThatNamesTheHelp(params string[] args)
         {
-            (int code, string output, string errors) = RunScript(args);
+            (int code, string output, string errors) = EntryScriptRun.Run(args, new Dictionary<string, string>());
 
             code.ShouldBe(64);
             output.ShouldBeEmpty();
@@ -68,37 +63,12 @@ namespace UniMutation.Launcher.Tests
 
         private static string HelpText()
         {
-            return File.ReadAllText(Path.Combine(Tools, "help.txt")).ReplaceLineEndings("\n");
+            return File.ReadAllText(Path.Combine(EntryScriptRun.Tools, "help.txt")).ReplaceLineEndings("\n");
         }
 
         private static string Version()
         {
             return new PackageInUse(Path.Combine(RepoPaths.Root(), "Packages", "src")).Version;
-        }
-
-        private static (int Code, string Output, string Errors) RunScript(string[] args)
-        {
-            bool windows = OperatingSystem.IsWindows();
-            string[] script = windows
-                ? new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(Tools, "uni-mutation.ps1") }
-                : new[] { Path.Combine(Tools, "uni-mutation.sh") };
-            ProcessStartInfo startInfo = new ProcessStartInfo(windows ? "powershell.exe" : "/bin/sh")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            foreach (string argument in script.Concat(args))
-            {
-                startInfo.ArgumentList.Add(argument);
-            }
-
-            using Process process = Process.Start(startInfo)!;
-            // Both at once, so that neither pipe fills up while the other is read.
-            Task<string> output = process.StandardOutput.ReadToEndAsync();
-            string errors = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            return (process.ExitCode, output.Result, errors);
         }
     }
 }

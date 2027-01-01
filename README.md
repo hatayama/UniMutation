@@ -75,31 +75,27 @@ Linux, `uni-mutation.ps1` on Windows. After Unity has resolved the package, they
 the project in Unity once: only Unity installs the new version, and until then the old script is still there. The script notices
 that and refuses `run`, `dry-run` and `check`.
 
-The script builds a small launcher with the C# compiler of the Unity Editor given by `--unity` the first time, keeps it
-in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it.
+The script uses the Unity Editor of the project's version, where Unity Hub installs it. If yours is somewhere else, name its
+binary with `--unity`, such as `<FOLDER>/Unity.app/Contents/MacOS/Unity` on macOS, `<FOLDER>/Editor/Unity` on Linux, or
+`<FOLDER>\Editor\Unity.exe` on Windows. The first time, the script builds a small launcher with the C# compiler of that Editor.
+It keeps the launcher in `<PROJECT_ROOT>/Library/UniMutation/launcher/`, and runs it.
 
 ### macOS and Linux
 
 ```sh
-# macOS
-UNITY=/Applications/Unity/Hub/Editor/<UNITY_VERSION>/Unity.app/Contents/MacOS/Unity
-# Linux
-UNITY=~/Unity/Hub/Editor/<UNITY_VERSION>/Editor/Unity
-
 UNIMUTATION="$(ls -d <PROJECT_ROOT>/Library/PackageCache/io.github.hatayama.unimutation@*)/Tools~/uni-mutation.sh"
-sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+sh "$UNIMUTATION" dry-run --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 ```
 
 On a Linux machine without a display, add `--nographics` to `run`, `resume` and `dry-run`.
 
 ### Windows
 
-Run the script with Windows PowerShell, with `--unity` pointing at `Unity.exe`:
+Run the script with Windows PowerShell:
 
 ```powershell
-$Unity = 'C:\Program Files\Unity\Hub\Editor\<UNITY_VERSION>\Editor\Unity.exe'
 $UniMutation = (Resolve-Path '<PROJECT_ROOT>\Library\PackageCache\io.github.hatayama.unimutation@*\Tools~\uni-mutation.ps1').Path
-powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation dry-run --unity $Unity --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
+powershell -NoProfile -ExecutionPolicy Bypass -File $UniMutation dry-run --project <PROJECT_ROOT> --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 ```
 
 Windows PowerShell 5.1 drops an empty string argument when it starts a program, so leave an option out instead of
@@ -115,37 +111,37 @@ continued line with a backtick (`` ` ``) instead of `\`, which PowerShell would 
 
 ```sh
 # List the mutants without changing the project.
-sh "$UNIMUTATION" dry-run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" dry-run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>[,<TEST_ASSEMBLY>...]
 
 # Mutate the target, run the tests that reach it against every mutant, write the reports, and put the files back.
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
 # Mutate only what changed on this branch.
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --since origin/main
 
 # Run only the mutants that no test detected in an earlier run, after changing the tests.
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --only-missed <REPORT_FOLDER>
 
 # Mutate several assemblies in one run.
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY>,<TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
 # Only mutate the target and stop; run the mutants later with resume.
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --prepare-only
-sh "$UNIMUTATION" resume --unity "$UNITY" --project <PROJECT_ROOT>
+sh "$UNIMUTATION" resume --project <PROJECT_ROOT>
 
 # Check the launcher's options, the output folder and the session as run would, without launching Unity or creating
 # the output folder. The assembly names and the options the Editor reads are checked when run starts.
-sh "$UNIMUTATION" check --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" check --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY>
 
 # Put back the files of a run that was stopped or could not restore them.
-sh "$UNIMUTATION" restore --unity "$UNITY" --project <PROJECT_ROOT>
+sh "$UNIMUTATION" restore --project <PROJECT_ROOT>
 ```
 
 The reports go to `<PROJECT_ROOT>/Library/UniMutation/reports/<YYYYMMDD-HHMMSS>/` unless you pass
@@ -197,12 +193,12 @@ Editor logs an error with the restore command the next time you open the project
 |---|---|
 | 0 | Finished. Also after `--prepare-only`, when `--since` or `--only-missed` leaves no mutant to run, or when `restore` had nothing to do. |
 | 2 | Three Editor launches in a row made no progress. The files were restored. |
-| 3 | The launcher could not be built with the given Unity, for example because `--unity` is not a Unity binary. |
+| 3 | The launcher could not be built with the Unity in use, for example because `--unity` is not a Unity binary. |
 | 4 | A fatal error stopped the run or the dry run, for example an option value the Editor rejects (`--guard-seconds 0`, `--run-seconds abc`, an empty name in `--tests`, a `--test-filter` that is not a regular expression), a test assembly that does not exist, a `--test-filter` no test matches, a `--since` revision git does not know, an `--exclude` or an `--exclude-code` that is not a regular expression or that nothing in the targets matches, an `--only-missed` report of a run that left mutants out, or more than half of the tests failing without mutants. The launcher prints the Editor's reason. The files were restored. |
 | 6 | The Editor did not start the run or the dry run, for example because the project does not compile. When the Editor crashed or mutants have already run, this is only after three tries in a row. It prints the path of the Editor's log. The files were restored. |
 | 7 | The files could not be restored, for example because someone changed a mutated file. `Library/UniMutation/session/` is kept; fix the cause and run `restore`. The launcher also prints why the run stopped, or the path of the Editor's log. |
 | 8 | `run` or `check` found an unfinished session (use `resume` or `restore`), or `resume` found none. |
-| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--only-missed`, `--exclude`, `--exclude-code` or `--test-filter`, two of `--find-useless-tests`, `--since` and `--only-missed` together, an `--only-missed` folder without an `outcomes.tsv`, a project folder that does not exist, or an output folder that is not empty. Also when the project asks for another version of UniMutation that Unity has not installed yet. Option values are checked later by the Editor, which ends with 4. |
+| 64 | The launcher rejected the arguments: an unknown option, an option without a value, a missing required option, a watchdog number option (`--stale-seconds`, `--memory-limit-mb`, `--startup-seconds`) that is not a whole number of at least 1, an empty `--mutators`, `--since`, `--only-missed`, `--exclude`, `--exclude-code` or `--test-filter`, two of `--find-useless-tests`, `--since` and `--only-missed` together, an `--only-missed` folder without an `outcomes.tsv`, a project folder that does not exist, or an output folder that is not empty. Also when the Unity of the project's version is not where Unity Hub installs it and `--unity` is missing, and when the project asks for another version of UniMutation that Unity has not installed yet. Option values are checked later by the Editor, which ends with 4. |
 | 130 | The run or the dry run was stopped with Ctrl+C or `kill`. When the run can go on, the files are still mutated, and the launcher prints the commands to go on or to put them back. Otherwise the files are as they were. |
 
 ### Mutate several assemblies
@@ -210,7 +206,7 @@ Editor logs an error with the restore command the next time you open the project
 When the tests of one assembly test several others, name all of those in `--target`, separated by commas:
 
 ```sh
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target Game.Core,Game.Shop,Game.Inventory --tests Game.Tests --find-useless-tests
 ```
 
@@ -254,7 +250,7 @@ After a run you add tests for the mutants that it missed. `--only-missed <REPORT
 are `Survived` or `NoCoverage` in the `outcomes.tsv` of that folder, to show which of them the tests detect now:
 
 ```sh
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --only-missed <PROJECT_ROOT>/Library/UniMutation/reports/<TIME>
 ```
 
@@ -277,7 +273,7 @@ The window has no such option.
 `--exclude <REGEX>` keeps files of the target from being mutated, such as generated code:
 
 ```sh
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --exclude '/Generated/|\.g\.cs$'
 ```
 
@@ -295,7 +291,7 @@ The window has no such option.
 logger:
 
 ```sh
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --exclude-code '^(Debug|Logger)\.'
 ```
 
@@ -324,7 +320,7 @@ Nothing has to be set for that. `--test-filter <REGEX>` leaves more tests out, s
 not test it:
 
 ```sh
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --test-filter 'Inventory|Shop'
 ```
 
@@ -347,7 +343,7 @@ A test that passes however its code is broken protects nothing. `--find-useless-
 nothing else:
 
 ```sh
-sh "$UNIMUTATION" run --unity "$UNITY" --project <PROJECT_ROOT> \
+sh "$UNIMUTATION" run --project <PROJECT_ROOT> \
     --target <TARGET_ASSEMBLY> --tests <TEST_ASSEMBLY> --find-useless-tests
 ```
 
