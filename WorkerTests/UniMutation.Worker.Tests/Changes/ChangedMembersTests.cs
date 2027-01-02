@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -5,6 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Worker.Changes;
+using UniMutation.Worker.Protocol;
 
 namespace UniMutation.Worker.Tests.Changes
 {
@@ -110,7 +112,7 @@ namespace UniMutation.Worker.Tests.Changes
 
         private static ChangedMembers Changed(string? before, SyntaxNode now)
         {
-            return new ChangedMembers(new[] { new ChangedSource(now.SyntaxTree.FilePath, before) }, (CSharpParseOptions)now.SyntaxTree.Options);
+            return new ChangedMembers(new[] { new ChangedSource(now.SyntaxTree.FilePath, before, Array.Empty<LineRangeRecord>()) }, (CSharpParseOptions)now.SyntaxTree.Options);
         }
 
         private static SyntaxNode BodyOfM(SyntaxNode root)

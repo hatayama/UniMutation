@@ -398,7 +398,7 @@ namespace UniMutation.Worker.Tests.Reporting
         {
             ReportInput input = Input();
             input.Since = "origin/main";
-            input.ChangedFiles = new[] { "Assets/A.cs" };
+            input.Changes = ChangedLines("Assets/A.cs", (3, 3));
 
             string summary = MarkdownSummary.Build(input, new List<ReportedMutant>
             {
@@ -502,7 +502,7 @@ namespace UniMutation.Worker.Tests.Reporting
         {
             ReportInput input = Input();
             input.Since = "origin/main";
-            input.ChangedFiles = new[] { "Assets/A.cs", "Assets/B.cs" };
+            input.Changes.Files = new[] { new ChangedFileRecord { RelativePath = "Assets/A.cs" }, new ChangedFileRecord { RelativePath = "Assets/B.cs" } };
 
             string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
 
@@ -521,7 +521,7 @@ namespace UniMutation.Worker.Tests.Reporting
         {
             ReportInput input = Input();
             input.Since = "origin/main";
-            input.ChangedOutsideTargets = new[] { "Assets/Other/C.cs", "Tools~/D.cs" };
+            input.Changes.OutsideTargets = new[] { "Assets/Other/C.cs", "Tools~/D.cs" };
 
             string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { ReportFixtures.Ran(0, "Killed", "T.A") });
 
@@ -531,18 +531,68 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         /// <summary>
-        /// A branch can change hundreds of files elsewhere, which must not bury the results of the target.
+        /// A branch can change hundreds of files elsewhere. Their folders tell where they are, and do not bury the results.
         /// </summary>
         [TestMethod]
-        public void Build_SinceWithManyChangesOutsideTheTargets_ListsTheFirstAndCountsTheRest()
+        public void Build_SinceWithManyChangesOutsideTheTargets_CountsThemByFolder()
         {
             ReportInput input = Input();
             input.Since = "origin/main";
-            input.ChangedOutsideTargets = Enumerable.Range(100, 53).Select(number => "Assets/C" + number + ".cs").ToArray();
+            input.Changes.OutsideTargets = new[] { "Assets/Other/C.cs", "Assets/Other/D.cs", "Tools~/E.cs" };
+            input.Changes.OutsideFolders = new[] { new FolderRecord { Path = "Assets/Other", Files = 2 }, new FolderRecord { Path = "Tools~", Files = 1 } };
 
-            string summary = MarkdownSummary.Build(input, new List<ReportedMutant>());
+            string section = Section(MarkdownSummary.Build(input, new List<ReportedMutant>()), "## Changed files that are in no target");
 
-            Section(summary, "## Changed files that are in no target").ShouldEndWith("\n- `Assets/C149.cs`\n- and 3 more");
+            section.ShouldContain(" There are 3, so here are only their folders. `session/prepare-response.json` has them all.\n\n");
+            section.ShouldEndWith("\n\n- `Assets/Other`: 2\n- `Tools~`: 1");
+        }
+
+        /// <summary>
+        /// All the code of a changed member is mutated, such as a table with one new row. The lines that changed are named, too,
+        /// also where none of them is.
+        /// </summary>
+        [TestMethod]
+        [DataRow(14, 14, "lines 12-30; only line 14 changed")]
+        [DataRow(10, 13, "lines 12-30; only lines 12-13 changed")]
+        [DataRow(1, 40, "lines 12-30")]
+        [DataRow(31, 40, "lines 12-30; none of these lines changed")]
+        public void Build_Since_NamesTheChangedLinesOfUntestedCode(int firstChanged, int lastChanged, string expected)
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+            input.Changes = ChangedLines("Assets/A.cs", (firstChanged, lastChanged));
+            ReportedMutant table = ReportFixtures.NotRun(0, "Ignored", "static context: evaluated once");
+            ReportedMutant uncovered = ReportFixtures.Ran(1, "NoCoverage");
+            foreach (ReportedMutant mutant in new[] { table, uncovered })
+            {
+                mutant.Mutant.StartLine = 12;
+                mutant.Mutant.EndLine = 30;
+            }
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { table, uncovered });
+
+            Section(summary, "## Changed code that could not be tested").ShouldEndWith("\n- `Assets/A.cs`: 1 mutant(s), " + expected);
+            Section(summary, "## Code no test runs").ShouldBe("- `Assets/A.cs`: 1 mutant(s), " + expected);
+        }
+
+        /// <summary>
+        /// The survivors on changed lines come first, because the others may well have survived before the change.
+        /// </summary>
+        [TestMethod]
+        public void Build_Since_ListsTheSurvivorsOnChangedLinesFirst()
+        {
+            ReportInput input = Input();
+            input.Since = "origin/main";
+            input.Changes = ChangedLines("Assets/A.cs", (1, 2), (8, 9));
+            ReportedMutant unchanged = ReportFixtures.Ran(0, "Survived");
+            ReportedMutant changed = ReportFixtures.Ran(1, "Survived");
+            changed.Mutant.StartLine = 7;
+            changed.Mutant.EndLine = 8;
+
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { unchanged, changed });
+
+            Section(summary, "## Survived mutants").ShouldBe(
+                "- `Assets/A.cs:7:27` Arithmetic: `a + 1` → `a - 1`\n- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1` (unchanged line)");
         }
 
         /// <summary>
@@ -963,6 +1013,12 @@ namespace UniMutation.Worker.Tests.Reporting
         }
 
         // The lines between a heading and the next heading, without the surrounding blank lines.
+        private static ChangesRecord ChangedLines(string relativePath, params (int Start, int End)[] lines)
+        {
+            LineRangeRecord[] ranges = lines.Select(range => new LineRangeRecord { Start = range.Start, End = range.End }).ToArray();
+            return new ChangesRecord { Files = new[] { new ChangedFileRecord { RelativePath = relativePath, Lines = ranges } } };
+        }
+
         private static string Section(string summary, string heading)
         {
             int start = summary.IndexOf(heading + "\n");

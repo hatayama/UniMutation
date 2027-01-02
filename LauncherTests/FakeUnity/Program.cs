@@ -121,6 +121,9 @@ namespace FakeUnity
                     WriteDryRun(ValueAfter(args, "-uniMutationOutput"), 0);
                     return 0;
                 case "dry-run-outside":
+                    WriteDryRun(ValueAfter(args, "-uniMutationOutput"), 2);
+                    return 0;
+                case "dry-run-many-outside":
                     WriteDryRun(ValueAfter(args, "-uniMutationOutput"), 22);
                     return 0;
                 case "stale":
@@ -293,7 +296,10 @@ namespace FakeUnity
         {
             Directory.CreateDirectory(output);
             IEnumerable<string> outside = Enumerable.Range(1, outsideTargets).Select(number => "\"Assets/Other/B" + number + ".cs\"");
-            File.WriteAllText(Path.Combine(output, "dry-run.json"), "{\"changedOutsideTargets\":[" + string.Join(",", outside) + "]}");
+            string folders = outsideTargets > 20 ? "{\"path\":\"Assets/Other\",\"files\":" + outsideTargets + "}" : "";
+            File.WriteAllText(
+                Path.Combine(output, "dry-run.json"),
+                "{\"changes\":{\"outsideTargets\":[" + string.Join(",", outside) + "],\"outsideFolders\":[" + folders + "]}}");
             File.WriteAllLines(Path.Combine(output, "dry-run.tsv"), new[]
             {
                 "id\trelativePath\tstartLine\tstartColumn\tmutatorName\toriginalText\treplacement\tcatalogStatus\toutcome\treportStatus\tstatusReason\tkilledByCount",

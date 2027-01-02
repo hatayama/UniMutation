@@ -129,6 +129,29 @@ namespace UniMutation.Worker.Tests.Changes
         }
 
         /// <summary>
+        /// The lines that are new or changed are known as the file is now, whatever the line ends are. Removed ones are not in it any
+        /// more, and comparing goes on from the old name of a file.
+        /// </summary>
+        [TestMethod]
+        public void Since_ChangedLines_AreThoseOfTheFileAsItIsNow()
+        {
+            const string Text = "class A\n{\n    int a;\n    int b;\n    int c;\n    int d;\n    int e;\n}\n";
+            repository.Write(Target + "/Old Name.cs", Text);
+            string shorter = repository.Write(Target + "/Shorter.cs", Text);
+            repository.Commit();
+            repository.Git("mv", Target + "/Old Name.cs", Target + "/New.cs");
+            string moved = repository.Write(
+                Target + "/New.cs", "class A\r\n{\r\n    int a;\r\n    long b;\r\n    int c;\r\n    int e;\r\n    int f;\r\n    int g;\r\n}\r\n");
+            repository.Write(Target + "/Shorter.cs", Text.Replace("    int c;\n", ""));
+            string created = repository.Write(Target + "/Created.cs", "class B\n{\n}\n");
+
+            IReadOnlyList<ChangedSource> changed = ChangedSources.Since("HEAD", Folder(Target), new[] { moved, shorter, created });
+
+            changed.Select(source => string.Join(",", source.ChangedLines.Select(range => range.Start + "-" + range.End)))
+                .ShouldBe(new[] { "4-4,7-8", "", "1-3" });
+        }
+
+        /// <summary>
         /// With nothing changed, no source is returned; an empty result never stands for every source.
         /// </summary>
         [TestMethod]

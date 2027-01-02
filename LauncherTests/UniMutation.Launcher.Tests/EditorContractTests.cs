@@ -163,8 +163,16 @@ namespace UniMutation.Launcher.Tests
         public void DryRunResponse_HasTheNamesTheLauncherReads()
         {
             UnitySource("Editor", "Preparation", "PreparePhase.cs").ShouldContain("\"" + DryRunResponse.FileName + "\"");
-            string property = char.ToUpperInvariant(DryRunResponse.OutsideProperty[0]) + DryRunResponse.OutsideProperty.Substring(1);
-            UnitySource("Tools~", "Worker", "Protocol", "PrepareResponse.cs").ShouldContain("string[] " + property + " ");
+            UnitySource("Tools~", "Worker", "Protocol", "PrepareResponse.cs").ShouldContain(" " + PropertyName(DryRunResponse.ChangesProperty) + " {");
+            string changes = UnitySource("Tools~", "Worker", "Protocol", "ChangesRecord.cs");
+            changes.ShouldContain("string[] " + PropertyName(DryRunResponse.OutsideProperty) + " {");
+            changes.ShouldContain("FolderRecord[] " + PropertyName(DryRunResponse.FoldersProperty) + " {");
+        }
+
+        // The worker writes its properties with a small first letter.
+        private static string PropertyName(string jsonName)
+        {
+            return char.ToUpperInvariant(jsonName[0]) + jsonName.Substring(1);
         }
 
         private static string UnitySource(params string[] parts)

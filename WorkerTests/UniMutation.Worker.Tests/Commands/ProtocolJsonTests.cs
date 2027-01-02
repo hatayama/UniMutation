@@ -76,8 +76,12 @@ namespace UniMutation.Worker.Tests.Commands
                 ModifiedFiles = new[] { "/p/Assets/Target/A.cs" },
                 CreatedFiles = new[] { "/p/Assets/Target/UniMutation.MutantSwitch.g.cs" },
                 Switches = new[] { new SwitchRecord { AssemblyName = "Target", TypeName = "UniMutation.Generated.MutantSwitch" } },
-                ChangedFiles = new[] { "Assets/Target/A.cs" },
-                ChangedOutsideTargets = new[] { "Assets/Other/B.cs" },
+                Changes = new ChangesRecord
+                {
+                    Files = new[] { new ChangedFileRecord { RelativePath = "Assets/Target/A.cs", Lines = new[] { new LineRangeRecord { Start = 2, End = 5 } } } },
+                    OutsideTargets = new[] { "Assets/Other/B.cs" },
+                    OutsideFolders = new[] { new FolderRecord { Path = "Assets/Other", Files = 1 } },
+                },
                 Missed = new MissedRecord { Earlier = 3, CannotRun = 1, NotFound = new[] { SampleMutant() } },
             };
 
@@ -100,8 +104,12 @@ namespace UniMutation.Worker.Tests.Commands
                 FrameworkVersion = "0.1.0",
                 TestFilters = new[] { "^Game", "!Slow" },
                 Since = "origin/main",
-                ChangedFiles = new[] { "Assets/Target/A.cs" },
-                ChangedOutsideTargets = new[] { "Assets/Other/B.cs" },
+                Changes = new ChangesRecord
+                {
+                    Files = new[] { new ChangedFileRecord { RelativePath = "Assets/Target/A.cs", Lines = new[] { new LineRangeRecord { Start = 2, End = 5 } } } },
+                    OutsideTargets = new[] { "Assets/Other/B.cs" },
+                    OutsideFolders = new[] { new FolderRecord { Path = "Assets/Other", Files = 1 } },
+                },
                 Exclude = "/Generated/",
                 ExcludeCode = "^Log",
                 OnlyMissed = "/p/Library/UniMutation/reports/1",

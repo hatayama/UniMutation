@@ -49,8 +49,10 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.testFilters, Is.EqualTo(new[] { "^Game", "!Slow" }));
             Assert.That(loaded.findUselessTests, Is.True);
             Assert.That(loaded.since, Is.EqualTo("origin/main"));
-            Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
-            Assert.That(loaded.changedOutsideTargets, Is.EqualTo(new[] { "C.cs" }));
+            Assert.That(loaded.changes.files.Single().relativePath, Is.EqualTo("A.cs"));
+            Assert.That(loaded.changes.files.Single().lines.Select(range => range.start + "-" + range.end), Is.EqualTo(new[] { "1-2", "7-7" }));
+            Assert.That(loaded.changes.outsideTargets, Is.EqualTo(new[] { "B/C.cs" }));
+            Assert.That(loaded.changes.outsideFolders.Single().path + ": " + loaded.changes.outsideFolders.Single().files, Is.EqualTo("B: 1"));
             Assert.That(loaded.onlyMissed, Is.EqualTo("/p/reports/1"));
             Assert.That(loaded.missed.earlier, Is.EqualTo(3));
             Assert.That(loaded.missed.cannotRun, Is.EqualTo(1));
@@ -255,8 +257,19 @@ namespace UniMutation.Editor.Tests.Session
                 testFilters = new[] { "^Game", "!Slow" },
                 findUselessTests = true,
                 since = "origin/main",
-                changedFiles = new[] { "A.cs", "B.cs" },
-                changedOutsideTargets = new[] { "C.cs" },
+                changes = new ChangesData
+                {
+                    files = new[]
+                    {
+                        new ChangedFileData
+                        {
+                            relativePath = "A.cs",
+                            lines = new[] { new LineRangeData { start = 1, end = 2 }, new LineRangeData { start = 7, end = 7 } },
+                        },
+                    },
+                    outsideTargets = new[] { "B/C.cs" },
+                    outsideFolders = new[] { new FolderData { path = "B", files = 1 } },
+                },
                 onlyMissed = "/p/reports/1",
                 missed = new MissedData { earlier = 3, cannotRun = 1, notFound = new[] { new MutantRecordData { originalText = "a + b" } } },
                 exclude = "/Generated/",

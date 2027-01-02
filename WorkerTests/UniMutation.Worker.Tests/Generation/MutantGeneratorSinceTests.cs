@@ -58,7 +58,7 @@ static class Untouched
             mutant.OriginalText.ShouldBe("Untouched.Count(a) + 2");
             mutant.Status.ShouldBe("Pending");
             result.ModifiedFiles.ShouldHaveSingleItem().Path.ShouldBe(changed);
-            result.ChangedFiles.ShouldBe(new[] { ChangedPath });
+            result.Changes.Files.Select(file => file.RelativePath).ShouldBe(new[] { ChangedPath });
             string untouched = File.ReadAllText(request.Targets[0].SourceFiles.Single(path => path != changed));
             TestCompilation.Errors(new[] { result.ModifiedFiles[0].NewText, untouched, result.Switches.Single().Text }).ShouldBeEmpty();
         }
@@ -81,7 +81,7 @@ static class Untouched
             result.Mutants.Where(mutant => mutant.Status != "Pending").Select(mutant => mutant.Status + ": " + mutant.StatusReason).Distinct()
                 .ShouldBe(new[] { "Ignored: not changed since the revision" });
             result.Mutants.Count.ShouldBeGreaterThan(2);
-            result.ChangedFiles.ShouldBe(new[] { "Assets/Target/Untouched.cs" });
+            result.Changes.Files.Select(file => file.RelativePath).ShouldBe(new[] { "Assets/Target/Untouched.cs" });
             result.ModifiedFiles.ShouldHaveSingleItem().NewText.ShouldContain("MutantSwitch.LoopTick()");
         }
 
@@ -116,7 +116,7 @@ static class Untouched
 
             result.Mutants.ShouldAllBe(mutant => mutant.Status == "Ignored");
             result.ModifiedFiles.ShouldBeEmpty();
-            result.ChangedFiles.ShouldBe(new[] { ChangedPath });
+            result.Changes.Files.Select(file => file.RelativePath).ShouldBe(new[] { ChangedPath });
         }
 
         /// <summary>
@@ -129,7 +129,7 @@ static class Untouched
 
             result.Mutants.ShouldBeEmpty();
             result.ModifiedFiles.ShouldBeEmpty();
-            result.ChangedFiles.ShouldBeEmpty();
+            result.Changes.Files.ShouldBeEmpty();
         }
 
         /// <summary>
@@ -149,7 +149,30 @@ static class Untouched
 
             GenerationResult result = MutantGenerator.Generate(request);
 
-            string.Join(",", result.ChangedOutsideTargets).ShouldBe(expected);
+            string.Join(",", result.Changes.OutsideTargets).ShouldBe(expected);
+        }
+
+        /// <summary>
+        /// The changed lines are known for each source, and up to 20 files in no target are only named. Of more, the folders are
+        /// counted, too.
+        /// </summary>
+        [TestMethod]
+        [DataRow(20, "")]
+        [DataRow(21, "Assets/Other: 21")]
+        public void Generate_Since_TellsWhereTheChangesAre(int filesOutside, string folders)
+        {
+            PrepareRequest request = Request();
+            repository.Write(ChangedPath, "class Changed { int M(int a) { return Untouched.Count(a) + 1; }\n// new\n}");
+            for (int number = 0; number < filesOutside; number++)
+            {
+                repository.Write("Assets/Other/C" + number + ".cs", "");
+            }
+
+            ChangesRecord changes = MutantGenerator.Generate(request).Changes;
+
+            changes.Files.ShouldHaveSingleItem().Lines.Select(range => (range.Start, range.End)).ShouldBe(new[] { (1, 3) });
+            changes.OutsideTargets.Length.ShouldBe(filesOutside);
+            string.Join(", ", changes.OutsideFolders.Select(folder => folder.Path + ": " + folder.Files)).ShouldBe(folders);
         }
 
         // Two committed sources, and a request for what changed since that commit.
