@@ -14,7 +14,7 @@ namespace UniMutation.Worker
     /// </summary>
     internal static class WorkerCommands
     {
-        public const string Version = "0.9.0";
+        public const string Version = "0.10.0";
 
         private const string UsageText =
             "usage:\n" +
