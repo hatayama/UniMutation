@@ -42,7 +42,7 @@ namespace UniMutation.Worker.Protocol
     }
 
     /// <summary>
-    /// A folder and the number of files in it and below it.
+    /// A folder and the number of files in it, with those below it that are in no other folder of the list.
     /// </summary>
     internal sealed class FolderRecord
     {

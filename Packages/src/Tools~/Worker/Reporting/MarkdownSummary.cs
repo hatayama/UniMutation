@@ -106,7 +106,7 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
                 .OrderBy(mutant => places.IsUnchanged(mutant.Mutant))
-                .Select(mutant => "- " + Change(mutant.Mutant) + (places.IsUnchanged(mutant.Mutant) ? " (unchanged line)" : "")));
+                .Select(mutant => "- " + Change(mutant.Mutant) + places.Mark(mutant.Mutant)));
             AppendSection(builder, "## Code no test runs", PlacesPerFile(mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage), places));
             AppendErrors(builder, mutants);
@@ -239,7 +239,7 @@ namespace UniMutation.Worker.Reporting
             IEnumerable<string> lines = changes.OutsideTargets.Select(file => "- " + InlineCode(file));
             if (changes.OutsideFolders.Length > 0)
             {
-                text += " There are " + changes.OutsideTargets.Length + ", so here are only their folders. `session/prepare-response.json` has them all.";
+                text += " There are " + changes.OutsideTargets.Length + ", so here are only their folders, with each file counted once. `session/prepare-response.json` has them all.";
                 lines = changes.OutsideFolders.Select(folder => "- " + InlineCode(folder.Path) + ": " + folder.Files);
             }
 

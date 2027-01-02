@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UniMutation.Worker.Generation;
@@ -59,7 +59,7 @@ namespace UniMutation.Worker.Changes
 
         private static IReadOnlyList<LineRangeRecord> AllLines(string file)
         {
-            return new[] { new LineRangeRecord { Start = 1, End = Math.Max(1, File.ReadLines(file).Count()) } };
+            return new[] { ReadLines(file).All() };
         }
 
         /// <summary>
@@ -135,13 +135,13 @@ namespace UniMutation.Worker.Changes
             return RequireSuccess(result, revision).Trim();
         }
 
-        // The tracked files that differ, with their path at the start, or null for a file that was not there. Both are relative to
-        // the folder.
+        // The tracked files that differ and are still there, with their path at the start, or null for a file that was not there. Both
+        // are relative to the folder.
         private static IEnumerable<(string Path, string? PathBefore)> Differing(string folder, string revision, string start)
         {
             // Each file is its status, such as "M", and its path; a renamed or copied one ("R090") has its old path in between.
             Queue<string> fields = new Queue<string>(
-                Output(folder, revision, "diff", "--name-status", "--find-renames", "--relative", "-z", start));
+                Output(folder, revision, "diff", "--name-status", "--find-renames", "--diff-filter=d", "--relative", "-z", start));
             while (fields.Count > 0)
             {
                 char status = fields.Dequeue()[0];
@@ -167,21 +167,27 @@ namespace UniMutation.Worker.Changes
             return RequireSuccess(Git.Run(folder, "cat-file", "blob", start + ":./" + path), revision);
         }
 
-        // Of the file as it is on the disk. Line ends do not count, because only git's configuration may have changed them, and the
-        // user's own ways to show a diff would hide the heads of its parts.
+        // Of the file as it is on the disk. Line ends do not count, because only git's configuration may have changed them. The user's
+        // own ways to show a diff would hide the heads of its parts, or join parts with the lines between them.
         private static IReadOnlyList<LineRangeRecord> ChangedLines(string folder, string revision, string start, string pathBefore, string path)
         {
             string diff = RequireSuccess(
-                Git.Run(folder, "diff", "--unified=0", "--ignore-cr-at-eol", "--text", "--no-color", "--no-ext-diff", "--no-textconv",
-                    start + ":./" + pathBefore, "--", path),
+                Git.Run(folder, "diff", "--unified=0", "--inter-hunk-context=0", "--ignore-cr-at-eol", "--text", "--no-color", "--no-ext-diff",
+                    "--no-textconv", start + ":./" + pathBefore, "--", path),
                 revision);
+            GitLines lines = ReadLines(FullPath(folder, path));
             return DiffPart.Matches(diff)
                 .Select(part => (
                     Start: int.Parse(part.Groups["start"].Value, CultureInfo.InvariantCulture),
                     Count: part.Groups["count"].Success ? int.Parse(part.Groups["count"].Value, CultureInfo.InvariantCulture) : 1))
                 .Where(part => part.Count > 0)
-                .Select(part => new LineRangeRecord { Start = part.Start, End = part.Start + part.Count - 1 })
+                .Select(part => lines.Range(part.Start, part.Count))
                 .ToList();
+        }
+
+        private static GitLines ReadLines(string file)
+        {
+            return new GitLines(SourceText.Decode(File.ReadAllBytes(file)));
         }
 
         private static string FullPath(string folder, string path)

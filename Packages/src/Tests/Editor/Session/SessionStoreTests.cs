@@ -40,7 +40,7 @@ namespace UniMutation.Editor.Tests.Session
             SessionState loaded = SessionStore.LoadOrNull(paths);
 
             Assert.That(loaded, Is.Not.Null);
-            Assert.That(loaded.schemaVersion, Is.EqualTo(5));
+            Assert.That(loaded.schemaVersion, Is.EqualTo(6));
             Assert.That(loaded.phase, Is.EqualTo(SessionState.Running));
             Assert.That(loaded.targetAssemblies, Is.EqualTo(new[] { "Core", "Game" }));
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
@@ -105,7 +105,7 @@ namespace UniMutation.Editor.Tests.Session
         public void LoadOrNull_OtherSchemaVersion_Throws()
         {
             SessionState state = FullState();
-            state.schemaVersion = 2;
+            state.schemaVersion = SessionState.CurrentSchemaVersion - 1;
             SessionStore.Save(paths, state);
 
             Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(paths));
@@ -239,7 +239,8 @@ namespace UniMutation.Editor.Tests.Session
         // The worker writes it before the first save, and the list of mutants is read from there.
         private void WriteResponse()
         {
-            PrepareResponseData response = new PrepareResponseData { mutants = FullState().catalog.ToArray() };
+            SessionState state = FullState();
+            PrepareResponseData response = new PrepareResponseData { mutants = state.catalog.ToArray(), changes = state.changes };
             File.WriteAllText(paths.PrepareResponsePath, JsonUtility.ToJson(response));
         }
 

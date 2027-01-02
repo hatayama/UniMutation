@@ -12,12 +12,12 @@ namespace UniMutation.Worker.Reporting
     internal sealed class Places
     {
         private readonly bool onlyChanges;
-        private readonly IReadOnlyDictionary<string, LineRangeRecord[]> changedLines;
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<LineRangeRecord>> changedLines;
 
         public Places(ReportInput input)
         {
             onlyChanges = input.Since.Length > 0;
-            changedLines = input.Changes.Files.ToDictionary(file => file.RelativePath, file => file.Lines, StringComparer.Ordinal);
+            changedLines = input.Changes.Files.ToDictionary(file => file.RelativePath, file => Joined(file.Lines), StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -25,7 +25,22 @@ namespace UniMutation.Worker.Reporting
         /// </summary>
         public bool IsUnchanged(MutantRecord mutant)
         {
-            return onlyChanges && Common(new[] { Range(mutant) }, ChangedLines(mutant.RelativePath)).Count == 0;
+            return onlyChanges && Changed(mutant.RelativePath, new[] { Range(mutant) }).Count == 0;
+        }
+
+        /// <summary>
+        /// What to add to a mutant that is listed with the place where its code starts: which of its lines changed, such as
+        /// " (only line 14 changed)", or that none did. Empty when all of them did and in a run that is not one on changes.
+        /// </summary>
+        public string Mark(MutantRecord mutant)
+        {
+            if (IsUnchanged(mutant))
+            {
+                return " (unchanged line)";
+            }
+
+            string only = OnlyChanged(mutant.RelativePath, new[] { Range(mutant) });
+            return only.Length == 0 ? "" : " (" + only + ")";
         }
 
         /// <summary>
@@ -35,25 +50,32 @@ namespace UniMutation.Worker.Reporting
         public string Lines(string relativePath, IEnumerable<MutantRecord> mutants)
         {
             IReadOnlyList<LineRangeRecord> lines = Joined(mutants.Select(Range));
-            string text = Describe(lines);
-            if (!onlyChanges)
-            {
-                return text;
-            }
-
-            IReadOnlyList<LineRangeRecord> changed = Common(lines, ChangedLines(relativePath));
-            if (changed.Count == 0)
-            {
-                return text + "; none of these lines changed";
-            }
-
-            string changedText = Describe(changed);
-            return changedText == text ? text : text + "; only " + changedText + " changed";
+            string only = OnlyChanged(relativePath, lines);
+            return Describe(lines) + (only.Length == 0 ? "" : "; " + only);
         }
 
-        private IReadOnlyList<LineRangeRecord> ChangedLines(string relativePath)
+        private string OnlyChanged(string relativePath, IReadOnlyList<LineRangeRecord> lines)
         {
-            return changedLines.TryGetValue(relativePath, out LineRangeRecord[]? lines) ? Joined(lines) : Array.Empty<LineRangeRecord>();
+            if (!onlyChanges)
+            {
+                return "";
+            }
+
+            IReadOnlyList<LineRangeRecord> changed = Changed(relativePath, lines);
+            if (changed.Count == 0)
+            {
+                return "none of these lines changed";
+            }
+
+            string text = Describe(changed);
+            return text == Describe(lines) ? "" : "only " + text + " changed";
+        }
+
+        private IReadOnlyList<LineRangeRecord> Changed(string relativePath, IReadOnlyList<LineRangeRecord> lines)
+        {
+            return changedLines.TryGetValue(relativePath, out IReadOnlyList<LineRangeRecord>? changed)
+                ? Common(lines, changed)
+                : Array.Empty<LineRangeRecord>();
         }
 
         private static LineRangeRecord Range(MutantRecord mutant)

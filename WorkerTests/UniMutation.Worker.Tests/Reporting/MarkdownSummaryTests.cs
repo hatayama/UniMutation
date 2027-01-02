@@ -543,7 +543,7 @@ namespace UniMutation.Worker.Tests.Reporting
 
             string section = Section(MarkdownSummary.Build(input, new List<ReportedMutant>()), "## Changed files that are in no target");
 
-            section.ShouldContain(" There are 3, so here are only their folders. `session/prepare-response.json` has them all.\n\n");
+            section.ShouldContain(" There are 3, so here are only their folders, with each file counted once. `session/prepare-response.json` has them all.\n\n");
             section.ShouldEndWith("\n\n- `Assets/Other`: 2\n- `Tools~`: 1");
         }
 
@@ -560,23 +560,23 @@ namespace UniMutation.Worker.Tests.Reporting
         {
             ReportInput input = Input();
             input.Since = "origin/main";
-            input.Changes = ChangedLines("Assets/A.cs", (firstChanged, lastChanged));
+            input.Changes = ChangedLines("Assets/A.cs", (firstChanged, lastChanged), (65, 65));
             ReportedMutant table = ReportFixtures.NotRun(0, "Ignored", "static context: evaluated once");
+            table.Mutant.StartLine = 12;
+            table.Mutant.EndLine = 30;
             ReportedMutant uncovered = ReportFixtures.Ran(1, "NoCoverage");
-            foreach (ReportedMutant mutant in new[] { table, uncovered })
-            {
-                mutant.Mutant.StartLine = 12;
-                mutant.Mutant.EndLine = 30;
-            }
+            uncovered.Mutant.StartLine = 60;
+            uncovered.Mutant.EndLine = 70;
 
             string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { table, uncovered });
 
             Section(summary, "## Changed code that could not be tested").ShouldEndWith("\n- `Assets/A.cs`: 1 mutant(s), " + expected);
-            Section(summary, "## Code no test runs").ShouldBe("- `Assets/A.cs`: 1 mutant(s), " + expected);
+            Section(summary, "## Code no test runs").ShouldBe("- `Assets/A.cs`: 1 mutant(s), lines 60-70; only line 65 changed");
         }
 
         /// <summary>
-        /// The survivors on changed lines come first, because the others may well have survived before the change.
+        /// The survivors on changed lines come first, because the others may well have survived before the change. One that is long
+        /// says which of its lines changed, because its place in the list is that of the first.
         /// </summary>
         [TestMethod]
         public void Build_Since_ListsTheSurvivorsOnChangedLinesFirst()
@@ -588,11 +588,16 @@ namespace UniMutation.Worker.Tests.Reporting
             ReportedMutant changed = ReportFixtures.Ran(1, "Survived");
             changed.Mutant.StartLine = 7;
             changed.Mutant.EndLine = 8;
+            ReportedMutant whole = ReportFixtures.Ran(2, "Survived");
+            whole.Mutant.StartLine = 9;
+            whole.Mutant.EndLine = 9;
 
-            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { unchanged, changed });
+            string summary = MarkdownSummary.Build(input, new List<ReportedMutant> { unchanged, changed, whole });
 
             Section(summary, "## Survived mutants").ShouldBe(
-                "- `Assets/A.cs:7:27` Arithmetic: `a + 1` → `a - 1`\n- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1` (unchanged line)");
+                "- `Assets/A.cs:7:27` Arithmetic: `a + 1` → `a - 1` (only line 8 changed)\n" +
+                "- `Assets/A.cs:9:27` Arithmetic: `a + 1` → `a - 1`\n" +
+                "- `Assets/A.cs:3:27` Arithmetic: `a + 1` → `a - 1` (unchanged line)");
         }
 
         /// <summary>
@@ -1012,13 +1017,13 @@ namespace UniMutation.Worker.Tests.Reporting
             };
         }
 
-        // The lines between a heading and the next heading, without the surrounding blank lines.
         private static ChangesRecord ChangedLines(string relativePath, params (int Start, int End)[] lines)
         {
             LineRangeRecord[] ranges = lines.Select(range => new LineRangeRecord { Start = range.Start, End = range.End }).ToArray();
             return new ChangesRecord { Files = new[] { new ChangedFileRecord { RelativePath = relativePath, Lines = ranges } } };
         }
 
+        // The lines between a heading and the next heading, without the surrounding blank lines.
         private static string Section(string summary, string heading)
         {
             int start = summary.IndexOf(heading + "\n");

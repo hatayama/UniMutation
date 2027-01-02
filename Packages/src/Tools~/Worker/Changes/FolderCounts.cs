@@ -12,7 +12,7 @@ namespace UniMutation.Worker.Changes
     {
         /// <summary>
         /// The folders of <paramref name="files"/>, whose paths have '/', with the number of files in each, those with the most
-        /// first. When there are more than <paramref name="limit"/>, all are cut to the same depth at which there are not, and at
+        /// first. Each file counts once, in the deepest folder of the list that it is in. When there are more than <paramref name="limit"/>, all are cut to the same depth at which there are not, and at
         /// least to the first folder of each path. Files in no folder are in ".".
         /// </summary>
         public static FolderRecord[] Of(IReadOnlyCollection<string> files, int limit)

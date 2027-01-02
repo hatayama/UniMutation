@@ -21,6 +21,12 @@ namespace UniMutation.Launcher
         /// <summary>In there, the folders of those files, when they are too many to name.</summary>
         public const string FoldersProperty = "outsideFolders";
 
+        /// <summary>The path of such a folder.</summary>
+        public const string FolderPathProperty = "path";
+
+        /// <summary>The number of files in it.</summary>
+        public const string FolderFilesProperty = "files";
+
         /// <summary>
         /// The lines about the changed C# files that are in no target, or none when there is no such file.
         /// </summary>
@@ -30,7 +36,7 @@ namespace UniMutation.Launcher
             JsonElement changes = response.RootElement.GetProperty(ChangesProperty);
             List<string> files = changes.GetProperty(OutsideProperty).EnumerateArray().Select(file => file.GetString()!).ToList();
             List<string> folders = changes.GetProperty(FoldersProperty).EnumerateArray()
-                .Select(folder => folder.GetProperty("path").GetString() + ": " + folder.GetProperty("files").GetInt32())
+                .Select(folder => folder.GetProperty(FolderPathProperty).GetString() + ": " + folder.GetProperty(FolderFilesProperty).GetInt32())
                 .ToList();
             List<string> lines = new List<string>();
             if (files.Count == 0)

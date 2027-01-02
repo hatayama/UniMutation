@@ -42,7 +42,7 @@ namespace UniMutation.Editor.Protocol
     }
 
     /// <summary>
-    /// A folder and the number of files in it and below it.
+    /// A folder and the number of files in it, with those below it that are in no other folder of the list.
     /// </summary>
     [Serializable]
     internal sealed class FolderData
