@@ -187,7 +187,7 @@ namespace UniMutation.Worker.Changes
 
         private static GitLines ReadLines(string file)
         {
-            return new GitLines(SourceText.Decode(File.ReadAllBytes(file)));
+            return new GitLines(File.ReadAllBytes(file));
         }
 
         private static string FullPath(string folder, string path)

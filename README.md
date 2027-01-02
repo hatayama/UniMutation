@@ -231,8 +231,7 @@ branch left the revision, such as `origin/main`:
   property, each as a whole. Comments, line breaks and the order of the members do not count. The other mutants of the file
   are `Ignored` in the reports.
 - `summary.md` tells which lines of such a member changed, as `git diff` has them: a table of hundreds of lines may have one new
-  row. For a survivor that is several lines long it names those that changed. Survivors on lines that did not change come last
-  and are marked.
+  row. A survivor says so when only some of its lines changed. Those on lines that did not change come last and are marked.
 - Code that runs only once, such as the initial value of a static field and the methods it calls, cannot run with its
   mutants. `summary.md` lists the lines of such code in the change, right after the score.
 - Changed C# files that are in no `--target` get no mutants. `summary.md` lists them in the same place, and `dry-run` prints

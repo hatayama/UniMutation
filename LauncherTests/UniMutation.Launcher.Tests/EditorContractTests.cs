@@ -180,13 +180,13 @@ namespace UniMutation.Launcher.Tests
         public void Changes_HaveTheSameNamesInTheEditorAndTheWorker()
         {
             List<string> worker = Regex.Matches(UnitySource("Tools~", "Worker", "Protocol", "ChangesRecord.cs"), @"class (\w+)Record|public \S+ (\w+) \{ get;")
-                .Select(match => match.Groups[1].Value + match.Groups[2].Value)
+                .Select(match => match.Groups[1].Success ? match.Groups[1].Value : JsonNamingPolicy.CamelCase.ConvertName(match.Groups[2].Value))
                 .ToList();
             List<string> editor = Regex.Matches(UnitySource("Editor", "Protocol", "ChangesData.cs"), @"class (\w+)Data|public \S+ (\w+)( =|;)")
-                .Select(match => match.Groups[1].Success ? match.Groups[1].Value : PropertyName(match.Groups[2].Value))
+                .Select(match => match.Groups[1].Value + match.Groups[2].Value)
                 .ToList();
 
-            worker.ShouldContain("OutsideFolders");
+            worker.ShouldContain("outsideFolders");
             editor.ShouldBe(worker);
         }
 

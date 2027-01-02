@@ -105,8 +105,9 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
-                .OrderBy(mutant => places.IsUnchanged(mutant.Mutant))
-                .Select(mutant => "- " + Change(mutant.Mutant) + places.Mark(mutant.Mutant)));
+                .Select(mutant => (mutant.Mutant, Mark: places.Mark(mutant.Mutant)))
+                .OrderBy(marked => marked.Mark == Places.UnchangedMark)
+                .Select(marked => "- " + Change(marked.Mutant) + marked.Mark));
             AppendSection(builder, "## Code no test runs", PlacesPerFile(mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage), places));
             AppendErrors(builder, mutants);

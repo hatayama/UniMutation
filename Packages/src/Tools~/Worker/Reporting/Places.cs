@@ -11,6 +11,11 @@ namespace UniMutation.Worker.Reporting
     /// </summary>
     internal sealed class Places
     {
+        /// <summary>The mark of a mutant when no line of its code changed.</summary>
+        public const string UnchangedMark = " (unchanged line)";
+
+        private const string NoneChanged = "none of these lines changed";
+
         private readonly bool onlyChanges;
         private readonly IReadOnlyDictionary<string, IReadOnlyList<LineRangeRecord>> changedLines;
 
@@ -21,26 +26,18 @@ namespace UniMutation.Worker.Reporting
         }
 
         /// <summary>
-        /// Whether the run is one on changes and no line of the mutant's code is among them.
-        /// </summary>
-        public bool IsUnchanged(MutantRecord mutant)
-        {
-            return onlyChanges && Changed(mutant.RelativePath, new[] { Range(mutant) }).Count == 0;
-        }
-
-        /// <summary>
         /// What to add to a mutant that is listed with the place where its code starts: which of its lines changed, such as
-        /// " (only line 14 changed)", or that none did. Empty when all of them did and in a run that is not one on changes.
+        /// " (only line 14 changed)", or <see cref="UnchangedMark"/>. Empty when all of them did and in a run that is not one on changes.
         /// </summary>
         public string Mark(MutantRecord mutant)
         {
-            if (IsUnchanged(mutant))
+            string only = OnlyChanged(mutant.RelativePath, new[] { Range(mutant) });
+            if (only.Length == 0)
             {
-                return " (unchanged line)";
+                return "";
             }
 
-            string only = OnlyChanged(mutant.RelativePath, new[] { Range(mutant) });
-            return only.Length == 0 ? "" : " (" + only + ")";
+            return only == NoneChanged ? UnchangedMark : " (" + only + ")";
         }
 
         /// <summary>
@@ -64,7 +61,7 @@ namespace UniMutation.Worker.Reporting
             IReadOnlyList<LineRangeRecord> changed = Changed(relativePath, lines);
             if (changed.Count == 0)
             {
-                return "none of these lines changed";
+                return NoneChanged;
             }
 
             string text = Describe(changed);

@@ -144,7 +144,8 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
-        /// The state is written before and after every mutant, so what is written then must not grow with the mutants and their results.
+        /// The state is written before and after every mutant, so what is written then must not grow with the mutants and their results,
+        /// or hold the changes, which can be as many.
         /// </summary>
         [Test]
         public void Save_WithManyMutantsAndResults_WritesASmallState()
@@ -158,6 +159,7 @@ namespace UniMutation.Editor.Tests.Session
             SessionStore.Save(paths, state);
 
             Assert.That(new FileInfo(paths.StatePath).Length, Is.LessThan(before + 10));
+            Assert.That(File.ReadAllText(paths.StatePath), Does.Not.Contain("\"changes\""));
         }
 
         /// <summary>

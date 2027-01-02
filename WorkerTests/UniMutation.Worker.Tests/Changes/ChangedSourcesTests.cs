@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Worker.Changes;
@@ -207,6 +208,27 @@ namespace UniMutation.Worker.Tests.Changes
             repository.Write(Target + "/Other.cs", "");
             repository.Commit();
             string source = repository.Write(Target + "/A.cs", now);
+
+            LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { source })).ShouldBe(new[] { expected });
+        }
+
+        /// <summary>
+        /// In UTF-16 a half of another character can look like a line feed to git, which then counts more lines than there are. Rather
+        /// than wrong lines, all of them count as changed.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, "a", "3-3")]
+        [DataRow(true, "a", "3-3")]
+        [DataRow(false, "\u4e0a", "1-4")]
+        [DataRow(true, "\u4e0a", "1-4")]
+        public void Since_Utf16_NeverNamesOtherLinesThanThoseThatChanged(bool bigEndian, string letter, string expected)
+        {
+            Encoding encoding = new UnicodeEncoding(bigEndian, true);
+            string text = "// " + letter + "\n// b\n// c\n// d\n";
+            string source = repository.Write(Target + "/A.cs", "");
+            File.WriteAllText(source, text, encoding);
+            repository.Commit();
+            File.WriteAllText(source, text.Replace("// c", "// new"), encoding);
 
             LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { source })).ShouldBe(new[] { expected });
         }
