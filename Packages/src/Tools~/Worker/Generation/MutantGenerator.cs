@@ -25,6 +25,9 @@ namespace UniMutation.Worker.Generation
     {
         private const int ReportedErrorCount = 20;
 
+        // More files than this, or folders of them, are too many to look through in a report.
+        private const int NamedFiles = 20;
+
         /// <exception cref="InvalidRequestException">The request names missing files, has bad settings or a revision git cannot
         /// compare with, excludes sources or code with an expression that none matches, names a folder without a report, or a switch file
         /// is left over.</exception>
@@ -53,17 +56,22 @@ namespace UniMutation.Worker.Generation
                 mutants,
                 results.SelectMany(result => result.ModifiedFiles).ToList(),
                 results.SelectMany(result => result.Switches).ToList(),
-                results.SelectMany(result => result.ChangedFiles).ToList(),
-                request.Since.Length == 0 ? Array.Empty<string>() : ChangedOutsideTargets(request),
+                request.Since.Length == 0 ? new ChangesRecord() : Changes(request, results.SelectMany(result => result.Changes.Files)),
                 missed == null ? new MissedRecord() : missed.Account(mutants));
         }
 
-        private static IReadOnlyList<string> ChangedOutsideTargets(PrepareRequest request)
+        private static ChangesRecord Changes(PrepareRequest request, IEnumerable<ChangedFileRecord> files)
         {
             List<string> known = request.Targets.SelectMany(target => target.SourceFiles).Concat(request.TestFiles).ToList();
-            return ChangedSources.OutsideTargets(request.Since, request.Targets.Select(target => target.AsmdefDirectory).ToList(), known)
+            string[] outside = ChangedSources.OutsideTargets(request.Since, request.Targets.Select(target => target.AsmdefDirectory).ToList(), known)
                 .Select(path => ProjectPath.Relative(request.ProjectRoot, path))
-                .ToList();
+                .ToArray();
+            return new ChangesRecord
+            {
+                Files = files.ToArray(),
+                OutsideTargets = outside,
+                OutsideFolders = outside.Length > NamedFiles ? FolderCounts.Of(outside, NamedFiles) : Array.Empty<FolderRecord>(),
+            };
         }
 
         // The other targets take part as the assemblies they were compiled to. Mutating one changes no declaration, so this
@@ -154,7 +162,16 @@ namespace UniMutation.Worker.Generation
                 MutantRecords.Ignore(records, kept, ExcludedCode.Reason);
             }
 
-            List<string> changedFiles = changed.Select(source => ProjectPath.Relative(request.ProjectRoot, source.Path)).ToList();
+            ChangesRecord changes = new ChangesRecord
+            {
+                Files = changed
+                    .Select(source => new ChangedFileRecord
+                    {
+                        RelativePath = ProjectPath.Relative(request.ProjectRoot, source.Path),
+                        Lines = source.ChangedLines.ToArray(),
+                    })
+                    .ToArray(),
+            };
             // Only mutants that are actually switched in the source get guards; the others never run.
             IReadOnlySet<int> pending = records
                 .Where(record => record.Status == MutantRecords.Pending)
@@ -163,7 +180,7 @@ namespace UniMutation.Worker.Generation
             if (pending.Count == 0)
             {
                 return new GenerationResult(
-                    records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changedFiles, Array.Empty<string>(), new MissedRecord());
+                    records, Array.Empty<ModifiedFile>(), Array.Empty<GeneratedSwitch>(), changes, new MissedRecord());
             }
 
             // Neither the switch nor the generated code holds mutants, and Unity makes the generated code again.
@@ -210,8 +227,7 @@ namespace UniMutation.Worker.Generation
                 records,
                 modifiedFiles,
                 new[] { new GeneratedSwitch(target.AssemblyName, switchSource.TypeName, switchPath, switchSource.Text) },
-                changedFiles,
-                Array.Empty<string>(),
+                changes,
                 new MissedRecord());
         }
 

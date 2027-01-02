@@ -14,7 +14,7 @@ namespace UniMutation.Editor.Session
     {
         /// <summary>
         /// Saves <paramref name="state"/>. An Editor killed while saving leaves the previous state intact rather than a half written
-        /// one. The mutants are not written, because the worker's response has them.
+        /// one. The mutants and the changes are not written, because the worker's response has them.
         /// </summary>
         public static void Save(SessionPaths paths, SessionState state)
         {
@@ -48,7 +48,9 @@ namespace UniMutation.Editor.Session
                     paths.StatePath + " has schema version " + state.schemaVersion + "; this UniMutation reads " + SessionState.CurrentSchemaVersion + ".");
             }
 
-            state.catalog = JsonUtility.FromJson<PrepareResponseData>(File.ReadAllText(paths.PrepareResponsePath)).mutants.ToList();
+            PrepareResponseData response = JsonUtility.FromJson<PrepareResponseData>(File.ReadAllText(paths.PrepareResponsePath));
+            state.catalog = response.mutants.ToList();
+            state.changes = response.changes;
             state.results = LoadResults(paths.ResultsPath, state.recorded);
             return state;
         }

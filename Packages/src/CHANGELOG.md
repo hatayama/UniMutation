@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- With `--since`, `summary.md` says which of the lines with missed or untested code changed. All the code of a changed member
+  counts, so one new row in a static table used to read as if all of the table had changed. Survivors on lines that did not
+  change come last, with a mark.
+- More than 20 changed files that are in no `--target` are counted by folder, in `summary.md` and in `dry-run`. Of a long list
+  only the first names were shown, which could all be tests while the code was among the rest.
+
 ## [0.10.0] - 2027-01-02
 
 ### Added

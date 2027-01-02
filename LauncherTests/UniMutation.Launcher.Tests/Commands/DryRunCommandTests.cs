@@ -167,11 +167,29 @@ namespace UniMutation.Launcher.Tests.Commands
 
             result.Code.ShouldBe(0, result.ToString());
             result.Output.Replace("\r\n", "\n").ShouldContain(
+                "uni-mutation: changed C# files that are in no target, so they have no mutants: 2\n" +
+                "uni-mutation:   Assets/Other/B1.cs\n" +
+                "uni-mutation:   Assets/Other/B2.cs\n");
+        }
+
+        /// <summary>
+        /// Too many files to read through are counted by folder, which shows where to look, such as at tests that --tests leaves out.
+        /// </summary>
+        [TestMethod]
+        public void DryRun_ManyChangesOutsideTheTargets_AreCountedByFolder()
+        {
+            using LauncherFixture fixture = new LauncherFixture();
+            fixture.SetEnvironment("FAKE_UNITY_CASE", "dry-run-many-outside");
+            string output = Path.Combine(fixture.Root, "out");
+
+            LauncherResult result = fixture.Run("dry-run", "--target", "T", "--tests", "U", "--output", output);
+
+            result.Code.ShouldBe(0, result.ToString());
+            result.Output.Replace("\r\n", "\n").ShouldContain(
                 "uni-mutation: changed C# files that are in no target, so they have no mutants: 22\n" +
-                "uni-mutation:   Assets/Other/B1.cs\n");
-            result.Output.ShouldContain("  Assets/Other/B20.cs");
-            result.Output.ShouldNotContain("B21.cs");
-            result.Output.ShouldContain("uni-mutation:   and 2 more, in ");
+                "uni-mutation:   Assets/Other: 22\n" +
+                "uni-mutation:   all of them are in " + Path.Combine(output, "dry-run.json") + "\n");
+            result.Output.ShouldNotContain("B1.cs");
         }
 
         /// <summary>

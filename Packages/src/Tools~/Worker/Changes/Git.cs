@@ -30,6 +30,8 @@ namespace UniMutation.Worker.Changes
             };
             // Git's messages become part of this tool's, which are in English.
             startInfo.Environment["LC_ALL"] = "C";
+            // It goes before the options of a diff, which would have more lines than those that changed.
+            startInfo.Environment.Remove("GIT_DIFF_OPTS");
             foreach (string argument in arguments)
             {
                 startInfo.ArgumentList.Add(argument);

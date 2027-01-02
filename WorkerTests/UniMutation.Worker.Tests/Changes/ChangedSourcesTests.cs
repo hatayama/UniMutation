@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Shouldly;
 using UniMutation.Worker.Changes;
@@ -126,6 +127,130 @@ namespace UniMutation.Worker.Tests.Changes
 
             changed.Select(source => source.Path).ShouldBe(new[] { moved, added });
             changed.Select(source => source.TextBefore).ShouldBe(new[] { Text, null });
+        }
+
+        /// <summary>
+        /// The lines that are new or changed are known as the file is now, whatever the line ends are. Removed ones are not in it any
+        /// more, and comparing goes on from the old name of a file.
+        /// </summary>
+        [TestMethod]
+        public void Since_ChangedLines_AreThoseOfTheFileAsItIsNow()
+        {
+            const string Text = "class A\n{\n    int a;\n    int b;\n    int c;\n    int d;\n    int e;\n}\n";
+            repository.Write(Target + "/Old Name.cs", Text);
+            string shorter = repository.Write(Target + "/Shorter.cs", Text);
+            repository.Commit();
+            repository.Git("mv", Target + "/Old Name.cs", Target + "/New.cs");
+            string moved = repository.Write(
+                Target + "/New.cs", "class A\r\n{\r\n    int a;\r\n    long b;\r\n    int c;\r\n    int e;\r\n    int f;\r\n    int g;\r\n}\r\n");
+            repository.Write(Target + "/Shorter.cs", Text.Replace("    int c;\n", ""));
+            string created = repository.Write(Target + "/Created.cs", "class B\n{\n}\n");
+
+            IReadOnlyList<ChangedSource> changed = ChangedSources.Since("HEAD", Folder(Target), new[] { moved, shorter, created });
+
+            LinesOf(changed).ShouldBe(new[] { "4-4,7-8", "", "1-3" });
+        }
+
+        /// <summary>
+        /// Git can be told to show changes that are near each other as one, with the lines in between. Those did not change.
+        /// </summary>
+        [TestMethod]
+        public void Since_GitJoinsChangesNearEachOther_LeavesOutTheLinesBetween()
+        {
+            string added = repository.Write(Target + "/Added.cs", "// a\n// b\n// c\n// d\n");
+            string removed = repository.Write(Target + "/Removed.cs", "// a\n// b\n// c\n// d\n// e\n");
+            repository.Commit();
+            repository.Write(Target + "/Added.cs", "// a\n// new\n// b\n// new\n// c\n// d\n");
+            repository.Write(Target + "/Removed.cs", "// a\n// c\n// e\n");
+            repository.Git("config", "diff.interHunkContext", "3");
+
+            LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { added, removed })).ShouldBe(new[] { "2-2,4-4", "" });
+        }
+
+        /// <summary>
+        /// The variable with which git shows more lines around each change does not make them count as changed.
+        /// </summary>
+        [TestMethod]
+        public void Since_GitShowsLinesAroundChanges_LeavesThemOut()
+        {
+            const string Variable = "GIT_DIFF_OPTS";
+            string source = repository.Write(Target + "/A.cs", "// a\n// b\n// c\n");
+            repository.Commit();
+            repository.Write(Target + "/A.cs", "// a\n// new\n// c\n");
+            string? before = Environment.GetEnvironmentVariable(Variable);
+            Environment.SetEnvironmentVariable(Variable, "--unified=3");
+            try
+            {
+                LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { source })).ShouldBe(new[] { "2-2" });
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(Variable, before);
+            }
+        }
+
+        /// <summary>
+        /// The lines are those of the compiler, which the mutants have, too. It also ends a line at a lone carriage return, and git
+        /// does not.
+        /// </summary>
+        [TestMethod]
+        [DataRow("// a\r// b\n// c\n", "// a\r// b\n// new\n", "3-3")]
+        [DataRow("// a\r// b\n// c\n", "// a\r// new\n// c\n", "1-2")]
+        [DataRow("// a\r// b\r// c", "// a\r// new\r// c", "1-3")]
+        [DataRow(null, "// a\r// b\n// c\n", "1-3")]
+        public void Since_LoneCarriageReturns_CountAsTheCompilerCounts(string? before, string now, string expected)
+        {
+            if (before != null)
+            {
+                repository.Write(Target + "/A.cs", before);
+            }
+
+            repository.Write(Target + "/Other.cs", "");
+            repository.Commit();
+            string source = repository.Write(Target + "/A.cs", now);
+
+            LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { source })).ShouldBe(new[] { expected });
+        }
+
+        /// <summary>
+        /// In UTF-16 a half of another character can look like a line feed to git, which then counts more lines than there are. Rather
+        /// than wrong lines, all of them count as changed.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, "a", "3-3")]
+        [DataRow(true, "a", "3-3")]
+        [DataRow(false, "\u4e0a", "1-4")]
+        [DataRow(true, "\u4e0a", "1-4")]
+        public void Since_Utf16_NeverNamesOtherLinesThanThoseThatChanged(bool bigEndian, string letter, string expected)
+        {
+            Encoding encoding = new UnicodeEncoding(bigEndian, true);
+            string text = "// " + letter + "\n// b\n// c\n// d\n";
+            string source = repository.Write(Target + "/A.cs", "");
+            File.WriteAllText(source, text, encoding);
+            repository.Commit();
+            File.WriteAllText(source, text.Replace("// c", "// new"), encoding);
+
+            LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { source })).ShouldBe(new[] { expected });
+        }
+
+        /// <summary>
+        /// When only the case of a name changed and git was not told, it has the old name as gone and the new one as a file it does
+        /// not know. The old one is not looked for.
+        /// </summary>
+        [TestMethod]
+        public void Since_RenamedToAnotherCase_TakesTheNewFile()
+        {
+            string old = repository.Write(Target + "/name.cs", "// a\n// b\n");
+            repository.Commit();
+            if (File.Exists(Path.Combine(Folder(Target), "NAME.cs")))
+            {
+                Assert.Inconclusive("this disk does not tell names apart by case");
+            }
+
+            File.Delete(old);
+            string source = repository.Write(Target + "/Name.cs", "// a\n// b\n");
+
+            LinesOf(ChangedSources.Since("HEAD", Folder(Target), new[] { source })).ShouldBe(new[] { "1-2" });
         }
 
         /// <summary>
@@ -277,6 +402,11 @@ namespace UniMutation.Worker.Tests.Changes
         private IEnumerable<string> Paths(string revision, params string[] sources)
         {
             return ChangedSources.Since(revision, Folder(Target), sources).Select(source => source.Path);
+        }
+
+        private static IEnumerable<string> LinesOf(IReadOnlyList<ChangedSource> changed)
+        {
+            return changed.Select(source => string.Join(",", source.ChangedLines.Select(range => range.Start + "-" + range.End)));
         }
 
         private string Folder(string relativePath)

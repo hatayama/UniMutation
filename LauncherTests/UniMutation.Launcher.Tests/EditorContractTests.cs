@@ -163,8 +163,37 @@ namespace UniMutation.Launcher.Tests
         public void DryRunResponse_HasTheNamesTheLauncherReads()
         {
             UnitySource("Editor", "Preparation", "PreparePhase.cs").ShouldContain("\"" + DryRunResponse.FileName + "\"");
-            string property = char.ToUpperInvariant(DryRunResponse.OutsideProperty[0]) + DryRunResponse.OutsideProperty.Substring(1);
-            UnitySource("Tools~", "Worker", "Protocol", "PrepareResponse.cs").ShouldContain("string[] " + property + " ");
+            UnitySource("Tools~", "Worker", "Protocol", "PrepareResponse.cs").ShouldContain(" " + PropertyName(DryRunResponse.ChangesProperty) + " {");
+            string changes = UnitySource("Tools~", "Worker", "Protocol", "ChangesRecord.cs");
+            changes.ShouldContain("string[] " + PropertyName(DryRunResponse.OutsideProperty) + " {");
+            changes.ShouldContain("FolderRecord[] " + PropertyName(DryRunResponse.FoldersProperty) + " {");
+            string folder = changes.Substring(changes.IndexOf("class FolderRecord", StringComparison.Ordinal));
+            folder.ShouldContain("string " + PropertyName(DryRunResponse.FolderPathProperty) + " {");
+            folder.ShouldContain("int " + PropertyName(DryRunResponse.FolderFilesProperty) + " {");
+        }
+
+        /// <summary>
+        /// The Editor passes on what changed from the worker that prepares a run to the one that writes its reports. A name it does
+        /// not know would be lost there without a word.
+        /// </summary>
+        [TestMethod]
+        public void Changes_HaveTheSameNamesInTheEditorAndTheWorker()
+        {
+            List<string> worker = Regex.Matches(UnitySource("Tools~", "Worker", "Protocol", "ChangesRecord.cs"), @"class (\w+)Record|public \S+ (\w+) \{ get;")
+                .Select(match => match.Groups[1].Success ? match.Groups[1].Value : JsonNamingPolicy.CamelCase.ConvertName(match.Groups[2].Value))
+                .ToList();
+            List<string> editor = Regex.Matches(UnitySource("Editor", "Protocol", "ChangesData.cs"), @"class (\w+)Data|public \S+ (\w+)( =|;)")
+                .Select(match => match.Groups[1].Value + match.Groups[2].Value)
+                .ToList();
+
+            worker.ShouldContain("outsideFolders");
+            editor.ShouldBe(worker);
+        }
+
+        // The worker writes its properties with a small first letter.
+        private static string PropertyName(string jsonName)
+        {
+            return char.ToUpperInvariant(jsonName[0]) + jsonName.Substring(1);
         }
 
         private static string UnitySource(params string[] parts)

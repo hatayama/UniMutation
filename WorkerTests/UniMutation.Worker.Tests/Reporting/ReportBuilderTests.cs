@@ -58,8 +58,7 @@ namespace UniMutation.Worker.Tests.Reporting
                 new List<MutantRecord>(),
                 new[] { new ModifiedFile(sourcePath, ContentHash.Sha256Hex(File.ReadAllBytes(sourcePath)), "class A { /* mutated */ }") },
                 Array.Empty<GeneratedSwitch>(),
-                Array.Empty<string>(),
-                Array.Empty<string>(),
+                new ChangesRecord(),
                 new MissedRecord()));
 
             ReportBuilder.Write(Input(), manifestPath, outputDirectory);

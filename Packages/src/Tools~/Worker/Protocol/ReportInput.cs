@@ -22,11 +22,8 @@ namespace UniMutation.Worker.Protocol
         /// <summary>The git revision the run was limited to the changes since, or "" when it mutated all the sources.</summary>
         public string Since { get; set; } = "";
 
-        /// <summary>The sources changed since that revision, relative to the project with '/'.</summary>
-        public string[] ChangedFiles { get; set; } = Array.Empty<string>();
-
-        /// <summary>The changed C# files that are neither in a target nor in a test assembly, relative to the project with '/'.</summary>
-        public string[] ChangedOutsideTargets { get; set; } = Array.Empty<string>();
+        /// <summary>What changed since that revision.</summary>
+        public ChangesRecord Changes { get; set; } = new ChangesRecord();
 
         /// <summary>The regular expression for the sources that were not mutated, or "" when none were left out.</summary>
         public string Exclude { get; set; } = "";

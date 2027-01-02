@@ -40,7 +40,7 @@ namespace UniMutation.Editor.Tests.Session
             SessionState loaded = SessionStore.LoadOrNull(paths);
 
             Assert.That(loaded, Is.Not.Null);
-            Assert.That(loaded.schemaVersion, Is.EqualTo(5));
+            Assert.That(loaded.schemaVersion, Is.EqualTo(6));
             Assert.That(loaded.phase, Is.EqualTo(SessionState.Running));
             Assert.That(loaded.targetAssemblies, Is.EqualTo(new[] { "Core", "Game" }));
             Assert.That(loaded.testAssemblies, Is.EqualTo(new[] { "Tests.A", "Tests.B" }));
@@ -49,8 +49,10 @@ namespace UniMutation.Editor.Tests.Session
             Assert.That(loaded.testFilters, Is.EqualTo(new[] { "^Game", "!Slow" }));
             Assert.That(loaded.findUselessTests, Is.True);
             Assert.That(loaded.since, Is.EqualTo("origin/main"));
-            Assert.That(loaded.changedFiles, Is.EqualTo(new[] { "A.cs", "B.cs" }));
-            Assert.That(loaded.changedOutsideTargets, Is.EqualTo(new[] { "C.cs" }));
+            Assert.That(loaded.changes.files.Single().relativePath, Is.EqualTo("A.cs"));
+            Assert.That(loaded.changes.files.Single().lines.Select(range => range.start + "-" + range.end), Is.EqualTo(new[] { "1-2", "7-7" }));
+            Assert.That(loaded.changes.outsideTargets, Is.EqualTo(new[] { "B/C.cs" }));
+            Assert.That(loaded.changes.outsideFolders.Single().path + ": " + loaded.changes.outsideFolders.Single().files, Is.EqualTo("B: 1"));
             Assert.That(loaded.onlyMissed, Is.EqualTo("/p/reports/1"));
             Assert.That(loaded.missed.earlier, Is.EqualTo(3));
             Assert.That(loaded.missed.cannotRun, Is.EqualTo(1));
@@ -103,7 +105,7 @@ namespace UniMutation.Editor.Tests.Session
         public void LoadOrNull_OtherSchemaVersion_Throws()
         {
             SessionState state = FullState();
-            state.schemaVersion = 2;
+            state.schemaVersion = SessionState.CurrentSchemaVersion - 1;
             SessionStore.Save(paths, state);
 
             Assert.Throws<InvalidDataException>(() => SessionStore.LoadOrNull(paths));
@@ -142,7 +144,8 @@ namespace UniMutation.Editor.Tests.Session
         }
 
         /// <summary>
-        /// The state is written before and after every mutant, so what is written then must not grow with the mutants and their results.
+        /// The state is written before and after every mutant, so what is written then must not grow with the mutants and their results,
+        /// or hold the changes, which can be as many.
         /// </summary>
         [Test]
         public void Save_WithManyMutantsAndResults_WritesASmallState()
@@ -156,6 +159,7 @@ namespace UniMutation.Editor.Tests.Session
             SessionStore.Save(paths, state);
 
             Assert.That(new FileInfo(paths.StatePath).Length, Is.LessThan(before + 10));
+            Assert.That(File.ReadAllText(paths.StatePath), Does.Not.Contain("\"changes\""));
         }
 
         /// <summary>
@@ -237,7 +241,8 @@ namespace UniMutation.Editor.Tests.Session
         // The worker writes it before the first save, and the list of mutants is read from there.
         private void WriteResponse()
         {
-            PrepareResponseData response = new PrepareResponseData { mutants = FullState().catalog.ToArray() };
+            SessionState state = FullState();
+            PrepareResponseData response = new PrepareResponseData { mutants = state.catalog.ToArray(), changes = state.changes };
             File.WriteAllText(paths.PrepareResponsePath, JsonUtility.ToJson(response));
         }
 
@@ -255,8 +260,19 @@ namespace UniMutation.Editor.Tests.Session
                 testFilters = new[] { "^Game", "!Slow" },
                 findUselessTests = true,
                 since = "origin/main",
-                changedFiles = new[] { "A.cs", "B.cs" },
-                changedOutsideTargets = new[] { "C.cs" },
+                changes = new ChangesData
+                {
+                    files = new[]
+                    {
+                        new ChangedFileData
+                        {
+                            relativePath = "A.cs",
+                            lines = new[] { new LineRangeData { start = 1, end = 2 }, new LineRangeData { start = 7, end = 7 } },
+                        },
+                    },
+                    outsideTargets = new[] { "B/C.cs" },
+                    outsideFolders = new[] { new FolderData { path = "B", files = 1 } },
+                },
                 onlyMissed = "/p/reports/1",
                 missed = new MissedData { earlier = 3, cannotRun = 1, notFound = new[] { new MutantRecordData { originalText = "a + b" } } },
                 exclude = "/Generated/",

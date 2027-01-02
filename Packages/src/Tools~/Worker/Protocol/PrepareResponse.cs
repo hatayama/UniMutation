@@ -18,16 +18,8 @@ namespace UniMutation.Worker.Protocol
         /// <summary>One for every target with a mutant to run.</summary>
         public SwitchRecord[] Switches { get; set; } = Array.Empty<SwitchRecord>();
 
-        /// <summary>
-        /// The sources changed since the request's revision, relative to the project with '/'. Empty without a revision.
-        /// </summary>
-        public string[] ChangedFiles { get; set; } = Array.Empty<string>();
-
-        /// <summary>
-        /// The other C# files changed since then in the targets' repositories, without those of the tests. Relative to the project
-        /// with '/'.
-        /// </summary>
-        public string[] ChangedOutsideTargets { get; set; } = Array.Empty<string>();
+        /// <summary>What changed since the request's revision. Empty without one.</summary>
+        public ChangesRecord Changes { get; set; } = new ChangesRecord();
 
         /// <summary>What became of the mutants of the request's earlier report. All zero without one.</summary>
         public MissedRecord Missed { get; set; } = new MissedRecord();

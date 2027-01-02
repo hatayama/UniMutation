@@ -56,11 +56,11 @@ namespace UniMutation.E2E.Tests
                 StringAssert.Contains(File.ReadAllText(summary), "## Changed files\n\n- `" + ChangedFile + "`\n");
                 Assert.AreEqual(
                     "- `" + ChangedFile + "`: 1 mutant(s), line 11", SummarySection.Read(summary, "## Changed code that could not be tested").Last());
-                List<string> outside = SummarySection.Read(summary, "## Changed files that are in no target");
-                CollectionAssert.Contains(outside, "- `" + ChangedElsewhere + "`");
-                Assert.IsFalse(
-                    outside.Any(line => line.Contains(ChangedFile, StringComparison.Ordinal) || line.Contains(TestsFolder, StringComparison.Ordinal)),
-                    string.Join("\n", outside));
+                CollectionAssert.AreEqual(
+                    new[] { "- `" + ChangedElsewhere + "`" },
+                    SummarySection.Read(summary, "## Changed files that are in no target").Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList());
+                // The change is in the last line of the method, and the mutant that survives in its first.
+                StringAssert.EndsWith(SummarySection.Read(summary, "## Survived mutants").Single(), "`a >= b` (unchanged line)");
                 Assert.AreEqual(changed, SampleFiles.Checksums(project), "the sample's sources were not put back with the change");
             }
             finally

@@ -8,7 +8,7 @@ namespace UniMutation.E2E.Tests
     /// <summary>
     /// A git repository of its own for the sample, with the sample as it is now in its only commit. While it exists, git
     /// uses it in this process and in what it starts, so a run compares the sample with that commit whether or not the
-    /// project is in a repository, and whatever is not committed there.
+    /// project is in a repository, and whatever is not committed there. The rest of the project is ignored.
     /// </summary>
     internal sealed class SampleHistory : IDisposable
     {
@@ -29,6 +29,8 @@ namespace UniMutation.E2E.Tests
             try
             {
                 Git(project, "init", "--quiet");
+                File.WriteAllText(
+                    Path.Combine(folder, "repository", "info", "exclude"), "/*\n!/Assets/\n/Assets/*\n!/Assets/UniMutationSample/\n");
                 Git(project, "add", "--force", "--", SampleFiles.Sample(project));
                 Git(project, "commit", "--quiet", "--message", "sample");
             }

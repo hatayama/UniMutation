@@ -25,8 +25,6 @@ namespace UniMutation.Worker.Reporting
         private const int ShownCodeLength = 200;
         private const int ShownIds = 20;
 
-        private const int ShownFiles = 50;
-
         public static string Build(ReportInput input, IReadOnlyList<ReportedMutant> mutants)
         {
             StringBuilder builder = new StringBuilder();
@@ -71,6 +69,7 @@ namespace UniMutation.Worker.Reporting
                 return builder.ToString();
             }
 
+            Places places = new Places(input);
             builder.Append('\n');
             AppendCounts(builder, mutants);
             AppendIgnoredReasons(builder, mutants);
@@ -82,8 +81,8 @@ namespace UniMutation.Worker.Reporting
 
             if (onlyChanges)
             {
-                AppendUntestedChanges(builder, mutants);
-                AppendChangesOutsideTargets(builder, input.ChangedOutsideTargets);
+                AppendUntestedChanges(builder, mutants, places);
+                AppendChangesOutsideTargets(builder, input.Changes);
             }
 
             AppendFailingTests(builder, input);
@@ -96,7 +95,7 @@ namespace UniMutation.Worker.Reporting
             {
                 // The tests that detected no mutant are not listed: most of them test the files that were not mutated,
                 // and the list would read as tests to remove.
-                AppendSection(builder, "## Changed files", input.ChangedFiles.Select(file => "- " + InlineCode(file)));
+                AppendSection(builder, "## Changed files", input.Changes.Files.Select(file => "- " + InlineCode(file.RelativePath)));
             }
             else
             {
@@ -106,9 +105,11 @@ namespace UniMutation.Worker.Reporting
             AppendSection(builder, "## Tests that are the only detector of a mutant", OnlyDetectors(mutants));
             AppendSection(builder, "## Survived mutants", mutants
                 .Where(mutant => mutant.Reported.Status == OutcomeMapping.Survived)
-                .Select(mutant => "- " + Change(mutant.Mutant)));
+                .Select(mutant => (mutant.Mutant, Mark: places.Mark(mutant.Mutant)))
+                .OrderBy(marked => marked.Mark == Places.UnchangedMark)
+                .Select(marked => "- " + Change(marked.Mutant) + marked.Mark));
             AppendSection(builder, "## Code no test runs", PlacesPerFile(mutants
-                .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage)));
+                .Where(mutant => mutant.Reported.Status == OutcomeMapping.NoCoverage), places));
             AppendErrors(builder, mutants);
             return builder.ToString();
         }
@@ -211,7 +212,7 @@ namespace UniMutation.Worker.Reporting
         }
 
         // Only when there is any, and before the results: these say nothing about it, and would read as if the change was fine.
-        private static void AppendUntestedChanges(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
+        private static void AppendUntestedChanges(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants, Places places)
         {
             // Those of the unchanged members are ignored for not having changed, so all that are left are in the change.
             List<ReportedMutant> untested = mutants
@@ -220,27 +221,30 @@ namespace UniMutation.Worker.Reporting
                 .ToList();
             if (untested.Count > 0)
             {
-                AppendSection(builder, "## Changed code that could not be tested", PlacesPerFile(untested).Prepend(
+                AppendSection(builder, "## Changed code that could not be tested", PlacesPerFile(untested, places).Prepend(
                     "It runs only once, as the initial value of a static field and the methods it calls do, so this run does not tell " +
                     "whether the tests check it.\n"));
             }
         }
 
         // Only when there are any, and next to the other code of the change that the results do not speak for.
-        private static void AppendChangesOutsideTargets(StringBuilder builder, IReadOnlyList<string> files)
+        private static void AppendChangesOutsideTargets(StringBuilder builder, ChangesRecord changes)
         {
-            if (files.Count == 0)
+            if (changes.OutsideTargets.Length == 0)
             {
                 return;
             }
 
-            IEnumerable<string> rest = files.Count > ShownFiles ? new[] { "- and " + (files.Count - ShownFiles) + " more" } : Array.Empty<string>();
-            AppendSection(builder, "## Changed files that are in no target", files
-                .Take(ShownFiles)
-                .Select(file => "- " + InlineCode(file))
-                .Concat(rest)
-                .Prepend("No mutant of these C# files ran, so this run does not tell whether the tests check them. Those of test " +
-                    "assemblies are not listed.\n"));
+            string text = "No mutant of these C# files ran, so this run does not tell whether the tests check them. Those of test assemblies " +
+                "are not listed.";
+            IEnumerable<string> lines = changes.OutsideTargets.Select(file => "- " + InlineCode(file));
+            if (changes.OutsideFolders.Length > 0)
+            {
+                text += " There are " + changes.OutsideTargets.Length + ", so here are only their folders, with each file counted once. `session/prepare-response.json` has them all.";
+                lines = changes.OutsideFolders.Select(folder => "- " + InlineCode(folder.Path) + ": " + folder.Files);
+            }
+
+            AppendSection(builder, "## Changed files that are in no target", lines.Prepend(text + "\n"));
         }
 
         private static void AppendScore(StringBuilder builder, IReadOnlyList<ReportedMutant> mutants)
@@ -467,34 +471,13 @@ namespace UniMutation.Worker.Reporting
         }
 
         // Per file, not per mutant: what is missing is a test of the code, and the single changes to it add nothing.
-        private static IEnumerable<string> PlacesPerFile(IEnumerable<ReportedMutant> mutants)
+        private static IEnumerable<string> PlacesPerFile(IEnumerable<ReportedMutant> mutants, Places places)
         {
             return mutants
                 .GroupBy(mutant => mutant.Mutant.RelativePath, StringComparer.Ordinal)
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => "- " + InlineCode(group.Key) + ": " + group.Count() + " mutant(s), " +
-                    Lines(group.Select(mutant => mutant.Mutant)));
-        }
-
-        // Joined where they overlap or follow each other, so that a method no test runs is one range and not one per statement.
-        private static string Lines(IEnumerable<MutantRecord> mutants)
-        {
-            List<(int Start, int End)> ranges = new List<(int Start, int End)>();
-            foreach (MutantRecord mutant in mutants.OrderBy(mutant => mutant.StartLine))
-            {
-                int last = ranges.Count - 1;
-                if (last >= 0 && mutant.StartLine <= ranges[last].End + 1)
-                {
-                    ranges[last] = (ranges[last].Start, Math.Max(ranges[last].End, mutant.EndLine));
-                    continue;
-                }
-
-                ranges.Add((mutant.StartLine, mutant.EndLine));
-            }
-
-            bool oneLine = ranges.Count == 1 && ranges[0].Start == ranges[0].End;
-            IEnumerable<string> lines = ranges.Select(range => range.Start == range.End ? $"{range.Start}" : $"{range.Start}-{range.End}");
-            return (oneLine ? "line " : "lines ") + string.Join(", ", lines);
+                    places.Lines(group.Key, group.Select(mutant => mutant.Mutant)));
         }
 
         private static IEnumerable<ReportedMutant> Detected(IReadOnlyList<ReportedMutant> mutants)
